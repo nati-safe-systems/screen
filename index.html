@@ -882,6 +882,15 @@ body.wx-header:not(.portrait) #building-title .bt-orn.l{left:1.7vw}
 /* פס הצד — "בס\"ד / המסך מוגן": אותו יין כהה עם קו זהב, במקום האדום הבוהק */
 .hdr{background:linear-gradient(180deg,#3a0e18 0%,#260810 100%)!important;border-bottom:2px solid #c9a24f!important;color:#fbecc8}
 .hdr .bsd{color:#d9b56a}
+/* 12.24 — הכותרת "המסך חסום ומוגן" יושבת מחוץ לאזור שמוקטן/מוגדל.
+   כשהגודל שלה הלך אחרי קנה-המידה, היא עברה בין שורה אחת לשתיים,
+   הגובה הפנוי השתנה, החישוב רץ שוב — והסרגל "קפץ" כל 4 שניות. */
+.hdr{font-size:1.05vw!important}
+body.portrait .hdr{font-size:0.85vw!important}
+/* 12.24 — מצלמות שמכסות את הלוח: הודעה חדשה מוצגת מעליהן לזמן קצוב */
+body.cams-cover.cams-msg #mq-wrap,body.cams-cover.cams-msg #st-wrap{visibility:visible!important}
+body.cams-msg #cam-wrap{opacity:0!important;pointer-events:none;transition:opacity .6s}
+#cam-wrap{transition:opacity .6s}
 
 /* מאונך: הכותרת יושבת ברצועה בראש המסך — אותו סגנון, עם קשת עדינה */
 body.portrait #top-band{
@@ -3980,12 +3989,30 @@ function pollMsg() {
     var newKey=effectiveAd(s)._key;
     curData=s;
     if(newKey!==window._curAdKey){
+      var _first=!window._curAdKey;
       msgShown=false;
       showMessage(s);
       msgShown=true;
+      if(!_first) camsMsgPeek(45);       /* הודעה חדשה — מוצגת מעל המצלמות */
     }
   }).catch(function(){});
 }
+
+/* 12.24 — כשהמצלמות מכסות את הלוח, ההודעות לא נראו בכלל.
+   עכשיו: הודעה חדשה מוצגת מעל המצלמות 45 שניות, וכל 3 דקות
+   ההודעה הפעילה מוצגת שוב ל-15 שניות. */
+var _camsMsgT=null;
+function camsHasMsg(){
+  try{ if(!curData) return false; var a=effectiveAd(curData);
+    return !!((a.message||"").replace(/<[^>]*>/g,"").trim() || a.pdf_url || (a.pdf_list&&a.pdf_list.length)); }catch(e){ return false; }
+}
+function camsMsgPeek(sec){
+  if(!document.body.classList.contains("cams-cover") || !camsHasMsg()) return;
+  document.body.classList.add("cams-msg");
+  clearTimeout(_camsMsgT);
+  _camsMsgT=setTimeout(function(){ document.body.classList.remove("cams-msg"); }, sec*1000);
+}
+setInterval(function(){ camsMsgPeek(15); }, 180000);
 
 /* ---- Parasha (נפרד מזמנים) ---- */
 function fparasha(ds, cb, nx) {
@@ -5508,7 +5535,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.23 · 01.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.24 · 01.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו
