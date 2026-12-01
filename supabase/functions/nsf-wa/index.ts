@@ -1,0 +1,652 @@
+// =====================================================================
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.0 · 01.12.26
+// ---------------------------------------------------------------------
+// סוכן אחד לכל המערכת, דרך Twilio:
+//   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
+//   • מסכי בניינים (ועד בית) — הודעה קבועה, הודעות מתוזמנות, תמונות/PDF,
+//     ברכות מזל טוב. לא נוגע בפרסומות.
+//   • ניהול מורשים — מנהל מוסיף/מסיר מורשים בהודעה רגילה
+//   • "מוח" — ידע והנחיות שמלמדים את הבוט (טבלת wa_brain), בלי לשנות קוד
+//   • זיכרון שיחה — הבוט רואה את ההודעות האחרונות ומבין המשכים
+//   • מספר לא מוכר — עונה כנציג של נתי Safe מערכות ומעדכן את המנהל
+//
+// כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
+// הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
+// סודות: ANTHROPIC_API_KEY · GEMINI_API_KEY · TWILIO_SID · TWILIO_TOKEN ·
+//        WA_FROM (+972587886408) · WA_SUPER (972...,972... — מנהלי-על)
+// =====================================================================
+
+const MODEL = "claude-sonnet-5-5";
+const ENV = (k: string) => Deno.env.get(k) ?? "";
+const AK = ENV("ANTHROPIC_API_KEY"), GK = ENV("GEMINI_API_KEY"), GM = ENV("GEMINI_MODEL") || "gemini-2.5-flash";
+const TW_SID = ENV("TWILIO_SID"), TW_TOKEN = ENV("TWILIO_TOKEN"), WA_FROM = ENV("WA_FROM").replace(/[^\d+]/g, "");
+const TW_AUTH = "Basic " + btoa(TW_SID + ":" + TW_TOKEN);
+const SUPER = ENV("WA_SUPER").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
+const SB_URL = ENV("SUPABASE_URL"), SB_KEY = ENV("SUPABASE_SERVICE_ROLE_KEY");
+
+// deno-lint-ignore no-explicit-any
+type Any = any;
+
+/* ---------------- מסד נתונים ---------------- */
+async function db(path: string, method = "GET", body?: unknown, extra: Record<string, string> = {}) {
+  const r = await fetch(SB_URL + "/rest/v1/" + path, {
+    method,
+    headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json", ...extra },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const t = await r.text();
+  if (!r.ok) throw new Error("db " + r.status + " " + t.slice(0, 200));
+  return t ? JSON.parse(t) : null;
+}
+const rpc = (fn: string, args: unknown) => db("rpc/" + fn, "POST", args);
+const enc = encodeURIComponent;
+
+/* ---------------- וואטסאפ (Twilio) ---------------- */
+const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+// Twilio מגביל הודעת וואטסאפ ל-1600 תווים — הודעה ארוכה נשלחת בכמה חלקים
+function chunks(t: string, n = 1500) {
+  const out: string[] = []; let rest = t;
+  while (rest.length > n) { let cut = rest.lastIndexOf("\n", n); if (cut < n / 2) cut = n; out.push(rest.slice(0, cut)); rest = rest.slice(cut).replace(/^\n+/, ""); }
+  if (rest) out.push(rest); return out;
+}
+async function send(to: string, text: string) {
+  const from = "whatsapp:" + (WA_FROM.startsWith("+") ? WA_FROM : "+" + WA_FROM);
+  for (const part of chunks(text)) {
+    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TW_SID}/Messages.json`, {
+      method: "POST",
+      headers: { Authorization: TW_AUTH, "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ From: from, To: "whatsapp:+" + to, Body: part }),
+    });
+    if (!r.ok) console.error("twilio send", r.status, (await r.text()).slice(0, 300));
+  }
+}
+async function say(to: string, text: string, site?: string) {
+  await send(to, clip(text, 6000));
+  await logMsg(null, to, site ?? null, "out", text);
+}
+// אישור: בלי כפתורים — עונים "כן" או "לא"
+async function ask(to: string, text: string, site?: string) {
+  await say(to, text + "\n\n👍 לאישור השב *כן* · ✗ לביטול השב *לא*", site);
+}
+async function pickList(to: string, text: string, names: string[]) {
+  await send(to, text + "\n\n" + names.map((n, i) => `*${i + 1}* · ${n}`).join("\n") + "\n\nהשב את המספר.");
+}
+async function media(url: string, mime0: string): Promise<{ bytes: Uint8Array; mime: string }> {
+  const r = await fetch(url, { headers: { Authorization: TW_AUTH } });
+  if (!r.ok) throw new Error("לא הצלחתי להוריד את הקובץ מוואטסאפ (" + r.status + ")");
+  return { bytes: new Uint8Array(await r.arrayBuffer()), mime: mime0 || r.headers.get("content-type") || "application/octet-stream" };
+}
+function b64(u: Uint8Array) {
+  let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function logMsg(msgId: string | null, phone: string, site: string | null, dir: string, body: string) {
+  try {
+    await db("wa_log", "POST", { msg_id: msgId, phone, site_id: site, dir, body: clip(body, 2000) }, { Prefer: "return=minimal" });
+    return true;
+  } catch (e) {
+    if (String(e).includes("409") || String(e).includes("23505")) return false; // הודעה כפולה
+    console.error(e); return true;
+  }
+}
+
+/* ---------------- תמלול ---------------- */
+async function transcribe(bytes: Uint8Array, mime: string) {
+  if (!GK) throw new Error("חסר GEMINI_API_KEY — אי אפשר לתמלל הודעות קוליות");
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GM}:generateContent?key=${GK}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contents: [{ parts: [
+      { text: "תמלל את ההקלטה בעברית, מילה במילה. בלי הסברים ובלי תוספות — רק הטקסט. מספרים ושעות כתוב בספרות (16:10)." },
+      { inline_data: { mime_type: mime.split(";")[0], data: b64(bytes) } },
+    ] }] }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error("תמלול נכשל: " + (j?.error?.message ?? r.status));
+  return (j?.candidates?.[0]?.content?.parts ?? []).map((p: Any) => p.text ?? "").join(" ").trim();
+}
+
+/* ---------------- אחסון קבצים ---------------- */
+async function upload(site: string, bytes: Uint8Array, mime: string) {
+  const ext = mime.includes("pdf") ? "pdf" : mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+  const path = `wa/${site}/${Date.now()}.${ext}`;
+  const r = await fetch(`${SB_URL}/storage/v1/object/screen-media/${path}`, {
+    method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": mime, "x-upsert": "true" }, body: bytes as unknown as BodyInit,
+  });
+  if (!r.ok) throw new Error("העלאת הקובץ נכשלה (" + r.status + ")");
+  return `${SB_URL}/storage/v1/object/public/screen-media/${path}`;
+}
+
+
+/* ---------------- מילונים ---------------- */
+const PRAYERS: Record<string, string> = { selichot: "סליחות", shacharit: "שחרית", mussaf: "מוסף", mincha: "מנחה", arvit: "ערבית", maariv: "מעריב", other: "אחר" };
+const DAYT: Record<string, string> = { all: "כל הימים", weekday: "ימי חול א׳-ה׳", friday: "ערב שבת", shabbat: "שבת", erev_yomtov: "ערב יום טוב", yomtov: "יום טוב", chol_hamoed: "חול המועד" };
+const ZM: Record<string, string> = { alot: "עלות השחר", netz: "הנץ החמה", szks: "סוף זמן ק״ש", chatzot: "חצות היום", mincha_gedola: "מנחה גדולה", mincha_ketana: "מנחה קטנה", plag: "פלג המנחה", candle: "הדלקת נרות", shkia: "שקיעה", tzeit: "צאת הכוכבים", rt: "רבינו תם", chatzot_layla: "חצות הלילה" };
+const HMON = ["", "תשרי", "חשון", "כסלו", "טבת", "שבט", "אדר", "אדר ב׳", "ניסן", "אייר", "סיון", "תמוז", "אב", "אלול"];
+const DOW = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+const OPS = ["once", "skip_once", "set_time", "set_rel", "set_text", "deactivate", "activate", "delete_minyan", "add", "announce", "remove_ann",
+  "add_sponsor", "remove_sponsor", "add_yahr", "remove_yahr", "wa_add", "wa_remove"];
+
+function ilNow() { return new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Jerusalem" })); }
+function iso(d: Date) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function dLabel(s?: string) {
+  if (!s) return ""; const [y, m, d] = s.split("-").map(Number); const dt = new Date(y, m - 1, d), t = ilNow(); t.setHours(0, 0, 0, 0);
+  const diff = Math.round((dt.getTime() - t.getTime()) / 864e5);
+  return (diff === 0 ? "היום, " : diff === 1 ? "מחר, " : "") + "יום " + DOW[dt.getDay()] + " " + String(d).padStart(2, "0") + "." + String(m).padStart(2, "0");
+}
+
+/* ---------------- לוח עברי וזמנים (Hebcal) ---------------- */
+// זמני שבת, פרשה, ראש חודש, מולד, שבת מברכים, חגים וצומות — ל-3 שבועות קדימה,
+// וזמני היום (הנץ, סוף זמן ק"ש, שקיעה...) להיום ולמחר, לפי מיקום בית הכנסת.
+async function calendar(site: Any) {
+  const lat = Number(site?.lat), lng = Number(site?.lng);
+  if (!isFinite(lat) || !isFinite(lng) || (!lat && !lng)) return "";
+  const tz = site?.timezone || "Asia/Jerusalem", b = Number(site?.candle_offset) || 40;
+  const now = ilNow(), start = iso(now), end = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 21));
+  const tmr = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  const loc = `latitude=${lat}&longitude=${lng}&tzid=${enc(tz)}`;
+  const get = async (u: string) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), 6000);
+    try { const r = await fetch(u, { signal: c.signal }); return r.ok ? await r.json() : null; } finally { clearTimeout(t); } };
+  const [ev, zm] = await Promise.all([
+    get(`https://www.hebcal.com/hebcal?v=1&cfg=json&lg=he&i=on&maj=on&min=on&mod=on&nx=on&mf=on&ss=on&s=on&c=on&M=on&molad=on&mvch=on&geo=pos&${loc}&b=${b}&start=${start}&end=${end}`),
+    get(`https://www.hebcal.com/zmanim?cfg=json&${loc}&start=${start}&end=${tmr}`),
+  ]);
+  const hm = (d: string) => (d && d.includes("T") ? d.slice(11, 16) : "");
+  const lines: string[] = [];
+  for (const it of ev?.items ?? []) {
+    const d = String(it.date ?? "").slice(0, 10);
+    lines.push(`${d} (יום ${DOW[new Date(d + "T12:00:00").getDay()]}) | ${it.hebrew || it.title}${hm(it.date) ? " | " + hm(it.date) : ""}${it.memo && /molad|מולד/i.test(it.title + it.hebrew) ? " | " + it.memo : ""}`);
+  }
+  const Z: Record<string, string> = { alotHaShachar: "עלות השחר", misheyakir: "משיכיר", sunrise: "הנץ החמה", sofZmanShmaMGA: "סוף זמן ק״ש מג״א",
+    sofZmanShma: "סוף זמן ק״ש גר״א", sofZmanTfilla: "סוף זמן תפילה גר״א", chatzot: "חצות", minchaGedola: "מנחה גדולה", minchaKetana: "מנחה קטנה",
+    plagHaMincha: "פלג המנחה", sunset: "שקיעה", tzeit7083deg: "צאת הכוכבים", tzeit72min: "צאת הכוכבים ר״ת (72 דק׳)" };
+  const zl: string[] = [];
+  for (const [k, name] of Object.entries(Z)) {
+    const v = zm?.times?.[k]; if (!v) continue;
+    if (typeof v === "string") zl.push(`${name}: ${hm(v)}`);
+    else zl.push(`${name}: ${Object.entries(v).map(([d, t]) => `${d === start ? "היום" : "מחר"} ${hm(String(t))}`).join(", ")}`);
+  }
+  return (lines.length ? "לוח עברי (תאריך | אירוע | שעה):\n" + lines.join("\n") : "") + (zl.length ? "\n\nזמני היום (היום / מחר):\n" + zl.join("\n") : "");
+}
+
+
+const SCR_OPS = ["scr_message", "scr_clear", "scr_schedule", "scr_unschedule"];
+const ADM_OPS = ["wa_add", "wa_remove", "brain_add", "brain_remove"];
+
+/* ---------------- הקשר לבית הכנסת ---------------- */
+async function context(site: string) {
+  const s = enc(site), today = iso(ilNow());
+  const safe = (p: Promise<Any>) => p.catch(() => []);
+  const [rooms, rows, anns, spons, yahr, users, siteRow] = await Promise.all([
+    db(`rooms?site_id=eq.${s}&select=id,name,sort_order&order=sort_order`),
+    db(`prayer_times?site_id=eq.${s}&select=id,room_id,prayer,mode,fixed_time,rel_zman,rel_offset_min,day_type,label,time_text,date_from,date_to,active,interval_min&order=sort_order`),
+    safe(db(`announcements?site_id=eq.${s}&select=id,title,body,image_url,date_from,date_to&or=(date_to.is.null,date_to.gte.${today})&order=date_from`)),
+    safe(db(`sponsors?site_id=eq.${s}&select=id,name,category,dedication,image_url,date_from,date_to&or=(date_to.is.null,date_to.gte.${today})&order=date_from`)),
+    safe(db(`yahrzeits?site_id=eq.${s}&select=id,name,rel,parent,heb_day,heb_month&order=name`)),
+    safe(db(`wa_users?site_id=eq.${s}&select=phone,name,role,active`)),
+    db(`sites?id=eq.${s}&select=*`),
+  ]);
+  const cal = await calendar(siteRow?.[0]).catch((e) => { console.error("hebcal", e); return ""; });
+  return { rooms, rows, anns, spons, yahr, users, name: siteRow?.[0]?.name ?? "", cal };
+}
+
+function describe(o: Any, C: Any) {
+  const row = C.rows.find((r: Any) => String(r.id) === String(o.id));
+  const room = (id: string | null) => (C.rooms.find((r: Any) => r.id === id)?.name) ?? "כל החדרים";
+  const when = (r: Any) => !r ? "" : r.time_text ? r.time_text : r.mode === "relative"
+    ? ((r.rel_offset_min ? Math.abs(r.rel_offset_min) + " דק׳ " + (r.rel_offset_min < 0 ? "לפני " : "אחרי ") : "") + (ZM[r.rel_zman] ?? r.rel_zman))
+    : r.mode === "interval" ? "ברצף" : String(r.fixed_time ?? "").slice(0, 5);
+  const who = row ? `${PRAYERS[row.prayer] ?? row.prayer} · ${room(row.room_id)}` : "";
+  switch (o.op) {
+    case "once": return `🕐 ${who}\n${dLabel(o.date)} בלבד: ${when(row)} ← *${o.time}*`;
+    case "skip_once": return `🚫 ${who} (${when(row)})\nמבוטל ${dLabel(o.date)} בלבד`;
+    case "set_time": return `🕐 ${who}\nשינוי קבוע: ${when(row)} ← *${o.time}*`;
+    case "set_rel": return `🕐 ${who}\nשינוי קבוע: ${when(row)} ← *${when({ mode: "relative", rel_zman: o.zman, rel_offset_min: o.offset })}*`;
+    case "set_text": return `✏️ ${who}\nבמקום שעה יוצג: *${o.text}*`;
+    case "deactivate": return `⏸️ ${who} (${when(row)}) — יוסר מהלוח`;
+    case "activate": return `▶️ ${who} (${when(row)}) — יחזור ללוח`;
+    case "delete_minyan": return `🗑️ ${who} (${when(row)}) — יימחק לגמרי`;
+    case "add": return `➕ מניין חדש: ${PRAYERS[o.prayer] ?? o.prayer} · ${room(o.room_id)}\n${o.time ?? when({ mode: "relative", rel_zman: o.zman, rel_offset_min: o.offset })} · ` +
+      (o.date_from ? (o.date_to && o.date_to !== o.date_from ? `${dLabel(o.date_from)} עד ${dLabel(o.date_to)}` : `${dLabel(o.date_from)} בלבד`) : `קבוע · ${DAYT[o.day_type ?? "all"]}`);
+    case "announce": return `📢 הודעה לציבור: *${o.title ?? ""}*${o.body ? "\n" + o.body : ""}${o.use_file ? "\n📎 עם הקובץ ששלחת" : ""}\nעד ${dLabel(o.date_to) || "שבוע מהיום"}`;
+    case "remove_ann": { const a = C.anns.find((x: Any) => String(x.id) === String(o.id)); return `🗑️ הסרת הודעה: *${a?.title || "(תמונה)"}*`; }
+    case "add_sponsor": return `💛 ${o.category || "פרנס היום"}: *${o.name ?? ""}*${o.dedication ? "\n" + o.dedication : ""}${o.use_file ? "\n📎 עם הקובץ ששלחת" : ""}\n${dLabel(o.date_from) || "היום"}${o.date_to && o.date_to !== o.date_from ? " עד " + dLabel(o.date_to) : ""}`;
+    case "remove_sponsor": { const p = C.spons.find((x: Any) => String(x.id) === String(o.id)); return `🗑️ הסרת פרנס: *${p?.name || "(תמונה)"}*`; }
+    case "add_yahr": return `🕯️ לוח נרות: *${o.name} ${o.parent ? (o.rel || "בן") + " " + o.parent : ""} ז״ל* · ${o.heb_day} ${HMON[o.heb_month] ?? ""}`;
+    case "remove_yahr": { const y = C.yahr.find((x: Any) => String(x.id) === String(o.id)); return `🗑️ הסרה מלוח הנרות: *${y?.name ?? ""}*`; }
+    case "wa_add": return `👤 הוספת מורשה: *${o.name ?? ""}* ${o.phone} (${o.role === "admin" ? "מנהל" : "עורך"})`;
+    case "wa_remove": return `👤 הסרת מורשה: ${o.phone}`;
+  }
+  return o.why ?? o.op;
+}
+
+
+
+/* ---------------- מסכי בניינים ---------------- */
+function jparse(x: Any) { if (!x) return []; if (typeof x !== "string") return Array.isArray(x) ? x : []; try { const v = JSON.parse(x); return Array.isArray(v) ? v : []; } catch { return []; } }
+const strip = (h: string) => String(h ?? "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").trim();
+function toHtml(t: string) {
+  const e = String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return e.replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
+}
+// "2026-12-03T18:00" (שעון ישראל) → ISO ב-UTC
+function ilToUtc(local: string) {
+  const [d, t = "00:00"] = local.split("T"); const [y, m, day] = d.split("-").map(Number); const [hh, mm] = t.split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, day, hh, mm);
+  const il = new Date(new Date(guess).toLocaleString("en-US", { timeZone: "Asia/Jerusalem" }));
+  const off = il.getTime() - new Date(new Date(guess).toLocaleString("en-US", { timeZone: "UTC" })).getTime();
+  return new Date(guess - off).toISOString();
+}
+function utcToIl(isoS: string) {
+  if (!isoS) return ""; const d = new Date(new Date(isoS).toLocaleString("en-US", { timeZone: "Asia/Jerusalem" }));
+  return iso(d) + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+async function screenContext(id: string) {
+  const row = (await db(`screens?screen_id=eq.${enc(id)}&select=*`))[0];
+  if (!row) throw new Error("המסך לא נמצא");
+  const sch = jparse(row.schedules);
+  const users = await db(`wa_users?screen_id=eq.${enc(id)}&select=phone,name,role,active`).catch(() => []);
+  const site = { lat: row.lat ?? row.latitude ?? 31.7469, lng: row.lng ?? row.lon ?? row.longitude ?? 34.9881, candle_offset: row.candle_offset ?? 20 };
+  const cal = await calendar(site).catch(() => "");
+  return { row, sch, users, cal, name: row.building_name || id };
+}
+function describeScreen(o: Any, S: Any) {
+  const kind = (o: Any) => o.style === "static" ? "קבועה" : "גוללת";
+  const body = (o: Any) => (o.text ? "\n" + clip(o.text, 300) : "") + (o.use_file || o.file_url ? "\n📎 עם הקובץ ששלחת" : "");
+  switch (o.op) {
+    case "scr_message": return `📋 הודעה קבועה חדשה (${kind(o)}) — מחליפה את הנוכחית:${body(o)}`;
+    case "scr_clear": return `🗑️ מחיקת ההודעה הקבועה${S.row.message ? ": " + clip(strip(S.row.message), 80) : ""}`;
+    case "scr_schedule": return `🗓️ הודעה מתוזמנת (${kind(o)}): ${o.start.replace("T", " ")} עד ${o.end.replace("T", " ")}${body(o)}`;
+    case "scr_unschedule": { const x = S.sch.find((s: Any) => s.bid === o.bid); return `🗑️ הסרת הודעה מתוזמנת: ${clip(strip(x?.message ?? "") || "(קובץ)", 80)}`; }
+  }
+  return o.op;
+}
+async function applyScreen(id: string, ops: Any[]) {
+  const row = (await db(`screens?screen_id=eq.${enc(id)}&select=message,schedules`))[0];
+  if (!row) throw new Error("המסך לא נמצא");
+  const patch: Any = {}; let sch = jparse(row.schedules); let schChanged = false;
+  for (const o of ops) {
+    const file = o.file_url || "";
+    const type = file ? (o.text ? "scrollpdf" : "pdf") : (o.style === "static" ? "static" : "scroll");
+    if (o.op === "scr_message") Object.assign(patch, { message: file && !o.text ? "" : toHtml(o.text ?? ""), message_type: type, pdf_url: file, anim_pdf: "none", msg_start: null, msg_end: null, message_expiry: null });
+    else if (o.op === "scr_clear") Object.assign(patch, { message: "", message_type: "scroll", anim_pdf: "none", pdf_url: "" });
+    else if (o.op === "scr_schedule") {
+      sch.push({ bid: "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), message: file && !o.text ? "" : toHtml(o.text ?? ""),
+        message_type: type, pdf_url: file, pdf_url_raw: file, anim_pdf: "none", pdf_sec: 10, pdf_cols: 1, pdf_show_sec: 20,
+        start: ilToUtc(o.start), end: ilToUtc(o.end) }); schChanged = true;
+    } else if (o.op === "scr_unschedule") { sch = sch.filter((s: Any) => s.bid !== o.bid); schChanged = true; }
+  }
+  if (schChanged) patch.schedules = JSON.stringify(sch);
+  if (Object.keys(patch).length) await db(`screens?screen_id=eq.${enc(id)}`, "PATCH", patch, { Prefer: "return=minimal" });
+}
+
+/* ---------------- ניהול מורשים ו"מוח" ---------------- */
+async function applyAdmin(o: Any, who: Any) {
+  const t = String(o.target ?? who.cur ?? ""); const [kind, id] = t.split(":");
+  const tgt = who.targets.find((x: Any) => x.key === t);
+  if (o.op === "brain_add" || o.op === "brain_remove") {
+    if (!who.isSuper) throw new Error("רק מנהל-על יכול ללמד את הבוט");
+    if (o.op === "brain_add") await db("wa_brain", "POST", { scope: o.scope || "all", title: o.title ?? "", body: o.body ?? "" }, { Prefer: "return=minimal" });
+    else await db(`wa_brain?id=eq.${enc(String(o.id))}`, "DELETE");
+    return;
+  }
+  if (!tgt) throw new Error("אין לך הרשאה ליעד הזה");
+  if (!who.isSuper && tgt.role !== "admin") throw new Error("רק מנהל יכול להוסיף או להסיר מורשים");
+  const phone = normPhone(o.phone);
+  if (!/^972\d{8,9}$/.test(phone)) throw new Error("מספר טלפון לא תקין: " + o.phone);
+  const col = kind === "site" ? "site_id" : "screen_id";
+  if (o.op === "wa_add") {
+    await db(`wa_users?phone=eq.${phone}&${col}=eq.${enc(id)}`, "DELETE");
+    await db("wa_users", "POST", { phone, name: o.name || null, [col]: id, role: o.role === "admin" ? "admin" : "editor", active: true }, { Prefer: "return=minimal" });
+  } else await db(`wa_users?phone=eq.${phone}&${col}=eq.${enc(id)}`, "DELETE");
+}
+function normPhone(p: string) { const d = String(p ?? "").replace(/\D/g, ""); return d.startsWith("0") ? "972" + d.slice(1) : d; }
+async function brain(scopes: string[]) {
+  const rows = await db(`wa_brain?active=eq.true&select=id,scope,title,body&order=created_at`).catch(() => []);
+  return rows.filter((r: Any) => scopes.includes(r.scope));
+}
+
+/* ---------------- זיכרון שיחה ---------------- */
+async function chatHistory(phone: string, current: string) {
+  const since = new Date(Date.now() - 8 * 3600e3).toISOString();
+  const rows = await db(`wa_log?phone=eq.${enc(phone)}&created_at=gte.${since}&select=dir,body&order=id.desc&limit=15`).catch(() => []);
+  if (rows[0]?.dir === "in" && rows[0]?.body === current) rows.shift();
+  return rows.reverse().map((r: Any) => (r.dir === "in" ? "משתמש: " : "בוט: ") + clip(String(r.body ?? ""), 500)).join("\n");
+}
+
+/* ---------------- הסוכן ---------------- */
+async function agent(text: string, who: Any, file: { url: string; kind: string } | null, hist: string) {
+  const now = ilNow(), today = iso(now), days: string[] = [];
+  for (let i = 0; i < 9; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); days.push(`${iso(d)} = יום ${DOW[d.getDay()]}${i === 0 ? " (היום)" : i === 1 ? " (מחר)" : ""}`); }
+  const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+  let cur = who.targets.find((t: Any) => t.key === who.cur) ?? (who.targets.length === 1 ? who.targets[0] : null);
+
+  for (let round = 0; round < 3; round++) {
+    let C: Any = null, S: Any = null, data = "";
+    if (cur?.kind === "site") { C = await context(cur.id); data = siteData(C, who, cur); }
+    else if (cur?.kind === "screen") { S = await screenContext(cur.id); data = screenData(S, cur); }
+    const scopes = ["all", who.isSuper ? "super" : "", cur ? cur.key : "", cur?.kind === "site" ? "synagogues" : cur?.kind === "screen" ? "buildings" : ""].filter(Boolean);
+    const know = await brain(scopes);
+    const targetsList = who.targets.slice(0, 120).map((t: Any) => `${t.key} | ${t.kind === "site" ? "בית כנסת" : "בניין"} | ${t.name}${t.role === "admin" ? " | מנהל" : ""}`).join("\n");
+
+    const system = `אתה "נתבוט" — הסוכן החכם של מערכת השילוט "נתי SAFE" (נתי Safe מערכות). אתה מדבר בוואטסאפ, בעברית, בחום ובקצרה, כמו מזכיר מקצועי ונעים.
+השולח: ${who.name || "משתמש"} · ${who.isSuper ? "מנהל-על (גישה לכל המערכת, כולל לימוד הבוט)" : "מורשה"}.
+עכשיו: ${today} ${hhmm} (שעון ישראל).
+הימים הקרובים:
+${days.join("\n")}
+
+היעדים שהשולח מורשה אליהם (מפתח | סוג | שם | תפקיד):
+${targetsList}
+
+היעד הנוכחי: ${cur ? `${cur.key} — ${cur.name}` : "לא נבחר"}
+${file ? `השולח צירף ${file.kind === "pdf" ? "קובץ PDF" : "תמונה"}. לפעולה שמשתמשת בו הוסף "use_file": true.` : ""}
+
+${data}
+
+${know.length ? "ידע והנחיות שלימדו אותך (מזהה | נושא | תוכן) — עדיפות עליונה:\n" + know.map((k: Any) => `${k.id} | ${k.title} | ${k.body}`).join("\n") : ""}
+
+${hist ? "השיחה עד עכשיו (להבנת המשך — \"כן\", \"ומחר?\", \"גם בבניין השני\"):\n" + hist : ""}
+
+איך לעבוד:
+- אם הבקשה על יעד אחר מהנוכחי (לפי שם בית הכנסת/הבניין, או שלא נבחר יעד ויש כמה) — החזר switch_to עם המפתח, בלי ops. אם לא ברור לאיזה — שאל (question) והצע שמות.
+- שאלות → answer מלא ומסודר, מתוך הנתונים. מותר לענות גם על שאלות כלליות (הלכה בסיסית, הסבר על המערכת, ניסוח הודעה) — בזהירות, ואם לא בטוח אמור זאת. אל תמציא זמנים או נתונים.
+- שינויים → ops. הם יוצגו לשולח לאישור, אז אל תשאל "לאשר?" בעצמך.
+- כמה בקשות בהודעה אחת — כמה ops ו/או answer יחד.
+- כתוב לוואטסאפ: שורות קצרות, *כוכביות* להדגשה, בלי טבלאות.
+
+${cur?.kind === "site" ? SITE_RULES : cur?.kind === "screen" ? SCREEN_RULES : ""}
+
+ניהול מורשים:
+- "תוסיף את משה 0521234567 כגבאי/כעורך/כמנהל" → wa_add (phone, name, role editor/admin, target = מפתח היעד). רק מנהל היעד או מנהל-על. "תוריד/תסיר" → wa_remove.
+- ועד בית = מורשה על מסך בניין (target screen:...). גבאי = מורשה על בית כנסת (target site:...).
+${who.isSuper ? `לימוד (מנהל-על בלבד):
+- "תלמד / תזכור / מעכשיו תענה ש..." → brain_add (title קצר, body ההנחיה המלאה, scope: all לכולם · synagogues לבתי כנסת · buildings לבניינים · public לפונים לא מוכרים · או מפתח יעד ספציפי).
+- "תשכח את..." → brain_remove (id מהרשימה למעלה).
+- "מה למדת?" → answer עם רשימת הידע.` : ""}
+- תמיד ענה דרך הכלי act.`;
+
+    const tool = {
+      name: "act", description: "תשובה / מעבר יעד / הצעת שינויים",
+      input_schema: { type: "object", properties: {
+        switch_to: { type: "string" }, answer: { type: "string" }, question: { type: "string" },
+        ops: { type: "array", items: { type: "object", properties: {
+          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS] },
+          id: { type: "string" }, date: { type: "string" }, time: { type: "string" }, zman: { type: "string", enum: Object.keys(ZM) }, offset: { type: "integer" },
+          text: { type: "string" }, prayer: { type: "string", enum: Object.keys(PRAYERS) }, room_id: { type: "string" }, day_type: { type: "string", enum: Object.keys(DAYT) },
+          label: { type: "string" }, date_from: { type: "string" }, date_to: { type: "string" }, title: { type: "string" }, body: { type: "string" },
+          name: { type: "string" }, category: { type: "string" }, dedication: { type: "string" }, use_file: { type: "boolean" },
+          rel: { type: "string" }, parent: { type: "string" }, heb_day: { type: "integer" }, heb_month: { type: "integer" },
+          phone: { type: "string" }, role: { type: "string", enum: ["editor", "admin"] }, target: { type: "string" }, scope: { type: "string" },
+          style: { type: "string", enum: ["scroll", "static"] }, start: { type: "string" }, end: { type: "string" }, bid: { type: "string" },
+        }, required: ["op"] } },
+      } },
+    };
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: MODEL, max_tokens: 3000, system, tools: [tool], tool_choice: { type: "auto" }, messages: [{ role: "user", content: text || "(ללא טקסט)" }] }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error("שגיאת Claude: " + (j?.error?.message ?? r.status));
+    let res = (j.content ?? []).find((c: Any) => c.type === "tool_use")?.input;
+    if (!res) { const t = (j.content ?? []).filter((c: Any) => c.type === "text").map((c: Any) => c.text).join("\n").trim(); res = { ops: [], answer: t }; }
+
+    if (res.switch_to && res.switch_to !== cur?.key) {
+      const nxt = who.targets.find((t: Any) => t.key === res.switch_to);
+      if (nxt) { cur = nxt; continue; }
+    }
+    return { cur, C, S, ...validate(res, who, cur, C, S, file, today) };
+  }
+  return { cur, C: null, S: null, ops: [], answer: "", question: "לא הצלחתי להבין לאיזה בית כנסת או בניין הכוונה — אפשר לכתוב את השם?", dropped: 0 };
+}
+
+const SITE_RULES = `כללים לבית כנסת:
+- שינוי ליום מסוים → "once" (id, date, time). ביטול ליום → "skip_once". לכמה ימים — op לכל יום.
+- שינוי קבוע ("מעכשיו") → "set_time", או "set_rel" לזמן יחסי (zman + offset).
+- מניין חדש → "add". אם לא נאמר חדר ויש כמה — שאל. אם כבר יש מניין דומה — שאל אם להחליף או להוסיף.
+- הודעה לציבור → "announce" (title, body, date_from, date_to; ברירת מחדל שבוע).
+- פרנס/לעילוי נשמת/לרפואת ליום → "add_sponsor" (name, category, dedication, date_from, date_to; ברירת מחדל היום).
+- הסרה → "remove_ann"/"remove_sponsor"/"remove_yahr" עם id. כמה מתאימים — שאל.
+- יום זיכרון קבוע → "add_yahr" (name, rel, parent, heb_day, heb_month: 1 תשרי … 6 אדר/אדר א׳ 7 אדר ב׳ … 13 אלול).
+- שעות HH:MM (24 שעות). אל תמציא מזהים.`;
+
+const SCREEN_RULES = `כללים למסך בניין (ועד בית):
+- במסך יש הודעה קבועה אחת, ורשימת הודעות מתוזמנות שמופיעות רק בטווח שלהן.
+- "תפרסם/תעלה הודעה" בלי זמן → scr_message (text, style: scroll גוללת · static קבועה). מחליפה את הקבועה הנוכחית — ציין זאת.
+- הודעה עם זמן ("ממחר עד שישי", "ביום חמישי בערב", "לשבוע") → scr_schedule (text, style, start, end בפורמט YYYY-MM-DDTHH:MM שעון ישראל). "לשבוע" = עכשיו + 7 ימים. "מחר" = מחר 00:00 עד 23:59.
+- ברכת מזל טוב → scr_schedule חגיגית: "🎉 *מזל טוב* 🎉" + הברכה, בדרך כלל ל-3 ימים מעכשיו (אלא אם נאמר אחרת).
+- תמונה/PDF ששלחו → use_file: true (בלי text = רק הקובץ; עם text = טקסט גולל + קובץ).
+- "תמחק את ההודעה" → scr_clear (הקבועה) או scr_unschedule (bid של מתוזמנת). לא ברור — שאל.
+- אסור לגעת בפרסומות — אין לך גישה אליהן. אם מבקשים — הסבר שפרסומות מנוהלות ע"י נתי Safe מערכות.
+- נסח יפה ונקי: בלי סימני קריאה מיותרים, עם שורה ריקה בין פסקאות.`;
+
+function siteData(C: Any, who: Any, cur: Any) {
+  const today = iso(ilNow());
+  const room = (id: string | null) => (C.rooms.find((r: Any) => r.id === id)?.name) ?? "כל החדרים";
+  const live = C.rows.filter((r: Any) => !r.date_to || r.date_to >= today);
+  const mins = live.map((r: Any) => {
+    const w = r.time_text ? `טקסט "${r.time_text}"` : r.mode === "relative" ? `${r.rel_offset_min ?? 0} דק׳ ביחס ל${ZM[r.rel_zman] ?? r.rel_zman}` :
+      r.mode === "interval" ? `ברצף כל ${r.interval_min} דק׳` : String(r.fixed_time ?? "").slice(0, 5);
+    return `${r.id} | ${PRAYERS[r.prayer] ?? r.prayer} | ${room(r.room_id)} | ${w} | ${DAYT[r.day_type ?? "all"] ?? r.day_type}` +
+      (r.label ? ` | ${r.label}` : "") + (r.date_from || r.date_to ? ` | ${r.date_from ?? "…"}–${r.date_to ?? "…"}` : "") + (r.active === false ? " | כבוי" : "");
+  }).join("\n");
+  return `נתוני בית הכנסת "${C.name}":
+חדרים: ${C.rooms.map((r: Any) => `${r.name} (${r.id})`).join(" · ") || "אין"}
+מניינים (מזהה | תפילה | חדר | זמן | ימים):
+${mins || "אין"}
+הודעות פעילות: ${C.anns.map((a: Any) => `${a.id} | ${a.title || "(תמונה)"} | ${a.date_from ?? ""}–${a.date_to ?? ""}`).join("\n") || "אין"}
+פרנסים: ${C.spons.map((a: Any) => `${a.id} | ${a.category ?? ""} | ${a.name || "(תמונה)"} | ${a.date_from ?? ""}–${a.date_to ?? ""}`).join("\n") || "אין"}
+לוח נרות: ${C.yahr.map((y: Any) => `${y.id} | ${y.name} ${y.rel ?? ""} ${y.parent ?? ""} | ${y.heb_day} ${HMON[y.heb_month] ?? ""}`).join("\n") || "אין"}
+מורשי וואטסאפ: ${(who.isSuper || cur.role === "admin") ? (C.users.map((u: Any) => `${u.phone} ${u.name ?? ""} (${u.role})`).join(" · ") || "אין") : "(רק למנהל)"}
+
+${C.cal || ""}`;
+}
+function screenData(S: Any, cur: Any) {
+  const sch = S.sch.map((s: Any) => `${s.bid} | ${utcToIl(s.start)} – ${utcToIl(s.end)} | ${s.message_type} | ${clip(strip(s.message), 120) || "(קובץ)"}`).join("\n");
+  return `נתוני מסך הבניין "${S.name}":
+הודעה קבועה (${S.row.message_type ?? "scroll"}): ${clip(strip(S.row.message), 400) || (S.row.pdf_url ? "(קובץ)" : "אין")}
+הודעות מתוזמנות (מזהה | מ– עד | סוג | תוכן):
+${sch || "אין"}
+מורשי וואטסאפ: ${cur.role === "admin" || cur.super ? (S.users.map((u: Any) => `${u.phone} ${u.name ?? ""} (${u.role})`).join(" · ") || "אין") : "(רק למנהל)"}
+
+${S.cal || ""}`;
+}
+
+function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today: string) {
+  const HM = /^([01]\d|2[0-3]):[0-5]\d$/, DT = /^\d{4}-\d{2}-\d{2}$/, DTT = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
+  const needId = ["once", "skip_once", "set_time", "set_rel", "set_text", "deactivate", "activate", "delete_minyan", "remove_ann", "remove_sponsor", "remove_yahr"];
+  const ids = C ? new Set([...C.rows, ...C.anns, ...C.spons, ...C.yahr].map((x: Any) => String(x.id))) : new Set();
+  const rids = C ? new Set(C.rooms.map((r: Any) => String(r.id))) : new Set();
+  const ops = (res.ops ?? []).filter((o: Any) => {
+    if (ADM_OPS.includes(o.op)) {
+      if (o.op.startsWith("brain")) return who.isSuper && (o.op === "brain_remove" ? !!o.id : !!o.body);
+      o.target = o.target || cur?.key; return !!o.target && !!o.phone;
+    }
+    if (SCR_OPS.includes(o.op)) {
+      if (cur?.kind !== "screen") return false;
+      if (o.op === "scr_schedule" && !(DTT.test(o.start ?? "") && DTT.test(o.end ?? "") && o.end > o.start)) return false;
+      if (o.op === "scr_unschedule" && !S.sch.some((s: Any) => s.bid === o.bid)) return false;
+      if ((o.op === "scr_message" || o.op === "scr_schedule") && !o.text && !(o.use_file && file)) return false;
+    } else {
+      if (cur?.kind !== "site") return false;
+      if (needId.includes(o.op) && (!o.id || !ids.has(String(o.id)))) return false;
+      if (o.room_id && !rids.has(String(o.room_id))) return false;
+      if (o.time && !HM.test(o.time)) return false;
+      for (const k of ["date", "date_from", "date_to"]) if (o[k] && !DT.test(o[k])) return false;
+      if (o.date && o.date < today) return false;
+      if (o.op === "once" && (!o.date || !o.time)) return false;
+      if (o.op === "add_yahr" && !(o.name && o.heb_day >= 1 && o.heb_day <= 30 && o.heb_month >= 1 && o.heb_month <= 13)) return false;
+    }
+    if (o.use_file && file) { o.image_url = file.url; o.file_url = file.url; }
+    delete o.use_file; return true;
+  });
+  return { ops, answer: res.answer ?? "", question: res.question ?? "", dropped: (res.ops ?? []).length - ops.length };
+}
+
+function describeAdmin(o: Any, who: Any) {
+  const t = who.targets.find((x: Any) => x.key === o.target);
+  if (o.op === "wa_add") return `👤 הוספת מורשה: *${o.name ?? ""}* ${o.phone} — ${o.role === "admin" ? "מנהל" : "עורך"} ב${t ? t.name : o.target}`;
+  if (o.op === "wa_remove") return `👤 הסרת מורשה: ${o.phone} מ${t ? t.name : o.target}`;
+  if (o.op === "brain_add") return `🧠 ללמוד (${o.scope || "all"}): *${o.title ?? ""}*\n${clip(o.body ?? "", 300)}`;
+  if (o.op === "brain_remove") return `🧠 לשכוח ידע מס׳ ${o.id}`;
+  return o.op;
+}
+
+/* ---------------- מי השולח ---------------- */
+async function whoIs(phone: string, profile: string) {
+  const isSuper = SUPER.includes(phone);
+  let targets: Any[] = [];
+  if (isSuper) {
+    const [sites, screens] = await Promise.all([db("sites?select=id,name&order=name"), db("screens?select=screen_id,building_name&order=building_name").catch(() => [])]);
+    targets = [...sites.map((s: Any) => ({ key: "site:" + s.id, kind: "site", id: String(s.id), name: s.name, role: "admin", super: true })),
+      ...screens.map((s: Any) => ({ key: "screen:" + s.screen_id, kind: "screen", id: String(s.screen_id), name: s.building_name || s.screen_id, role: "admin", super: true }))];
+  } else {
+    const us = await db(`wa_users?phone=eq.${enc(phone)}&active=eq.true&select=site_id,screen_id,role,name`);
+    const sIds = us.filter((u: Any) => u.site_id).map((u: Any) => enc(String(u.site_id)));
+    const cIds = us.filter((u: Any) => u.screen_id).map((u: Any) => enc(String(u.screen_id)));
+    const [sn, cn] = await Promise.all([sIds.length ? db(`sites?id=in.(${sIds.join(",")})&select=id,name`) : [], cIds.length ? db(`screens?screen_id=in.(${cIds.join(",")})&select=screen_id,building_name`) : []]);
+    for (const u of us) {
+      if (u.site_id) targets.push({ key: "site:" + u.site_id, kind: "site", id: String(u.site_id), role: u.role, name: sn.find((n: Any) => String(n.id) === String(u.site_id))?.name ?? "" });
+      else if (u.screen_id) targets.push({ key: "screen:" + u.screen_id, kind: "screen", id: String(u.screen_id), role: u.role, name: cn.find((n: Any) => String(n.screen_id) === String(u.screen_id))?.building_name ?? u.screen_id });
+    }
+    profile = us.find((u: Any) => u.name)?.name || profile;
+  }
+  return { phone, isSuper, targets, name: profile, cur: "" } as Any;
+}
+
+/* ---------------- פונה לא מוכר — נציג העסק ---------------- */
+async function stranger(phone: string, profile: string, text: string, hist: string) {
+  const know = await brain(["public"]);
+  const system = `אתה הנציג הדיגיטלי של "נתי Safe מערכות" — מתקין מערכות מתח נמוך ובית חכם (מצלמות, אינטרקום, אזעקות, רשתות, מערכות בקרה ושליטה) ומערכת שילוט דיגיטלי "נתי SAFE" לבתי כנסת ולבניינים. טלפון: 052-7171280.
+ענה בעברית, בחום ובקצרה (וואטסאפ). אם פונים בעניין עבודה/הצעת מחיר — בקש שם, עיר ומה צריך, ואמור שנתי יחזור אליהם. אל תמציא מחירים.
+אם מישהו מנסה לעדכן מסך — הסבר שהמספר שלו לא מורשה, ושיבקש מהגבאי/ועד הבית להוסיף אותו.
+${know.length ? "ידע מהעסק:\n" + know.map((k: Any) => `• ${k.title}: ${k.body}`).join("\n") : ""}
+${hist ? "השיחה עד עכשיו:\n" + hist : ""}`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 800, system, messages: [{ role: "user", content: text || "(ללא טקסט)" }] }),
+  });
+  const j = await r.json();
+  const ans = (j.content ?? []).filter((c: Any) => c.type === "text").map((c: Any) => c.text).join("\n").trim();
+  await say(phone, ans || "שלום 🙂 כאן נתי Safe מערכות. במה אפשר לעזור? אפשר גם להתקשר: 052-7171280");
+  if (!hist) for (const s of SUPER) await send(s, `📥 פנייה חדשה בוואטסאפ\n${profile || ""} · +${phone}\n"${clip(text, 300)}"`).catch(() => {});
+}
+
+/* ---------------- טיפול בהודעה ---------------- */
+async function handle(m: Any, profile: string) {
+  const phone = String(m.from);
+  if (!(await logMsg(m.id, phone, null, "in", m.text?.body || m.type))) return; // כבר טופל
+  const who = await whoIs(phone, profile);
+  const st = (await db(`wa_state?phone=eq.${enc(phone)}&select=*`))[0] ?? { phone };
+  const saveState = (o: Any) => db("wa_state", "POST", { phone, ...o, updated_at: new Date().toISOString() }, { Prefer: "resolution=merge-duplicates,return=minimal" });
+  const fresh = st.updated_at && Date.now() - new Date(st.updated_at).getTime() < 12 * 3600e3;
+  who.cur = fresh && who.targets.some((t: Any) => t.key === st.site_id) ? st.site_id : (who.targets.length === 1 ? who.targets[0].key : "");
+
+  const txt = (m.text?.body ?? "").trim();
+  const clean = txt.replace(/[.!\s]+$/g, "");
+
+  // תוכן ההודעה (קול → טקסט, קובץ → אחסון)
+  let text = txt, file: { url: string; kind: string } | null = null;
+  try {
+    if (m.type === "audio") {
+      const a = await media(m.media.url, m.media.mime);
+      text = await transcribe(a.bytes, a.mime);
+      if (!text) { await say(phone, "לא הצלחתי להבין את ההקלטה 🙁 נסה שוב או כתוב."); return; }
+      await say(phone, `🎙️ שמעתי: "${text}"`);
+    } else if (m.type === "image" || m.type === "document") {
+      const f = await media(m.media.url, m.media.mime);
+      if (!/^image\/|pdf/.test(f.mime)) { await say(phone, "אפשר לשלוח תמונה או PDF."); return; }
+      if (!who.targets.length) { await stranger(phone, profile, txt || "(שלח קובץ)", ""); return; }
+      file = { url: await upload(phone, f.bytes, f.mime), kind: f.mime.includes("pdf") ? "pdf" : "image" };
+    }
+  } catch (e) { await say(phone, "⚠️ " + String((e as Error).message ?? e)); return; }
+
+  const hist = await chatHistory(phone, m.text?.body || m.type);
+  if (!who.targets.length) { await stranger(phone, profile, text, hist); return; }
+
+  // אישור / ביטול של שינויים שמחכים
+  const yes = /^(כן|כן כן|אשר|מאשר|אישור|בסדר|סגור|ok|אוקי|👍)$/i.test(clean);
+  const no = /^(לא|בטל|ביטול|❌|✗)$/i.test(clean);
+  if ((yes || no) && st.pending?.ops) {
+    if (no) { await saveState({ pending: null }); await say(phone, "✗ בוטל. שום דבר לא השתנה."); return; }
+    if (Date.now() - new Date(st.pending_at).getTime() > 30 * 60e3) { await saveState({ pending: null }); await say(phone, "פג תוקף האישור (30 דקות). שלח שוב את הבקשה."); return; }
+    const P = st.pending; await saveState({ pending: null });
+    try {
+      const adm = P.ops.filter((o: Any) => ADM_OPS.includes(o.op));
+      const rest = P.ops.filter((o: Any) => !ADM_OPS.includes(o.op));
+      if (rest.length) {
+        const [kind, id] = String(P.target).split(":");
+        const tgt = who.targets.find((t: Any) => t.key === P.target); if (!tgt) throw new Error("אין הרשאה ליעד הזה");
+        if (kind === "site") { const r = await rpc("nsf_ops_apply", { p_site: id, p_ops: rest, p_role: tgt.role }); if (!r?.ok) throw new Error(r?.err ?? "שגיאה"); }
+        else await applyScreen(id, rest);
+      }
+      for (const o of adm) await applyAdmin(o, who);
+      await say(phone, "✅ בוצע! המסכים יתעדכנו תוך דקה.");
+    } catch (e) { await say(phone, "❌ לא בוצע: " + String((e as Error).message ?? e)); }
+    return;
+  }
+
+  if (!text && !file) return;
+  try {
+    const r = await agent(text, who, file, hist);
+    const key = r.cur?.key ?? "";
+    if (!r.ops.length) {
+      await saveState({ site_id: key || st.site_id || null, pending: null });
+      const out = [r.answer, r.question ? "❓ " + r.question : ""].filter(Boolean).join("\n\n");
+      await say(phone, out || "לא הבנתי 🙁 אפשר לשאול על זמנים, מניינים, שבת ולוח עברי — או לבקש עדכון למסך.", key);
+      return;
+    }
+    await saveState({ site_id: key, pending: { ops: r.ops, target: key }, pending_at: new Date().toISOString() });
+    const lines = r.ops.map((o: Any) => ADM_OPS.includes(o.op) ? describeAdmin(o, who) : r.cur.kind === "screen" ? describeScreen(o, r.S) : describe(o, r.C)).join("\n\n");
+    await ask(phone, `${r.answer ? r.answer + "\n\n" : ""}*${r.cur?.name ?? ""}* — זה מה שאשנה:\n\n${lines}${r.question ? "\n\n❓ " + r.question : ""}${r.dropped ? `\n\n(${r.dropped} הצעות לא ברורות הושמטו)` : ""}`, key);
+  } catch (e) {
+    console.error(e);
+    await say(phone, "⚠️ " + String((e as Error).message ?? e));
+  }
+}
+
+/* ---------------- חתימת Twilio ---------------- */
+// base64( HMAC-SHA1( AuthToken, URL + כל הפרמטרים ממוינים, שם+ערך ) )
+async function twSig(url: string, params: URLSearchParams) {
+  const keys = [...new Set([...params.keys()])].sort();
+  let data = url;
+  for (const k of keys) for (const v of params.getAll(k)) data += k + v;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(TW_TOKEN), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)));
+  return btoa(String.fromCharCode(...mac));
+}
+async function validSig(req: Request, params: URLSearchParams) {
+  if (ENV("WA_SKIP_SIG") === "1") return true;
+  const sig = req.headers.get("x-twilio-signature"); if (!sig || !TW_TOKEN) return false;
+  const u = new URL(req.url), q = u.search;
+  // הכתובת הציבורית ש-Twilio קוראת אליה (בתוך Supabase הכתובת הפנימית שונה)
+  const pub = [SB_URL + "/functions/v1/nsf-wa" + q, "https://" + (req.headers.get("x-forwarded-host") ?? u.host) + u.pathname + q, req.url];
+  for (const url of pub) if ((await twSig(url, params)) === sig) return true;
+  console.error("bad twilio signature");
+  return false;
+}
+
+/* ---------------- הודעה נכנסת מ-Twilio → מבנה אחיד ---------------- */
+function fromTwilio(p: URLSearchParams) {
+  const phone = (p.get("From") ?? "").replace(/\D/g, "");
+  const n = Number(p.get("NumMedia") ?? "0");
+  const mime = (p.get("MediaContentType0") ?? "").toLowerCase();
+  const type = n > 0 ? (mime.startsWith("audio/") ? "audio" : mime.startsWith("image/") ? "image" : "document") : "text";
+  return { id: p.get("MessageSid") ?? p.get("SmsMessageSid") ?? "", from: phone, type,
+    text: { body: p.get("Body") ?? "" }, media: n > 0 ? { url: p.get("MediaUrl0") ?? "", mime } : null };
+}
+
+
+const EMPTY = () => new Response("<Response></Response>", { status: 200, headers: { "Content-Type": "text/xml" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "GET") return new Response("nsf-wa 3.0 ok", { status: 200 });
+  if (req.method !== "POST") return new Response("", { status: 405 });
+  const params = new URLSearchParams(await req.text());
+  if (!(await validSig(req, params))) return new Response("bad sig", { status: 403 });
+  const m = fromTwilio(params);
+  if (!m.from || !m.id) return EMPTY();
+  const job = handle(m, params.get("ProfileName") ?? "").catch((x) => console.error("handle", x));
+  const ER = (globalThis as Any).EdgeRuntime;
+  if (ER?.waitUntil) ER.waitUntil(job); else await job;
+  return EMPTY();
+});
