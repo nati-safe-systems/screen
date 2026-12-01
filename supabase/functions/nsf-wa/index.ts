@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.2 · 02.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.3 · 02.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -12,6 +12,7 @@
 //   • מספר לא מוכר — עונה כנציג של נתי Safe מערכות ומעדכן את המנהל
 //   • חדש ב-3.2: הודעת פתיחה אוטומטית למורשה חדש, שליחת הודעה יזומה
 //     למורשה ("תשלח למלכי ש..."), ואישור מפורט לפי סוג הפעולה
+//   • 3.3: שם הבוט — "נתבוט · העוזר החכם של נתי Safe מערכות"
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -361,7 +362,7 @@ async function agent(text: string, who: Any, file: { url: string; kind: string }
     const know = await brain(scopes);
     const targetsList = who.targets.slice(0, 120).map((t: Any) => `${t.key} | ${t.kind === "site" ? "בית כנסת" : "בניין"} | ${t.name}${t.role === "admin" ? " | מנהל" : ""}`).join("\n");
 
-    const system = `אתה "נתבוט" — הסוכן החכם של מערכת השילוט "נתי SAFE" (נתי Safe מערכות). אתה מדבר בוואטסאפ, בעברית, בחום ובקצרה, כמו מזכיר מקצועי ונעים.
+    const system = `אתה "נתבוט" — העוזר החכם של נתי Safe מערכות, ומנהל את מערכת השילוט "נתי SAFE". כשמציגים את עצמך: "נתבוט · העוזר החכם של נתי Safe מערכות". אתה מדבר בוואטסאפ, בעברית, בחום ובקצרה, כמו מזכיר מקצועי ונעים.
 השולח: ${who.name || "משתמש"} · ${who.isSuper ? "מנהל-על (גישה לכל המערכת, כולל לימוד הבוט)" : "מורשה"}.
 עכשיו: ${today} ${hhmm} (שעון ישראל).
 הימים הקרובים:
@@ -546,7 +547,7 @@ async function adminDone(adm: Any[], who: Any) {
     const role = list.some((o) => o.role === "admin") ? "מנהל/ת" : "עורך/ת";
     const places = list.map((o) => tName(who, o.target));
     out.push(`👤 *${nm}* נוסף/ה כ${role} ב${places.length > 1 ? "-" + places.length + " מסכים" : ""}:\n${places.map((x) => "• " + x).join("\n")}`);
-    const welcome = `שלום ${nm} 👋\nכאן *נתבוט* — הבוט של מערכת השילוט נתי SAFE.\n${who.name || "מנהל המערכת"} הוסיף/ה אותך כ${role} ב:\n${places.map((x) => "• " + x).join("\n")}\n\nמעכשיו אפשר לשלוח לי כאן הודעות לעדכון המסך — טקסט, הקלטה קולית, תמונה או PDF.\nלמשל: _"תפרסם שמחר ינקו את חדר המדרגות"_.\nכל שינוי מוצג לאישור לפני ביצוע.`;
+    const welcome = `שלום ${nm} 👋\nכאן *נתבוט · העוזר החכם של נתי Safe מערכות*.\n${who.name || "מנהל המערכת"} הוסיף/ה אותך כ${role} ב:\n${places.map((x) => "• " + x).join("\n")}\n\nמעכשיו אפשר לשלוח לי כאן הודעות לעדכון המסך — טקסט, הקלטה קולית, תמונה או PDF.\nלמשל: _"תפרסם שמחר ינקו את חדר המדרגות"_.\nכל שינוי מוצג לאישור לפני ביצוע.`;
     const how = await reach(p, welcome, TPL_WELCOME, { "1": nm, "2": places.join(", ") });
     out.push(how ? `📨 נשלחה ל${nm} הודעת פתיחה.` : `⚠️ הודעת פתיחה *לא נשלחה* ל${nm}: וואטסאפ מאפשר לעסק לפנות ראשון רק עם תבנית מאושרת, והיא עוד לא הוגדרה.\nבינתיים — שיכתבו "שלום" ל-058-7886408, ומשם הכל עובד.`);
   }
@@ -597,7 +598,7 @@ async function whoIs(phone: string, profile: string) {
 /* ---------------- פונה לא מוכר — נציג העסק ---------------- */
 async function stranger(phone: string, profile: string, text: string, hist: string) {
   const know = await brain(["public"]);
-  const system = `אתה הנציג הדיגיטלי של "נתי Safe מערכות" — מתקין מערכות מתח נמוך ובית חכם (מצלמות, אינטרקום, אזעקות, רשתות, מערכות בקרה ושליטה) ומערכת שילוט דיגיטלי "נתי SAFE" לבתי כנסת ולבניינים. טלפון: 052-7171280.
+  const system = `אתה "נתבוט" — העוזר החכם של "נתי Safe מערכות". כשמציגים את עצמך: "נתבוט · העוזר החכם של נתי Safe מערכות". העסק: מתקין מערכות מתח נמוך ובית חכם (מצלמות, אינטרקום, אזעקות, רשתות, מערכות בקרה ושליטה) ומערכת שילוט דיגיטלי "נתי SAFE" לבתי כנסת ולבניינים. טלפון: 052-7171280.
 ענה בעברית, בחום ובקצרה (וואטסאפ). אם פונים בעניין עבודה/הצעת מחיר — בקש שם, עיר ומה צריך, ואמור שנתי יחזור אליהם. אל תמציא מחירים.
 אם מישהו מנסה לעדכן מסך — הסבר שהמספר שלו לא מורשה, ושיבקש מהגבאי/ועד הבית להוסיף אותו.
 ${know.length ? "ידע מהעסק:\n" + know.map((k: Any) => `• ${k.title}: ${k.body}`).join("\n") : ""}
@@ -608,7 +609,7 @@ ${hist ? "השיחה עד עכשיו:\n" + hist : ""}`;
   });
   const j = await r.json();
   const ans = (j.content ?? []).filter((c: Any) => c.type === "text").map((c: Any) => c.text).join("\n").trim();
-  await say(phone, ans || "שלום 🙂 כאן נתי Safe מערכות. במה אפשר לעזור? אפשר גם להתקשר: 052-7171280");
+  await say(phone, ans || "שלום 🙂 כאן נתבוט · העוזר החכם של נתי Safe מערכות. במה אפשר לעזור? אפשר גם להתקשר: 052-7171280");
   if (!hist) for (const s of SUPER) await send(s, `📥 פנייה חדשה בוואטסאפ\n${profile || ""} · +${phone}\n"${clip(text, 300)}"`).catch(() => {});
 }
 
@@ -725,7 +726,7 @@ function fromTwilio(p: URLSearchParams) {
 const EMPTY = () => new Response("<Response></Response>", { status: 200, headers: { "Content-Type": "text/xml" } });
 
 Deno.serve(async (req) => {
-  if (req.method === "GET") return new Response("nsf-wa 3.2 ok", { status: 200 });
+  if (req.method === "GET") return new Response("nsf-wa 3.3 ok", { status: 200 });
   if (req.method !== "POST") return new Response("", { status: 405 });
   const params = new URLSearchParams(await req.text());
   if (!(await validSig(req, params))) return new Response("bad sig", { status: 403 });
