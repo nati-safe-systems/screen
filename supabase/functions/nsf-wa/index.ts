@@ -1,5 +1,6 @@
+// בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.1 · 01.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.2 · 02.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -9,11 +10,15 @@
 //   • "מוח" — ידע והנחיות שמלמדים את הבוט (טבלת wa_brain), בלי לשנות קוד
 //   • זיכרון שיחה — הבוט רואה את ההודעות האחרונות ומבין המשכים
 //   • מספר לא מוכר — עונה כנציג של נתי Safe מערכות ומעדכן את המנהל
+//   • חדש ב-3.2: הודעת פתיחה אוטומטית למורשה חדש, שליחת הודעה יזומה
+//     למורשה ("תשלח למלכי ש..."), ואישור מפורט לפי סוג הפעולה
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
 // סודות: ANTHROPIC_API_KEY · GEMINI_API_KEY · TWILIO_SID · TWILIO_TOKEN ·
 //        WA_FROM (+972587886408) · WA_SUPER (972...,972... — מנהלי-על)
+//        אופציונלי: WA_TPL_WELCOME · WA_TPL_NOTICE — מזהי תבניות (HX...)
+//        מאושרות ב-Twilio, להודעה יזומה למי שלא כתב לבוט ב-24 השעות האחרונות
 // =====================================================================
 
 const MODEL = "claude-sonnet-5-5";
@@ -23,6 +28,7 @@ const TW_SID = ENV("TWILIO_SID"), TW_TOKEN = ENV("TWILIO_TOKEN"), WA_FROM = ENV(
 const TW_AUTH = "Basic " + btoa(TW_SID + ":" + TW_TOKEN);
 const SUPER = ENV("WA_SUPER").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
 const SB_URL = ENV("SUPABASE_URL"), SB_KEY = ENV("SUPABASE_SERVICE_ROLE_KEY");
+const TPL_WELCOME = ENV("WA_TPL_WELCOME").trim(), TPL_NOTICE = ENV("WA_TPL_NOTICE").trim();
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -59,6 +65,29 @@ async function send(to: string, text: string) {
     });
     if (!r.ok) console.error("twilio send", r.status, (await r.text()).slice(0, 300));
   }
+}
+// תבנית מאושרת (Twilio Content) — הדרך היחידה לפנות למי שלא כתב לבוט ב-24 השעות האחרונות
+async function sendTpl(to: string, sid: string, vars: Record<string, string>) {
+  const from = "whatsapp:" + (WA_FROM.startsWith("+") ? WA_FROM : "+" + WA_FROM);
+  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TW_SID}/Messages.json`, {
+    method: "POST",
+    headers: { Authorization: TW_AUTH, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ From: from, To: "whatsapp:+" + to, ContentSid: sid, ContentVariables: JSON.stringify(vars) }),
+  });
+  if (!r.ok) { console.error("twilio tpl", r.status, (await r.text()).slice(0, 300)); return false; }
+  return true;
+}
+// האם הנמען כתב לבוט ב-24 השעות האחרונות (אז מותר לשלוח לו הודעה חופשית)
+async function inWindow(phone: string) {
+  const since = new Date(Date.now() - 23.5 * 3600e3).toISOString();
+  const rows = await db(`wa_log?phone=eq.${enc(phone)}&dir=eq.in&created_at=gte.${since}&select=id&limit=1`).catch(() => []);
+  return rows.length > 0;
+}
+// הודעה יזומה: חופשית אם בחלון 24 שעות, אחרת תבנית (אם הוגדרה). מחזיר "free" / "tpl" / ""
+async function reach(phone: string, text: string, tpl: string, vars: Record<string, string>) {
+  if (await inWindow(phone)) { await say(phone, text); return "free"; }
+  if (tpl && (await sendTpl(phone, tpl, vars))) { await logMsg(null, phone, null, "out", text); return "tpl"; }
+  return "";
 }
 async function say(to: string, text: string, site?: string) {
   await send(to, clip(text, 6000));
@@ -172,6 +201,7 @@ async function calendar(site: Any) {
 
 const SCR_OPS = ["scr_message", "scr_clear", "scr_schedule", "scr_unschedule"];
 const ADM_OPS = ["wa_add", "wa_remove", "brain_add", "brain_remove"];
+const MSG_OPS = ["notify"];
 
 /* ---------------- הקשר לבית הכנסת ---------------- */
 async function context(site: string) {
@@ -364,6 +394,12 @@ ${cur?.kind === "site" ? SITE_RULES : cur?.kind === "screen" ? SCREEN_RULES : ""
 ניהול מורשים:
 - "תוסיף את משה 0521234567 כגבאי/כעורך/כמנהל" → wa_add (phone, name, role editor/admin, target = מפתח היעד). רק מנהל היעד או מנהל-על. "תוריד/תסיר" → wa_remove.
 - ועד בית = מורשה על מסך בניין (target screen:...). גבאי = מורשה על בית כנסת (target site:...).
+- כמה יעדים לאותו אדם → wa_add לכל יעד. אחרי האישור המערכת שולחת לו *אוטומטית* הודעת פתיחה — אל תוסיף לזה notify.
+
+הודעה יזומה לאדם אחר:
+- "תשלח/תכתוב/תודיע למלכי ש..." → notify (phone, name, text = ההודעה המנוסחת, יפה וקצרה, בשם השולח).
+- מותר רק למורשה של יעד שהשולח מנהל בו (או מנהל-על). מספר זר — הסבר שאי אפשר.
+- אל תכתוב שאין לך אפשרות לשלוח הודעות — יש לך notify.
 ${who.isSuper ? `לימוד (מנהל-על בלבד):
 - "תלמד / תזכור / מעכשיו תענה ש..." → brain_add (title קצר, body ההנחיה המלאה, scope: all לכולם · synagogues לבתי כנסת · buildings לבניינים · public לפונים לא מוכרים · או מפתח יעד ספציפי).
 - "תשכח את..." → brain_remove (id מהרשימה למעלה).
@@ -375,7 +411,7 @@ ${who.isSuper ? `לימוד (מנהל-על בלבד):
       input_schema: { type: "object", properties: {
         switch_to: { type: "string" }, answer: { type: "string" }, question: { type: "string" },
         ops: { type: "array", items: { type: "object", properties: {
-          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS] },
+          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS, ...MSG_OPS] },
           id: { type: "string" }, date: { type: "string" }, time: { type: "string" }, zman: { type: "string", enum: Object.keys(ZM) }, offset: { type: "integer" },
           text: { type: "string" }, prayer: { type: "string", enum: Object.keys(PRAYERS) }, room_id: { type: "string" }, day_type: { type: "string", enum: Object.keys(DAYT) },
           label: { type: "string" }, date_from: { type: "string" }, date_to: { type: "string" }, title: { type: "string" }, body: { type: "string" },
@@ -462,6 +498,7 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
   const ids = C ? new Set([...C.rows, ...C.anns, ...C.spons, ...C.yahr].map((x: Any) => String(x.id))) : new Set();
   const rids = C ? new Set(C.rooms.map((r: Any) => String(r.id))) : new Set();
   const ops = (res.ops ?? []).filter((o: Any) => {
+    if (MSG_OPS.includes(o.op)) return !!o.phone && !!String(o.text ?? "").trim();
     if (ADM_OPS.includes(o.op)) {
       if (o.op.startsWith("brain")) return who.isSuper && (o.op === "brain_remove" ? !!o.id : !!o.body);
       o.target = o.target || cur?.key; return !!o.target && !!o.phone;
@@ -493,7 +530,46 @@ function describeAdmin(o: Any, who: Any) {
   if (o.op === "wa_remove") return `👤 הסרת מורשה: ${o.phone} מ${t ? t.name : o.target}`;
   if (o.op === "brain_add") return `🧠 ללמוד (${o.scope || "all"}): *${o.title ?? ""}*\n${clip(o.body ?? "", 300)}`;
   if (o.op === "brain_remove") return `🧠 לשכוח ידע מס׳ ${o.id}`;
+  if (o.op === "notify") return `📨 לשלוח ל*${o.name || o.phone}* (${o.phone}):\n«${clip(String(o.text ?? ""), 600)}»`;
   return o.op;
+}
+
+/* ---------------- סיכום אחרי ביצוע + הודעות יזומות ---------------- */
+const tName = (who: Any, key: string) => who.targets.find((x: Any) => x.key === key)?.name || key;
+async function adminDone(adm: Any[], who: Any) {
+  const out: string[] = [];
+  // הוספות — מקובצות לפי אדם, והודעת פתיחה אחת לכל אחד
+  const adds = new Map<string, Any[]>();
+  for (const o of adm.filter((x) => x.op === "wa_add")) { const p = normPhone(o.phone); adds.set(p, [...(adds.get(p) ?? []), o]); }
+  for (const [p, list] of adds) {
+    const nm = list.find((o) => o.name)?.name || p;
+    const role = list.some((o) => o.role === "admin") ? "מנהל/ת" : "עורך/ת";
+    const places = list.map((o) => tName(who, o.target));
+    out.push(`👤 *${nm}* נוסף/ה כ${role} ב${places.length > 1 ? "-" + places.length + " מסכים" : ""}:\n${places.map((x) => "• " + x).join("\n")}`);
+    const welcome = `שלום ${nm} 👋\nכאן *נתבוט* — הבוט של מערכת השילוט נתי SAFE.\n${who.name || "מנהל המערכת"} הוסיף/ה אותך כ${role} ב:\n${places.map((x) => "• " + x).join("\n")}\n\nמעכשיו אפשר לשלוח לי כאן הודעות לעדכון המסך — טקסט, הקלטה קולית, תמונה או PDF.\nלמשל: _"תפרסם שמחר ינקו את חדר המדרגות"_.\nכל שינוי מוצג לאישור לפני ביצוע.`;
+    const how = await reach(p, welcome, TPL_WELCOME, { "1": nm, "2": places.join(", ") });
+    out.push(how ? `📨 נשלחה ל${nm} הודעת פתיחה.` : `⚠️ הודעת פתיחה *לא נשלחה* ל${nm}: וואטסאפ מאפשר לעסק לפנות ראשון רק עם תבנית מאושרת, והיא עוד לא הוגדרה.\nבינתיים — שיכתבו "שלום" ל-058-7886408, ומשם הכל עובד.`);
+  }
+  const rems = adm.filter((x) => x.op === "wa_remove");
+  if (rems.length) out.push(`👤 הוסרו הרשאות:\n${rems.map((o) => `• ${o.phone} מ${tName(who, o.target)}`).join("\n")}`);
+  const ba = adm.filter((x) => x.op === "brain_add");
+  if (ba.length) out.push(`🧠 נשמר אצלי בזיכרון:\n${ba.map((o) => "• " + (o.title || clip(String(o.body ?? ""), 60))).join("\n")}`);
+  if (adm.some((x) => x.op === "brain_remove")) out.push("🧠 נמחק מהזיכרון שלי.");
+  return out;
+}
+// הודעה יזומה למורשה — רק למי שמורשה ביעד שהשולח מנהל בו (או מנהל-על)
+async function notify(o: Any, who: Any) {
+  const p = normPhone(o.phone), nm = o.name || p;
+  if (!/^972\d{8,9}$/.test(p)) return `❌ מספר לא תקין: ${o.phone}`;
+  if (!who.isSuper) {
+    const us = await db(`wa_users?phone=eq.${p}&active=eq.true&select=site_id,screen_id`).catch(() => []);
+    const mine = new Set(who.targets.filter((t: Any) => t.role === "admin").map((t: Any) => t.key));
+    if (!us.some((u: Any) => mine.has(u.site_id ? "site:" + u.site_id : "screen:" + u.screen_id)))
+      return `❌ לא נשלח ל${nm}: אפשר לשלוח הודעות רק למורשים של מסך שאתה מנהל בו.`;
+  }
+  const text = `📨 הודעה מ${who.name || "נתי SAFE"}:\n\n${String(o.text).trim()}`;
+  const how = await reach(p, text, TPL_NOTICE, { "1": who.name || "נתי SAFE", "2": clip(String(o.text).replace(/\s*\n\s*/g, " · "), 900) });
+  return how ? `📨 ההודעה נשלחה ל${nm}.` : `⚠️ ההודעה *לא נשלחה* ל${nm}: ${nm} עוד לא כתב/ה לבוט ב-24 השעות האחרונות, ותבנית ההודעות היזומות עוד לא הוגדרה.`;
 }
 
 /* ---------------- מי השולח ---------------- */
@@ -577,15 +653,20 @@ async function handle(m: Any, profile: string) {
     const P = st.pending; await saveState({ pending: null });
     try {
       const adm = P.ops.filter((o: Any) => ADM_OPS.includes(o.op));
-      const rest = P.ops.filter((o: Any) => !ADM_OPS.includes(o.op));
+      const msgs = P.ops.filter((o: Any) => MSG_OPS.includes(o.op));
+      const rest = P.ops.filter((o: Any) => !ADM_OPS.includes(o.op) && !MSG_OPS.includes(o.op));
+      const done: string[] = [];
       if (rest.length) {
         const [kind, id] = String(P.target).split(":");
         const tgt = who.targets.find((t: Any) => t.key === P.target); if (!tgt) throw new Error("אין הרשאה ליעד הזה");
         if (kind === "site") { const r = await rpc("nsf_ops_apply", { p_site: id, p_ops: rest, p_role: tgt.role }); if (!r?.ok) throw new Error(r?.err ?? "שגיאה"); }
         else await applyScreen(id, rest);
+        done.push(`📺 *${tgt.name}* — ${rest.length === 1 ? "השינוי נשמר" : rest.length + " שינויים נשמרו"}. המסך יתעדכן תוך דקה.`);
       }
       for (const o of adm) await applyAdmin(o, who);
-      await say(phone, "✅ בוצע! המסכים יתעדכנו תוך דקה.");
+      done.push(...await adminDone(adm, who));
+      for (const o of msgs) done.push(await notify(o, who));
+      await say(phone, "✅ *בוצע*\n\n" + done.join("\n\n"));
     } catch (e) { await say(phone, "❌ לא בוצע: " + String((e as Error).message ?? e)); }
     return;
   }
@@ -601,7 +682,7 @@ async function handle(m: Any, profile: string) {
       return;
     }
     await saveState({ site_id: key, pending: { ops: r.ops, target: key }, pending_at: new Date().toISOString() });
-    const lines = r.ops.map((o: Any) => ADM_OPS.includes(o.op) ? describeAdmin(o, who) : r.cur.kind === "screen" ? describeScreen(o, r.S) : describe(o, r.C)).join("\n\n");
+    const lines = r.ops.map((o: Any) => (ADM_OPS.includes(o.op) || MSG_OPS.includes(o.op)) ? describeAdmin(o, who) : r.cur.kind === "screen" ? describeScreen(o, r.S) : describe(o, r.C)).join("\n\n");
     await ask(phone, `${r.answer ? r.answer + "\n\n" : ""}*${r.cur?.name ?? ""}* — זה מה שאשנה:\n\n${lines}${r.question ? "\n\n❓ " + r.question : ""}${r.dropped ? `\n\n(${r.dropped} הצעות לא ברורות הושמטו)` : ""}`, key);
   } catch (e) {
     console.error(e);
@@ -644,7 +725,7 @@ function fromTwilio(p: URLSearchParams) {
 const EMPTY = () => new Response("<Response></Response>", { status: 200, headers: { "Content-Type": "text/xml" } });
 
 Deno.serve(async (req) => {
-  if (req.method === "GET") return new Response("nsf-wa 3.1 ok", { status: 200 });
+  if (req.method === "GET") return new Response("nsf-wa 3.2 ok", { status: 200 });
   if (req.method !== "POST") return new Response("", { status: 405 });
   const params = new URLSearchParams(await req.text());
   if (!(await validSig(req, params))) return new Response("bad sig", { status: 403 });
