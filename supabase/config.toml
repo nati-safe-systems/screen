@@ -1,0 +1,5 @@
+# נתי SAFE · הגדרות Supabase לפריסה מ-GitHub
+project_id = "cxtrrejclkhqhkqbicmz"
+
+[functions.nsf-wa]
+verify_jwt = false
