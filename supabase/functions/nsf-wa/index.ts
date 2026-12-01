@@ -1,5 +1,5 @@
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.0 · 01.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.1 · 01.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -325,6 +325,8 @@ async function agent(text: string, who: Any, file: { url: string; kind: string }
     let C: Any = null, S: Any = null, data = "";
     if (cur?.kind === "site") { C = await context(cur.id); data = siteData(C, who, cur); }
     else if (cur?.kind === "screen") { S = await screenContext(cur.id); data = screenData(S, cur); }
+    // לוח עברי כללי — תמיד זמין, גם בלי יעד (ברירת מחדל: בית שמש)
+    const gcal = (C?.cal || S?.cal) ? "" : await calendar({ lat: 31.7469, lng: 34.9881, candle_offset: 30 }).catch(() => "");
     const scopes = ["all", who.isSuper ? "super" : "", cur ? cur.key : "", cur?.kind === "site" ? "synagogues" : cur?.kind === "screen" ? "buildings" : ""].filter(Boolean);
     const know = await brain(scopes);
     const targetsList = who.targets.slice(0, 120).map((t: Any) => `${t.key} | ${t.kind === "site" ? "בית כנסת" : "בניין"} | ${t.name}${t.role === "admin" ? " | מנהל" : ""}`).join("\n");
@@ -342,13 +344,16 @@ ${targetsList}
 ${file ? `השולח צירף ${file.kind === "pdf" ? "קובץ PDF" : "תמונה"}. לפעולה שמשתמשת בו הוסף "use_file": true.` : ""}
 
 ${data}
+${gcal ? "לוח עברי וזמנים כלליים (לפי בית שמש — כשלא נבחר מקום):\n" + gcal : ""}
 
 ${know.length ? "ידע והנחיות שלימדו אותך (מזהה | נושא | תוכן) — עדיפות עליונה:\n" + know.map((k: Any) => `${k.id} | ${k.title} | ${k.body}`).join("\n") : ""}
 
 ${hist ? "השיחה עד עכשיו (להבנת המשך — \"כן\", \"ומחר?\", \"גם בבניין השני\"):\n" + hist : ""}
 
 איך לעבוד:
-- אם הבקשה על יעד אחר מהנוכחי (לפי שם בית הכנסת/הבניין, או שלא נבחר יעד ויש כמה) — החזר switch_to עם המפתח, בלי ops. אם לא ברור לאיזה — שאל (question) והצע שמות.
+- שאלות כלליות שלא תלויות במקום מסוים (מולד, ראש חודש, פרשה, שבת מברכים, חגים, צומות) — ענה מיד, בלי לבקש לבחור מקום.
+- זמני שבת/זמני היום כשלא נבחר מקום — ענה לפי הלוח הכללי וציין "(לפי בית שמש)". אל תציג רשימת מקומות לבחירה.
+- אם הבקשה על יעד אחר מהנוכחי (לפי שם בית הכנסת/הבניין, או בקשת שינוי כשלא נבחר יעד) — החזר switch_to עם המפתח, בלי ops. אם לא ברור לאיזה — שאל (question) בקצרה, עם 2-4 השמות הסבירים בלבד.
 - שאלות → answer מלא ומסודר, מתוך הנתונים. מותר לענות גם על שאלות כלליות (הלכה בסיסית, הסבר על המערכת, ניסוח הודעה) — בזהירות, ואם לא בטוח אמור זאת. אל תמציא זמנים או נתונים.
 - שינויים → ops. הם יוצגו לשולח לאישור, אז אל תשאל "לאשר?" בעצמך.
 - כמה בקשות בהודעה אחת — כמה ops ו/או answer יחד.
@@ -639,7 +644,7 @@ function fromTwilio(p: URLSearchParams) {
 const EMPTY = () => new Response("<Response></Response>", { status: 200, headers: { "Content-Type": "text/xml" } });
 
 Deno.serve(async (req) => {
-  if (req.method === "GET") return new Response("nsf-wa 3.0 ok", { status: 200 });
+  if (req.method === "GET") return new Response("nsf-wa 3.1 ok", { status: 200 });
   if (req.method !== "POST") return new Response("", { status: 405 });
   const params = new URLSearchParams(await req.text());
   if (!(await validSig(req, params))) return new Response("bad sig", { status: 403 });
