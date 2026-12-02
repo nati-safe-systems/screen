@@ -1292,6 +1292,11 @@ function saveMin(i,f,v){
       extra.rel_zman="tzeit"; extra.rel_offset_min=0; }
     if(v==="fixed" && !m.fixed_time){ m.fixed_time="07:00"; extra.fixed_time="07:00"; }
   }
+  /* 2.36: "שעה קבועה" כעוגן לרצף — נותנים שעה התחלתית מיד, אחרת התיקון האוטומטי מחזיר לשקיעה */
+  if((f==="interval_start_zman"||f==="interval_end_zman") && !v){
+    var tk=f==="interval_start_zman"?"interval_start":"interval_end";
+    if(!m[tk]){ var dv=f==="interval_start_zman"?"13:00":"16:00"; m[tk]=dv; extra[tk]=dv; }
+  }
   var body=mkObj(f,m[f]);
   for(var ek in extra) body[ek]=extra[ek];
   /* בחירת תפילה אמיתית מפעילה את המניין ומעבירה אותו למגירה שלה */
@@ -1307,7 +1312,7 @@ function saveMin(i,f,v){
      .then(function(){flash();drawMins();preview();})
      .catch(function(e){say("השמירה נכשלה: "+(e.message||e),1);});
   };
-  if(f==="mode"||f==="prayer"||f==="room_id"){ doSave(); }   /* בחירה מרשימה — מיד */
+  if(f==="mode"||f==="prayer"||f==="room_id"||f==="day_type"||f==="interval_start_zman"||f==="interval_end_zman"||f==="rel_zman"){ doSave(); }   /* בחירה מרשימה — מיד */
   else saveLater("min"+m.id+f, doSave);                       /* הקלדה — אחרי השהיה */
 }
 function delMin(i){sf("prayer_times?id=eq."+MINS[i].id,{method:"DELETE"}).then(function(){pickSite();});}
@@ -1691,5 +1696,5 @@ function stLogin(){
     }).observe(document.body,{childList:true,subtree:true});
   }catch(e){}
 })();
-</script><div id="app-version" style="position:fixed;left:8px;bottom:6px;font-size:11px;color:#8b949e;opacity:.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול בית הכנסת · גרסה 2.6 · 03.12.26</div>
+</script><div id="app-version" style="position:fixed;left:8px;bottom:6px;font-size:11px;color:#8b949e;opacity:.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול בית הכנסת · גרסה 2.7 · 03.12.26</div>
 </body></html>
