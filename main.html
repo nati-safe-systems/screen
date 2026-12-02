@@ -4449,6 +4449,8 @@ function hc_mevMolad(info){
 '#hc #h-sh{top:52px;right:40px;width:380px;height:828px}',
 '#hc #h-mm{top:52px;left:40px;width:380px;height:500px}',
 '#hc #h-sb{top:596px;left:40px;width:380px;height:284px}',
+/* 4.52: זמני השבת רק מחמישי בערב (צאת הכוכבים) ועד מוצאי שבת — כמו בבנייני המגורים. בשאר השבוע מנחה ומעריב מקבלים את כל הגובה */
+'#hc.no-sb #h-sb{display:none}#hc.no-sb #h-mm{height:828px}',
 /* 4.33: "המניין הבא" נמוך יותר; מתחתיו שני חלונות — לוח אוטומטי (ימין) ולוח הקהילה (שמאל) */
 '#hc #h-nx{top:266px;left:460px;right:460px;height:280px}',
 '#hc #h-an{top:590px;right:460px;width:480px;height:290px}',
@@ -5075,6 +5077,9 @@ function hc_mevMolad(info){
     if(set("h-mmi",mmH)) fit(document.getElementById("h-mmi"),"--k");
     set("h-mm-b",E(prName("mincha"))+" · "+E(prName("arvit")));
 
+    var dwk=now.getDay(), showSb=(dwk===4 && Z.tzeitHakochavim!=null && realMin>=Z.tzeitHakochavim) || dwk===5 ||
+      (dwk===6 && !(Z.tzeitRT!=null ? realMin>=Z.tzeitRT+5 : realMin>=Z.tzeitHakochavim+45));
+    if(root.classList.contains("no-sb")===showSb){ root.classList.toggle("no-sb",!showSb); var _mm=document.getElementById("h-mmi"); if(_mm) _mm.__h=null; }
     var wk=null; try{ wk=drawShabbat(now); }catch(e){}
     loadSpons(); loadYahr(); try{ weekYahr(now,Z); }catch(e){ YHW=[]; } drawAnn();
     nowMin=realMin;
@@ -5096,7 +5101,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.51 · 03.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.52 · 03.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
