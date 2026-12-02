@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.5 · 02.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.6 · 02.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -17,6 +17,10 @@
 //     (טבלת wa_reminders, מתזמן pg_cron → ?cron=1)
 //   • 3.5: ?luach=YYYY-MM-DD — לימוד יומי ללוח במסכי בית הכנסת (עמוד יומי
 //     במשנה ברורה, ירושלמי, בבלי) מלוח אתר "ישיבה", נשמר בזיכרון ליום
+//   • 3.6: קבצים — תמונה/PDF נשמרים 30 דקות גם אם הבוט שאל "לאיזה מסך?",
+//     והבוט לא עונה יותר "אני לא מקבל קבצים". עיצוב ברכות ב-AI: "תכין ברכת
+//     שבת שלום יפה" → הבוט מעצב תמונה (Gemini), שולח לאישור, ואחרי "כן" מעלה למסך.
+//     סוד אופציונלי: GEMINI_IMAGE_MODEL (ברירת מחדל gemini-3-pro-image-preview)
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -33,6 +37,7 @@ const TW_SID = ENV("TWILIO_SID"), TW_TOKEN = ENV("TWILIO_TOKEN"), WA_FROM = ENV(
 const TW_AUTH = "Basic " + btoa(TW_SID + ":" + TW_TOKEN);
 const SUPER = ENV("WA_SUPER").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
 const SB_URL = ENV("SUPABASE_URL"), SB_KEY = ENV("SUPABASE_SERVICE_ROLE_KEY");
+const GIM = ENV("GEMINI_IMAGE_MODEL") || "gemini-3-pro-image-preview";
 const TPL_WELCOME = ENV("WA_TPL_WELCOME").trim(), TPL_NOTICE = ENV("WA_TPL_NOTICE").trim(), TPL_REMINDER = ENV("WA_TPL_REMINDER").trim();
 
 // deno-lint-ignore no-explicit-any
@@ -70,6 +75,17 @@ async function send(to: string, text: string) {
     });
     if (!r.ok) console.error("twilio send", r.status, (await r.text()).slice(0, 300));
   }
+}
+// תמונה בוואטסאפ (לתצוגה מקדימה של עיצוב לפני אישור)
+async function sendMedia(to: string, url: string, caption: string) {
+  const from = "whatsapp:" + (WA_FROM.startsWith("+") ? WA_FROM : "+" + WA_FROM);
+  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TW_SID}/Messages.json`, {
+    method: "POST",
+    headers: { Authorization: TW_AUTH, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ From: from, To: "whatsapp:+" + to, Body: clip(caption, 1500), MediaUrl: url }),
+  });
+  if (!r.ok) console.error("twilio media", r.status, (await r.text()).slice(0, 300));
+  await logMsg(null, to, null, "out", "[תמונה] " + caption);
 }
 // תבנית מאושרת (Twilio Content) — הדרך היחידה לפנות למי שלא כתב לבוט ב-24 השעות האחרונות
 async function sendTpl(to: string, sid: string, vars: Record<string, string>) {
@@ -138,6 +154,30 @@ async function transcribe(bytes: Uint8Array, mime: string) {
   const j = await r.json();
   if (!r.ok) throw new Error("תמלול נכשל: " + (j?.error?.message ?? r.status));
   return (j?.candidates?.[0]?.content?.parts ?? []).map((p: Any) => p.text ?? "").join(" ").trim();
+}
+
+/* ---------------- עיצוב תמונה ב-AI (Gemini) ---------------- */
+async function designImage(o: Any, who: string) {
+  if (!GK) throw new Error("חסר GEMINI_API_KEY — אי אפשר לעצב תמונות");
+  const ar = o.aspect === "portrait" ? "9:16" : o.aspect === "square" ? "1:1" : "16:9";
+  const prompt = `Design a luxurious, elegant greeting card image for a digital signage screen in a religious Jewish (Haredi) community in Israel.
+Style and scene: ${o.prompt || "warm, festive, classic Jewish motifs, gold accents, soft light"}.
+${o.text ? `The image MUST contain exactly this Hebrew text, written correctly right-to-left, large, clear and centered, spelled letter-for-letter exactly as given (do not add any other text):\n"""${o.text}"""` : "Do not include any text."}
+Rules: modest and respectful — no people's faces, no women, no crosses or non-Jewish symbols, no logos or watermarks. High contrast so the text is readable from a distance. Aspect ratio ${ar}.`;
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GIM}:generateContent?key=${GK}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: ar } } }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error("העיצוב נכשל: " + (j?.error?.message ?? r.status));
+  const part = (j?.candidates?.[0]?.content?.parts ?? []).find((p: Any) => p.inlineData?.data || p.inline_data?.data);
+  if (!part) throw new Error("ה-AI לא החזיר תמונה — נסה לנסח אחרת");
+  const d = part.inlineData ?? part.inline_data;
+  const bin = atob(d.data), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const mime = d.mimeType ?? d.mime_type ?? "image/png";
+  return { url: await upload(who, u, mime), kind: "image" };
 }
 
 /* ---------------- אחסון קבצים ---------------- */
@@ -244,7 +284,7 @@ function describe(o: Any, C: Any) {
     case "delete_minyan": return `🗑️ ${who} (${when(row)}) — יימחק לגמרי`;
     case "add": return `➕ מניין חדש: ${PRAYERS[o.prayer] ?? o.prayer} · ${room(o.room_id)}\n${o.time ?? when({ mode: "relative", rel_zman: o.zman, rel_offset_min: o.offset })} · ` +
       (o.date_from ? (o.date_to && o.date_to !== o.date_from ? `${dLabel(o.date_from)} עד ${dLabel(o.date_to)}` : `${dLabel(o.date_from)} בלבד`) : `קבוע · ${DAYT[o.day_type ?? "all"]}`);
-    case "announce": return `📢 הודעה לציבור: *${o.title ?? ""}*${o.body ? "\n" + o.body : ""}${o.use_file ? "\n📎 עם הקובץ ששלחת" : ""}\nעד ${dLabel(o.date_to) || "שבוע מהיום"}`;
+    case "announce": return `📢 הודעה לציבור: *${o.title ?? ""}*${o.body ? "\n" + o.body : ""}${o.use_file || o.image_url ? "\n📎 עם התמונה" : ""}\nעד ${dLabel(o.date_to) || "שבוע מהיום"}`;
     case "remove_ann": { const a = C.anns.find((x: Any) => String(x.id) === String(o.id)); return `🗑️ הסרת הודעה: *${a?.title || "(תמונה)"}*`; }
     case "add_sponsor": return `💛 ${o.category || "פרנס היום"}: *${o.name ?? ""}*${o.dedication ? "\n" + o.dedication : ""}${o.use_file ? "\n📎 עם הקובץ ששלחת" : ""}\n${dLabel(o.date_from) || "היום"}${o.date_to && o.date_to !== o.date_from ? " עד " + dLabel(o.date_to) : ""}`;
     case "remove_sponsor": { const p = C.spons.find((x: Any) => String(x.id) === String(o.id)); return `🗑️ הסרת פרנס: *${p?.name || "(תמונה)"}*`; }
@@ -288,7 +328,7 @@ async function screenContext(id: string) {
 }
 function describeScreen(o: Any, S: Any) {
   const kind = (o: Any) => o.style === "static" ? "קבועה" : "גוללת";
-  const body = (o: Any) => (o.text ? "\n" + clip(o.text, 300) : "") + (o.use_file || o.file_url ? "\n📎 עם הקובץ ששלחת" : "");
+  const body = (o: Any) => (o.text ? "\n" + clip(o.text, 300) : "") + (o.use_file || o.file_url ? "\n📎 עם התמונה / הקובץ" : "");
   switch (o.op) {
     case "scr_message": return `📋 הודעה קבועה חדשה (${kind(o)}) — מחליפה את הנוכחית:${body(o)}`;
     case "scr_clear": return `🗑️ מחיקת ההודעה הקבועה${S.row.message ? ": " + clip(strip(S.row.message), 80) : ""}`;
@@ -377,7 +417,10 @@ ${days.join("\n")}
 ${targetsList}
 
 היעד הנוכחי: ${cur ? `${cur.key} — ${cur.name}` : "לא נבחר"}
-${file ? `השולח צירף ${file.kind === "pdf" ? "קובץ PDF" : "תמונה"}. לפעולה שמשתמשת בו הוסף "use_file": true.` : ""}
+${file ? `השולח צירף ${file.kind === "pdf" ? "קובץ PDF" : "תמונה"} (הקובץ כבר נשמר אצלנו). אתה *כן* מקבל קבצים ומעלה אותם למסכים — לעולם אל תכתוב שאינך מקבל קבצים.
+- לפעולה שמשתמשת בקובץ הוסף "use_file": true.
+- אם לא נבחר יעד ויש כמה — switch_to לפי השם, ואם לא ברור שאל (question) "לאיזה מסך להעלות?" עם השמות. הקובץ נשמר וישמש בתשובה הבאה.
+- אם לא נאמר כלום על הקובץ — הצע להעלות אותו למסך הנוכחי (במסך בניין: scr_schedule לשבוע מהיום; בבית כנסת: announce עם title קצר מתאים).` : ""}
 
 ${data}
 ${gcal ? "לוח עברי וזמנים כלליים (לפי בית שמש — כשלא נבחר מקום):\n" + gcal : ""}
@@ -396,6 +439,12 @@ ${hist ? "השיחה עד עכשיו (להבנת המשך — \"כן\", \"ומח
 - כתוב לוואטסאפ: שורות קצרות, *כוכביות* להדגשה, בלי טבלאות.
 
 ${cur?.kind === "site" ? SITE_RULES : cur?.kind === "screen" ? SCREEN_RULES : ""}
+
+עיצוב תמונה / ברכה ב-AI:
+- "תכין/תעצב ברכת שבת שלום / מזל טוב / שנה טובה / חג שמח / מודעה יפה" → op "design" (prompt = תיאור חזותי באנגלית: סגנון, צבעים, מוטיבים; text = הטקסט המדויק בעברית שיופיע בתמונה, קצר — עד כ-12 מילים; aspect: landscape ברירת מחדל · portrait למסך עומד · square).
+- יחד איתו הוסף את פעולת ההעלאה עם "use_file": true — במסך בניין scr_schedule (ברירת מחדל 3 ימים מעכשיו, לברכת שבת — עד מוצאי שבת), בבית כנסת announce (title קצר, date_to מתאים).
+- התמונה נשלחת לשולח לתצוגה מקדימה לפני האישור. "תשנה/תעצב מחדש/בצבעים אחרים" → design חדש.
+- אם לא נבחר יעד — אפשר בכל זאת לעצב (design לבד), ולשאול לאיזה מסך להעלות.
 
 ניהול מורשים:
 - "תוסיף את משה 0521234567 כגבאי/כעורך/כמנהל" → wa_add (phone, name, role editor/admin, target = מפתח היעד). רק מנהל היעד או מנהל-על. "תוריד/תסיר" → wa_remove.
@@ -427,7 +476,7 @@ ${who.isSuper ? `לימוד (מנהל-על בלבד):
       input_schema: { type: "object", properties: {
         switch_to: { type: "string" }, answer: { type: "string" }, question: { type: "string" },
         ops: { type: "array", items: { type: "object", properties: {
-          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS, ...MSG_OPS, ...REM_OPS] },
+          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS, ...MSG_OPS, ...REM_OPS, "design"] },
           id: { type: "string" }, date: { type: "string" }, time: { type: "string" }, zman: { type: "string", enum: Object.keys(ZM) }, offset: { type: "integer" },
           text: { type: "string" }, prayer: { type: "string", enum: Object.keys(PRAYERS) }, room_id: { type: "string" }, day_type: { type: "string", enum: Object.keys(DAYT) },
           label: { type: "string" }, date_from: { type: "string" }, date_to: { type: "string" }, title: { type: "string" }, body: { type: "string" },
@@ -435,6 +484,7 @@ ${who.isSuper ? `לימוד (מנהל-על בלבד):
           rel: { type: "string" }, parent: { type: "string" }, heb_day: { type: "integer" }, heb_month: { type: "integer" },
           phone: { type: "string" }, role: { type: "string", enum: ["editor", "admin"] }, target: { type: "string" }, scope: { type: "string" },
           days: { type: "array", items: { type: "integer" } }, once: { type: "boolean" }, end_date: { type: "string" },
+          prompt: { type: "string" }, aspect: { type: "string", enum: ["landscape", "portrait", "square"] },
           style: { type: "string", enum: ["scroll", "static"] }, start: { type: "string" }, end: { type: "string" }, bid: { type: "string" },
         }, required: ["op"] } },
       } },
@@ -452,9 +502,17 @@ ${who.isSuper ? `לימוד (מנהל-על בלבד):
       const nxt = who.targets.find((t: Any) => t.key === res.switch_to);
       if (nxt) { cur = nxt; continue; }
     }
-    return { cur, C, S, ...validate(res, who, cur, C, S, file, today) };
+    let preview = "";
+    const des = (res.ops ?? []).find((o: Any) => o.op === "design");
+    if (des) {
+      res.ops = res.ops.filter((o: Any) => o.op !== "design");
+      await say(who.phone, "🎨 מעצב... (עד חצי דקה)");
+      file = await designImage(des, who.phone); preview = file.url;
+      if (!res.ops.length && !cur) res.question = res.question || "לאיזה מסך להעלות את העיצוב?";
+    }
+    return { cur, C, S, preview, file, ...validate(res, who, cur, C, S, file, today) };
   }
-  return { cur, C: null, S: null, ops: [], answer: "", question: "לא הצלחתי להבין לאיזה בית כנסת או בניין הכוונה — אפשר לכתוב את השם?", dropped: 0 };
+  return { cur, C: null, S: null, preview: "", file, ops: [], answer: "", question: "לא הצלחתי להבין לאיזה בית כנסת או בניין הכוונה — אפשר לכתוב את השם?", dropped: 0 };
 }
 
 const SITE_RULES = `כללים לבית כנסת:
@@ -464,6 +522,7 @@ const SITE_RULES = `כללים לבית כנסת:
 - הודעה לציבור → "announce" (title, body, date_from, date_to; ברירת מחדל שבוע).
 - פרנס/לעילוי נשמת/לרפואת ליום → "add_sponsor" (name, category, dedication, date_from, date_to; ברירת מחדל היום).
 - הסרה → "remove_ann"/"remove_sponsor"/"remove_yahr" עם id. כמה מתאימים — שאל.
+- תמונה ששלחו → announce עם use_file: true (title קצר). PDF בבית כנסת — בקש לשלוח כתמונה (צילום מסך של הדף).
 - יום זיכרון קבוע → "add_yahr" (name, rel, parent, heb_day, heb_month: 1 תשרי … 6 אדר/אדר א׳ 7 אדר ב׳ … 13 אלול).
 - שעות HH:MM (24 שעות). אל תמציא מזהים.`;
 
@@ -756,6 +815,8 @@ async function handle(m: Any, profile: string) {
       if (!who.targets.length) { await stranger(phone, profile, txt || "(שלח קובץ)", ""); return; }
       file = { url: await upload(phone, f.bytes, f.mime), kind: f.mime.includes("pdf") ? "pdf" : "image" };
     }
+    // 3.6: קובץ שנשלח קודם (למשל הבוט שאל "לאיזה מסך?") — נשמר 30 דקות
+    if (!file && st.pending?.file && st.pending_at && Date.now() - new Date(st.pending_at).getTime() < 30 * 60e3) file = st.pending.file;
   } catch (e) { await say(phone, "⚠️ " + String((e as Error).message ?? e)); return; }
 
   const hist = await chatHistory(phone, m.text?.body || m.type);
@@ -766,6 +827,7 @@ async function handle(m: Any, profile: string) {
   const no = /^(לא|בטל|ביטול|❌|✗)$/i.test(clean);
   if ((yes || no) && st.pending?.ops) {
     if (no) { await saveState({ pending: null }); await say(phone, "✗ בוטל. שום דבר לא השתנה."); return; }
+    if (file) { /* שלח קובץ חדש עם "כן" — מטפלים בו כבקשה חדשה */ }
     if (Date.now() - new Date(st.pending_at).getTime() > 30 * 60e3) { await saveState({ pending: null }); await say(phone, "פג תוקף האישור (30 דקות). שלח שוב את הבקשה."); return; }
     const P = st.pending; await saveState({ pending: null });
     try {
@@ -794,13 +856,16 @@ async function handle(m: Any, profile: string) {
   try {
     const r = await agent(text, who, file, hist);
     const key = r.cur?.key ?? "";
+    if (r.file) file = r.file;
+    if (r.preview) await sendMedia(phone, r.preview, "🎨 העיצוב מוכן" + (r.ops.length ? " — אם הוא מוצא חן בעיניך, אשר בהודעה הבאה." : ""));
     if (!r.ops.length) {
-      await saveState({ site_id: key || st.site_id || null, pending: null });
+      // הקובץ (שנשלח או שעוצב) נשמר להודעה הבאה — למשל אחרי "לאיזה מסך?"
+      await saveState({ site_id: key || st.site_id || null, pending: file && (r.question || r.preview) ? { file } : null, pending_at: new Date().toISOString() });
       const out = [r.answer, r.question ? "❓ " + r.question : ""].filter(Boolean).join("\n\n");
       await say(phone, out || "לא הבנתי 🙁 אפשר לשאול על זמנים, מניינים, שבת ולוח עברי — או לבקש עדכון למסך.", key);
       return;
     }
-    await saveState({ site_id: key, pending: { ops: r.ops, target: key }, pending_at: new Date().toISOString() });
+    await saveState({ site_id: key, pending: { ops: r.ops, target: key, file }, pending_at: new Date().toISOString() });
     const lines = r.ops.map((o: Any) => (ADM_OPS.includes(o.op) || MSG_OPS.includes(o.op) || REM_OPS.includes(o.op)) ? describeAdmin(o, who) : r.cur.kind === "screen" ? describeScreen(o, r.S) : describe(o, r.C)).join("\n\n");
     await ask(phone, `${r.answer ? r.answer + "\n\n" : ""}${r.cur?.name && !r.ops.every((o: Any) => REM_OPS.includes(o.op) || MSG_OPS.includes(o.op)) ? `*${r.cur.name}* — ` : ""}זה מה שאשנה:\n\n${lines}${r.question ? "\n\n❓ " + r.question : ""}${r.dropped ? `\n\n(${r.dropped} הצעות לא ברורות הושמטו)` : ""}`, key);
   } catch (e) {
@@ -855,7 +920,7 @@ Deno.serve(async (req) => {
     const n = await runReminders().catch((e) => { console.error("cron", e); return -1; });
     return new Response(JSON.stringify({ sent: n }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
-  if (req.method === "GET") return new Response("nsf-wa 3.5 ok", { status: 200 });
+  if (req.method === "GET") return new Response("nsf-wa 3.6 ok", { status: 200 });
   if (req.method !== "POST") return new Response("", { status: 405 });
   const params = new URLSearchParams(await req.text());
   if (!(await validSig(req, params))) return new Response("bad sig", { status: 403 });
