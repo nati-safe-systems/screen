@@ -58,6 +58,7 @@
   function matchDayType(dt, c) {
     if (!dt || dt === 'all') return true;
     if (dt === 'weekday')     return !c.isShabbat && !c.isYomTov && !c.isFriday;
+    if (dt === 'weekday_fri') return !c.isShabbat && !c.isYomTov;          /* א׳-ו׳ — ימי חול כולל שישי, בלי שבת וחג */
     if (dt === 'friday')      return c.isFriday && !c.isYomTov;
     if (dt === 'shabbat')     return c.isShabbat;
     if (dt === 'yomtov')      return c.isYomTov;
@@ -196,7 +197,7 @@
 
   var API = { resolve: resolve, next: next, byPrayer: byPrayer,
               countdown: countdown, fmt: fmt, toMin: toMin, ZKEY: ZKEY,
-              dayCtx: dayCtx, matchDayType: matchDayType, VERSION: '1.2' };
+              dayCtx: dayCtx, matchDayType: matchDayType, VERSION: '1.3' };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.NatiMinyan = API;
 })(typeof window !== 'undefined' ? window : globalThis);

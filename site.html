@@ -882,6 +882,7 @@ function hc_mevMolad(info){
   function matchDayType(dt, c) {
     if (!dt || dt === 'all') return true;
     if (dt === 'weekday')     return !c.isShabbat && !c.isYomTov && !c.isFriday;
+    if (dt === 'weekday_fri') return !c.isShabbat && !c.isYomTov;          /* א׳-ו׳ — ימי חול כולל שישי, בלי שבת וחג */
     if (dt === 'friday')      return c.isFriday && !c.isYomTov;
     if (dt === 'shabbat')     return c.isShabbat;
     if (dt === 'yomtov')      return c.isYomTov;
@@ -1168,7 +1169,7 @@ var PRAYERS={unassigned:"טרם הוגדר",selichot:"סליחות",shacharit:"�
 var PCOLOR={unassigned:"#ff9f43",selichot:"#4fd1c5",shacharit:"#ffcc00",mussaf:"#7ee787",
   mincha:"#ff8f6b",arvit:"#8ab4f8",maariv:"#c792ea",other:"#8b949e"};
 var PORDER=["unassigned","selichot","shacharit","mussaf","mincha","arvit","maariv","other"];
-var DAYT={all:"כל הימים",weekday:"ימי חול (א׳-ה׳)",friday:"ערב שבת",shabbat:"שבת",
+var DAYT={all:"כל הימים",weekday:"ימי חול (א׳-ה׳)",weekday_fri:"ימי חול (א׳-ו׳)",friday:"ערב שבת",shabbat:"שבת",
           erev_yomtov:"ערב יום טוב",yomtov:"יום טוב",chol_hamoed:"חול המועד"};
 var ZM={alot:"עלות השחר",netz:"הנץ החמה",szks:'סוף זמן ק"ש',chatzot:"חצות היום",
         mincha_gedola:"מנחה גדולה",mincha_ketana:"מנחה קטנה",plag:"פלג המנחה",
@@ -1294,7 +1295,13 @@ function saveMin(i,f,v){
   var body=mkObj(f,m[f]);
   for(var ek in extra) body[ek]=extra[ek];
   /* בחירת תפילה אמיתית מפעילה את המניין ומעבירה אותו למגירה שלה */
-  if(f==="prayer" && v && v!=="unassigned" && m.active===false){ body.active=true; m.active=true; OPEN[v]=true; }
+  if(f==="prayer" && v && v!=="unassigned" && m.active===false){ body.active=true; m.active=true; OPEN[v]=true;
+    /* ברירת מחדל לימים במניין חדש: שחרית א׳-ו׳, מנחה/ערבית/מעריב א׳-ה׳ (ימי חול בלבד — בלי שבת וחג) */
+    if(!m.day_type || m.day_type==="all"){
+      var dd=(v==="shacharit"||v==="selichot")?"weekday_fri":(v==="mincha"||v==="arvit"||v==="maariv")?"weekday":null;
+      if(dd){ m.day_type=dd; body.day_type=dd; }
+    }
+  }
   var doSave=function(){
     sf("prayer_times?id=eq."+m.id,{method:"PATCH",body:JSON.stringify(body)})
      .then(function(){flash();drawMins();preview();})
@@ -1684,5 +1691,5 @@ function stLogin(){
     }).observe(document.body,{childList:true,subtree:true});
   }catch(e){}
 })();
-</script><div id="app-version" style="position:fixed;left:8px;bottom:6px;font-size:11px;color:#8b949e;opacity:.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול בית הכנסת · גרסה 2.5 · 03.11.26</div>
+</script><div id="app-version" style="position:fixed;left:8px;bottom:6px;font-size:11px;color:#8b949e;opacity:.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול בית הכנסת · גרסה 2.6 · 03.12.26</div>
 </body></html>

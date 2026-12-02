@@ -2279,6 +2279,7 @@ body.merkaz .zwrap .zc{border-radius:1.6vh !important}
   function matchDayType(dt, c) {
     if (!dt || dt === 'all') return true;
     if (dt === 'weekday')     return !c.isShabbat && !c.isYomTov && !c.isFriday;
+    if (dt === 'weekday_fri') return !c.isShabbat && !c.isYomTov;          /* א׳-ו׳ — ימי חול כולל שישי, בלי שבת וחג */
     if (dt === 'friday')      return c.isFriday && !c.isYomTov;
     if (dt === 'shabbat')     return c.isShabbat;
     if (dt === 'yomtov')      return c.isYomTov;
@@ -2982,7 +2983,7 @@ NatiGuard.check(function(){ load(); tick(); });
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot);
   else boot();
 })();
-</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מקווה · גרסה 3.17 · 02.12.26</div>
+</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מקווה · גרסה 3.18 · 03.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
