@@ -3,33 +3,37 @@
 <head>
 <meta charset="UTF-8">
 <script>
-/* 12.27 — ניתוב מוקדם לפי סוג המסך: רץ לפני שהדף נבנה.
-   מסך בית כנסת (lobby) / דלת / קפה / מקווה / פרנסים עובר מיד לקובץ שלו,
-   בלי להציג קודם את מסך הבניין. מסך בניין רגיל מוצג רגיל. */
+/* 12.29 — ניתוב מוקדם לפי סוג המסך: רץ לפני שהדף נבנה.
+   מסך שכבר ידוע שהוא בית כנסת/דלת/קפה/מקווה/פרנסים — עובר מיד לקובץ שלו,
+   בלי לחכות לרשת ובלי להציג את מסך הבניין. (main.html מוודא שהסוג לא השתנה.)
+   מסך לא מוכר — מוסתר עד שהשרת עונה. אין רשת — אחרי 3 שניות מוצג, והניתוב
+   יקרה ברגע שהתשובה תגיע. */
 (function(){
   try{
     var q=new URLSearchParams(location.search), id=q.get("id");
     if(!id || q.get("noroute")==="1" || q.get("zmcheck")==="1") return;
     var MAP={door:"door.html",cafe:"cafe.html",mikveh:"mikveh.html",sponsors:"sponsors.html",lobby:"main.html"};
-    var KEY="nsf_purpose_"+id, done=false, de=document.documentElement, c0=null;
+    var KEY="nsf_purpose_"+id, de=document.documentElement, c0=null, moved=false;
     try{ c0=localStorage.getItem(KEY); }catch(e){}
-    // מסך בניין מוכר — מוצג מיד. אחרת מסתירים עד שיודעים לאן הוא שייך
+    function here(){ return location.pathname.split("/").pop()||"index.html"; }
+    function move(t){
+      if(moved) return; moved=true;
+      var qs=location.search+(location.search?"&":"?")+"nsfr=1";
+      location.replace(t+qs);
+    }
+    if(c0 && MAP[c0] && here()!==MAP[c0]){ move(MAP[c0]); return; }   /* מיידי, מהזיכרון */
     if(c0!=="main") de.className+=" nsf-routing";
     function show(){ de.className=de.className.replace(/\s*nsf-routing/g,""); }
-    function go(p){
-      if(done) return; done=true;
-      try{ localStorage.setItem(KEY,p); }catch(e){}
-      var t=MAP[p];
-      if(t && location.pathname.split("/").pop()!==t) location.replace(t+location.search);
-      else show();
-    }
     fetch("https://cxtrrejclkhqhkqbicmz.supabase.co/rest/v1/screens?screen_id=eq."+encodeURIComponent(id)+"&select=purpose",
       {headers:{apikey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN4dHJyZWpjbGtocWhrcWJpY216Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk5OTk3MDksImV4cCI6MjA5NTU3NTcwOX0._7wB4YwrYEnK6hWuR6YqcFxRb05OLnWvOelIC-ahIEQ",Authorization:"Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN4dHJyZWpjbGtocWhrcWJpY216Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk5OTk3MDksImV4cCI6MjA5NTU3NTcwOX0._7wB4YwrYEnK6hWuR6YqcFxRb05OLnWvOelIC-ahIEQ"},cache:"no-store"})
       .then(function(r){return r.json();})
-      .then(function(rows){ go((rows&&rows[0]&&rows[0].purpose)||"main"); })
-      .catch(function(){ var c=null; try{c=localStorage.getItem(KEY);}catch(e){} go(c||"main"); });
-    // אין רשת? אחרי 3 שניות — לפי הזיכרון מהפעם הקודמת
-    setTimeout(function(){ var c=null; try{c=localStorage.getItem(KEY);}catch(e){} go(c||"main"); }, 3000);
+      .then(function(rows){
+        var p=(rows&&rows[0]&&rows[0].purpose)||"main";
+        try{ localStorage.setItem(KEY,p); }catch(e){}
+        if(MAP[p] && here()!==MAP[p]) move(MAP[p]); else show();
+      })
+      .catch(function(){ show(); });
+    setTimeout(show, 3000);   /* אין תשובה — מציגים; הניתוב עדיין יקרה כשהתשובה תגיע */
   }catch(e){}
 })();
 </script>
@@ -5553,7 +5557,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.28 · 02.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.29 · 02.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו

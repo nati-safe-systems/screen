@@ -1,4 +1,10 @@
 <!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8">
+<script>
+/* 4.35: עד שהעיצוב של בית הכנסת נטען — מסך כהה נקי, בלי הבזק של העיצוב הרגיל */
+if(/[?&](id|site)=/.test(location.search)){ document.documentElement.className+=" nsf-boot";
+  setTimeout(function(){ document.documentElement.classList.remove("nsf-boot"); },8000); }
+</script>
+<style>html.nsf-boot,html.nsf-boot body{background:#140c06!important}html.nsf-boot body>*{visibility:hidden!important}</style>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>נתי SAFE — מסך ראשי</title>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;800;900&family=Heebo:wght@300;400;500;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,700;0,800;0,900;1,700;1,900&family=Suez+One&display=swap" rel="stylesheet">
@@ -2643,8 +2649,12 @@ if(Q.get("bg")) setBg(Q.get("bg").split(","), Q.get("bgsec"));
 function resolveSite(cb){
   var q;
   if(SITE_ID) q=Promise.resolve(SITE_ID);
-  else if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=site_id,display_config")
+  else if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=site_id,display_config,purpose")
       .then(function(r){ if(!r||!r[0])return null;
+        /* 4.35: הגענו לכאן מהזיכרון של index.html — אם סוג המסך שונה באדמין, חוזרים לניתוב */
+        try{ if(/[?&]nsfr=1/.test(location.search) && r[0].purpose && r[0].purpose!=="lobby"){
+          localStorage.removeItem("nsf_purpose_"+SCREEN_ID);
+          location.replace("index.html"+location.search.replace(/[?&]nsfr=1/,"").replace(/^&/,"?")); return null; } }catch(_e){}
         try{var dc=r[0].display_config; if(typeof dc==="string")dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; window.NSF_ALERTS_OFF=!!dc.alerts_off; }
              NatiZmSel.setFrom(dc); try{ NatiLuachSel.setFrom(dc); }catch(_e){} try{ NatiFont.apply(dc.font||{}); }catch(_e){} var _zl0=document.getElementById("zlist"); if(_zl0) _zl0.__lastHtml="";
             if(dc){var im=Array.isArray(dc.bg_images)?dc.bg_images:(dc.bg_url?[dc.bg_url]:[]);
@@ -3099,6 +3109,7 @@ setTimeout(fetchParasha, 3000);
 
   function applyTheme(){
     var TH=(window.__nsfTH)||(Q.get("theme"))||(SITE&&SITE.theme)||"marble";
+    if(window.SITE||Q.get("theme")||window.__nsfTH) setTimeout(function(){ document.documentElement.classList.remove("nsf-boot"); },80);
     setLogo();
     if(TH===last) return;                    /* בלי עבודה מיותרת */
     last=TH;
@@ -4824,10 +4835,9 @@ function hc_mevMolad(info){
   }
   function drawAnn(){
     var A=slidesAuto(), C=slidesCom();
-    var one=(!C.length && A.length)?"an":((!A.length && C.length)?"cm":"");
-    root.classList.toggle("one-an",one==="an"); root.classList.toggle("one-cm",one==="cm");
+    /* 4.35: שני החלונות תמיד מוצגים, גם כשאחד מהם ריק */
     if(!rot("h-an",A,ROT.an,"הלוח היומי")){ set("h-an-b","הלוח היומי"); set("h-ani",'<div class="h">ברוכים הבאים</div><div class="b">'+E(SITE?SITE.name:"")+'</div>'); set("h-dots",""); }
-    if(!rot("h-cm",C,ROT.cm,"לוח הקהילה")){ set("h-cm-b","לוח הקהילה"); set("h-cmi",'<div class="b">אין הודעות כרגע</div>'); set("h-cmdots",""); }
+    if(!rot("h-cm",C,ROT.cm,"לוח הקהילה")){ set("h-cm-b","לוח הקהילה"); set("h-cmi",'<div class="k">לוח הקהילה</div><div class="h">'+E(SITE?SITE.name:"ברוכים הבאים")+'</div><div class="b">כאן יופיעו הודעות הקהילה</div>'); set("h-cmdots",""); }
   }
 
   /* ---- זמני היום: עד 10 קוביות, הזמנים שעברו יוצאים ראשונים ---- */
@@ -4928,7 +4938,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.34 · 02.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.35 · 02.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
