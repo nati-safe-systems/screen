@@ -849,6 +849,24 @@ input,select,textarea{border-radius:10px!important}
           </div>
         </div>
 
+        <div class="field" id="shm-field" style="margin-top:12px;display:none;">
+          <label>מצב שבת וחג — מסך בית כנסת</label>
+          <div style="font-size:12px;color:#8b949e;margin:4px 0 8px;line-height:1.5;">פעיל מהדלקת נרות ועד צאת השבת / החג. לבדיקה: הוסף לכתובת המסך <span dir="ltr">&amp;test=shabbat</span></div>
+          <select id="edit-sc-shm" onchange="markCustom();shmUi()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:7px 10px;font:inherit;font-size:13px;">
+            <option value="off">מסך רגיל — ממשיך כרגיל גם בשבת</option>
+            <option value="shul">מצב שבת לבית כנסת — תפילות השבת, זמני היום ולוח הקהילה</option>
+            <option value="building">מצב שבת כמו בבניינים — "שבת שלום", שעון וזמני כניסה/יציאה</option>
+          </select>
+          <div id="shm-opts" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:10px;">
+            <span style="font-size:13px;">סיום:</span>
+            <select id="edit-sc-shmend" onchange="markCustom()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:7px 10px;font:inherit;font-size:13px;"><option value="rt">צאת רבנו תם</option><option value="tz">צאת הכוכבים</option></select>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmchag" onchange="markCustom()" checked> גם בחגים</label>
+            <label class="shm-shul" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmclock" onchange="markCustom()" checked> שעון</label>
+            <label class="shm-shul" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmzm" onchange="markCustom()" checked> זמני היום</label>
+            <label class="shm-shul" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmboard" onchange="markCustom()" checked> לוח הקהילה</label>
+          </div>
+        </div>
+
       <div class="accm" data-t="מדיה ורקעים" data-k="all"></div>
         <div class="field" style="margin-top:12px;">
           <label>מסמכי PDF — רשימה</label>
@@ -3056,6 +3074,13 @@ function readDisplayConfig(){
     /* true רק אם שינית את משך ההתראה בעצמך. אחרת מסך בית כנסת מציג 10 שניות */
     alert_custom: ((document.getElementById('edit-sc-alertsec')||{dataset:{}}).dataset.custom==='1'),
     alerts_off: !!(document.getElementById('edit-sc-alertsoff')||{}).checked,
+    /* 4.27: מצב שבת למסך בית כנסת */
+    shabbat_mode: (document.getElementById('edit-sc-shm')||{}).value || 'off',
+    shm: { end: (document.getElementById('edit-sc-shmend')||{}).value || 'rt',
+           chag:   !!(document.getElementById('edit-sc-shmchag')||{checked:true}).checked,
+           clock:  !!(document.getElementById('edit-sc-shmclock')||{checked:true}).checked,
+           zmanim: !!(document.getElementById('edit-sc-shmzm')||{checked:true}).checked,
+           board:  !!(document.getElementById('edit-sc-shmboard')||{checked:true}).checked },
     rotate: { every: parseInt((document.getElementById('edit-sc-rotevery')||{}).value,10)||20,
               show:  parseInt((document.getElementById('edit-sc-rotshow')||{}).value,10)||8,
               mode:  (document.getElementById('edit-sc-rotmode')||{}).value || 'one',
@@ -3173,6 +3198,11 @@ function siteChanged(){ fillRooms(''); markCustom(); }
    מסך בית כנסת לא צריך את הגדרות מגזר ולוח המודעות של בניין. */
 /* ---- 4.8: בחירת זמני היום לכל מסך (display_config.zm_show) ---- */
 var _zmSel=null;   /* null = ברירת המחדל של סוג המסך */
+function shmUi(){
+  var m=(document.getElementById('edit-sc-shm')||{}).value||'off', o=document.getElementById('shm-opts');
+  if(o) o.style.display = m==='off' ? 'none' : 'flex';
+  [].forEach.call(document.querySelectorAll('.shm-shul'),function(l){ l.style.display = m==='shul' ? 'flex' : 'none'; });
+}
 function zmDefKey(){
   var kind=(document.getElementById('edit-sc-kind')||{}).value||'building';
   if(kind!=='synagogue') return 'building';
@@ -3201,7 +3231,8 @@ function luSelDraw(){
   var grid=document.getElementById('luachsel-grid'), fld=document.getElementById('luachsel-field');
   if(!grid||!window.NatiLuachSel) return;
   if(fld) fld.style.display = (zmDefKey()==='main') ? '' : 'none';
-  var ff=document.getElementById('font-field'); if(ff) ff.style.display = '';   /* 4.26: גופן לכל סוגי המסכים */
+  var ff=document.getElementById('font-field'); if(ff) ff.style.display = '';
+  var shf=document.getElementById('shm-field'); if(shf) shf.style.display = (zmDefKey()==='main') ? '' : 'none'; try{ shmUi(); }catch(e){}   /* 4.26: גופן לכל סוגי המסכים */
   var cur=_luSel || NatiLuachSel.def();
   grid.innerHTML=NatiLuachSel.ALL.map(function(d){
     return '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">'+
@@ -3559,6 +3590,14 @@ function fillDisplayConfig(cfg){
     if(a) a.value=f.disp||''; if(b) b.value=f.body||''; if(c) c.checked=!!f.rashi; })(cfg.font);
   var _bs=document.getElementById('edit-sc-bgsec'); if(_bs) _bs.value = cfg.bg_sec || 10;
   var _ao=document.getElementById('edit-sc-alertsoff'); if(_ao) _ao.checked=!!cfg.alerts_off;
+  (function(m,o){ o=o||{}; var g=function(i){ return document.getElementById(i); };
+    if(g('edit-sc-shm')) g('edit-sc-shm').value=(m==='shul'||m==='building')?m:'off';
+    if(g('edit-sc-shmend')) g('edit-sc-shmend').value=o.end==='tz'?'tz':'rt';
+    if(g('edit-sc-shmchag')) g('edit-sc-shmchag').checked=o.chag!==false;
+    if(g('edit-sc-shmclock')) g('edit-sc-shmclock').checked=o.clock!==false;
+    if(g('edit-sc-shmzm')) g('edit-sc-shmzm').checked=o.zmanim!==false;
+    if(g('edit-sc-shmboard')) g('edit-sc-shmboard').checked=o.board!==false;
+    try{ shmUi(); }catch(e){} })(cfg.shabbat_mode, cfg.shm);
   var _as=document.getElementById('edit-sc-alertsec');
   if(_as){ _as.dataset.custom = cfg.alert_custom ? '1' : '';
     _as.value = cfg.alert_custom ? (cfg.alert_seconds || 60)
@@ -4279,7 +4318,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.26 · 02.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.27 · 02.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){
