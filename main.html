@@ -4444,11 +4444,11 @@ function hc_mevMolad(info){
 '#hc.ck-an #h-nx,#hc.ck-both #h-nx{left:690px;right:690px}',
 '#hc.ck-an .logo,#hc.ck-both .logo{top:306px;height:200px}',
 '#hc.ck-an .hero .tm,#hc.ck-both .hero .tm{font-size:calc(84px*var(--h,1))}',
-'#hc .hero .cd{display:flex;align-items:baseline;justify-content:center;gap:14px;margin-top:calc(6px*var(--h,1))}',
-'#hc .hero .cd span{font-size:calc(24px*var(--h,1));font-weight:700;color:var(--ink2)}',
-'#hc .hero .cd b{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:calc(46px*var(--h,1));line-height:1;color:var(--now);direction:ltr;min-width:3.2em;display:inline-block;text-align:center}',
-'#hc .hero .cd.hot b{color:#fff;background:linear-gradient(180deg,#e53935,#a3150f);border-radius:12px;padding:4px 16px;box-shadow:0 0 0 3px #ffcdd2;animation:nsfZr 1.1s ease-in-out infinite}',
-'#hc .hero .cd.hot span{color:var(--next);font-weight:800}',
+
+
+
+
+
 /* ---- כותרת משנה ---- */
 '#hc .sub{display:flex;align-items:center;gap:16px;font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:calc(24px*var(--k,1));color:var(--ink);margin:0 0 calc(12px*var(--k,1))}',
 '#hc.c-mahogany .sub,#hc.c-walnut .sub{color:#f2d7a0}',
@@ -4509,7 +4509,21 @@ function hc_mevMolad(info){
 '#hc .sbn{display:table;white-space:nowrap;margin:0 auto calc(8px*var(--k,1));text-align:center;font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:calc(20px*var(--k,1));letter-spacing:1px;color:#f6dc92;background:linear-gradient(180deg,#5a3a1c,#2e1c0b);border:1.5px solid #d4ac5c;border-radius:40px;padding:calc(4px*var(--k,1)) calc(20px*var(--k,1));box-shadow:0 3px 10px rgba(40,22,6,.35),inset 0 1px 0 rgba(255,228,160,.35);text-shadow:0 1px 0 #2a1806,0 0 10px rgba(242,196,109,.35)}',
 '#hc #h-sbi .ln{padding:calc(6px*var(--k,1)) 0;font-size:calc(23px*var(--k,1));color:var(--ink);font-weight:700}#hc #h-sbi .ln>b{font-size:calc(29px*var(--k,1))}#hc #h-sbi .g{margin-top:calc(6px*var(--k,1));font-size:calc(22px*var(--k,1))}#hc #h-sbi{inset:54px 34px 20px}',
 /* ---- המניין הבא ---- */
-'#hc .hero{position:absolute;inset:50px 30px 16px;overflow:hidden;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:safe center}',
+'#hc .hero{position:absolute;inset:50px 30px 16px;overflow:hidden;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:calc(12px*var(--h,1))}',
+'#hc .hero>*{margin:0!important}',
+'#hc .hero .hd1{display:flex;align-items:center;justify-content:center;gap:calc(14px*var(--h,1));font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:calc(36px*var(--h,1));line-height:1.15;color:var(--ink);white-space:nowrap}',
+'#hc .hero .hd1 i{font-style:normal;color:var(--gold);font-size:.55em}',
+'#hc .hero .hd1 .pre{font-family:Heebo,sans-serif;font-size:.62em;font-weight:800;color:#fff4da;background:linear-gradient(180deg,#6b4526,#3a220f);border:1px solid #c9a15a;border-radius:30px;padding:2px 14px}',
+'#hc .hero .cd{display:flex;align-items:center;justify-content:center;gap:calc(14px*var(--h,1))}',
+'#hc .hero .cd span{font-size:calc(28px*var(--h,1));font-weight:800;color:var(--ink)}',
+'#hc .hero .cd b{display:inline-flex;align-items:baseline;direction:ltr;font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:calc(54px*var(--h,1));line-height:1;color:#fff4da;background:linear-gradient(180deg,#6b4526,#3a220f);border:2px solid #c9a15a;border-radius:14px;padding:calc(6px*var(--h,1)) calc(18px*var(--h,1));box-shadow:0 4px 12px rgba(40,20,5,.35),inset 0 1px 0 rgba(255,226,160,.35)}',
+'#hc .hero .cd b i{font-style:normal;display:inline-block;min-width:1.12em;text-align:center}#hc .hero .cd b i.h1{min-width:0}',
+'#hc .hero .tmr{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;column-gap:calc(40px*var(--h,1));row-gap:calc(12px*var(--h,1))}',
+'#hc .hero .cd b u,#hc .hero .cd b em{text-decoration:none;font-style:normal;padding:0 .04em}',
+'#hc .hero .cd b em{animation:nsfBlink 1s steps(1,end) infinite}',
+'@keyframes nsfBlink{0%{opacity:1}50%{opacity:.12}}',
+'#hc .hero .cd.hot b{color:#fff;background:linear-gradient(180deg,#e53935,#a3150f);border-color:#ffcdd2;box-shadow:0 0 0 3px #ffcdd2,0 0 24px rgba(229,57,53,.6);animation:nsfZr 1.1s ease-in-out infinite}',
+'#hc .hero .cd.hot span{color:var(--next)}',
 '#hc .hero .k{font-size:calc(26px*var(--h,1));letter-spacing:2px;color:var(--ink);font-weight:900;line-height:1.2}',
 '#hc .hero .rm{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:calc(38px*var(--h,1));line-height:1.15;color:var(--ink)}',
 '#hc.c-mahogany .hero .rm,#hc.c-walnut .hero .rm{color:#f6e8c8}',
@@ -4888,24 +4902,29 @@ function hc_mevMolad(info){
     set("h-zm",h);
   }
 
+  /* 4.46: ספירה לאחור חיה תמיד — ש:דד:שש (הנקודתיים בין הדקות לשניות מהבהבות) */
+  function cdHtml(sec){
+    sec=Math.max(0,Math.floor(sec));
+    var H=Math.floor(sec/3600), M=Math.floor(sec%3600/60), S=sec%60;
+    var t=(H?'<i class="h1">'+H+'</i><u>:</u>'+'<i>'+p2(M)+'</i>':'<i>'+p2(M)+'</i>')+'<em>:</em><i>'+p2(S)+'</i>';
+    return '<div class="cd'+(sec<=600?' hot':'')+'"><span>'+(sec<=600?'מתחילים בעוד':'בעוד')+'</span><b>'+t+'</b>'+(H?'<span>שעות</span>':(sec<=600?'':'<span>דקות</span>'))+'</div>';
+  }
+  function heroHead(pk,room,pre){
+    return '<div class="hd1">'+(pre?'<span class="pre">'+E(pre)+'</span>':'')+'<span class="pk">'+E(prName(pk))+'</span>'+
+      (room?'<i>◆</i><span class="rmn">'+E(room)+'</span>':'')+'</div>';
+  }
   function heroHtml(nx,cu,nowMin,tmFirst){
     var h="";
-    if(!nx && tmFirst){ /* 4.39: אחרי המניין האחרון — המניין הראשון של מחר */
-      var rm=roomName(tmFirst.room_id)||tmFirst.label||"";
-      h='<div class="k">מחר · '+E(prName(tmFirst.pk))+'</div>'+(rm?'<div class="rm">'+E(rm)+'</div>':'')+
-        '<div class="tm'+(tmFirst.text?' tx':'')+'">'+E(tmFirst.time)+'</div><div class="ii">המניין הראשון מחר</div>';
+    if(!nx && tmFirst){ /* אחרי המניין האחרון — המניין הראשון של מחר */
+      h=heroHead(tmFirst.pk,roomName(tmFirst.room_id)||tmFirst.label||"","מחר")+
+        '<div class="tmr"><div class="tm'+(tmFirst.text?' tx':'')+'">'+E(tmFirst.time)+'</div>'+
+        (tmFirst.text?'<div class="ii">המניין הראשון מחר</div>':cdHtml((tmFirst.minutes+1440-nowMin)*60))+'</div>';
     }
     else if(!nx) h='<div class="empty">אין מניינים נוספים היום</div>';
     else{
-      var room=roomName(nx.room_id)||nx.label||"", d=Math.round(nx.minutes-nowMin);
-      h='<div class="k">'+E(prName(nx.pk))+'</div>'+(room?'<div class="rm">'+E(room)+'</div>':'')+
-        '<div class="tm'+(nx.text?' tx':'')+'">'+E(nx.time)+'</div>'+
-        (nx.text?'':(function(){
-          /* 4.41: ספירה לאחור חיה בשעה האחרונה — אדומה ומהבהבת ב-10 הדקות האחרונות */
-          var sec=Math.max(0,Math.ceil((nx.minutes-nowMin)*60));
-          if(sec<=3600) return '<div class="cd'+(sec<=600?' hot':'')+'"><span>מתחילים בעוד</span><b>'+p2(Math.floor(sec/60))+':'+p2(sec%60)+'</b></div>';
-          return '<div class="ii">בעוד <b>'+Math.floor(d/60)+':'+p2(d%60)+' שעות</b></div>';
-        })());
+      h=heroHead(nx.pk,roomName(nx.room_id)||nx.label||"","")+
+        '<div class="tmr"><div class="tm'+(nx.text?' tx':'')+'">'+E(nx.time)+'</div>'+
+        (nx.text?'':cdHtml((nx.minutes-nowMin)*60))+'</div>';
     }
     if(cu) h+='<div class="nowl"><i></i>עכשיו מתפללים: <b>'+E((roomName(cu.room_id)||cu.label||prName(cu.pk))+' · '+cu.time)+'</b></div>';
     return h;
@@ -5016,7 +5035,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.45 · 03.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.46 · 03.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
