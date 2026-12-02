@@ -2512,7 +2512,7 @@ function load(){
   else if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=room_id,minyan_view,display_config")
         .then(function(r){
           if(!r||!r[0])return null;
-          try{ var dc=r[0].display_config; if(typeof dc==="string") dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; window.NSF_ALERTS_OFF=!!dc.alerts_off; }
+          try{ var dc=r[0].display_config; if(typeof dc==="string") dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; window.NSF_ALERTS_OFF=!!dc.alerts_off; try{ NatiFont.apply(dc.font||{}); }catch(_f){} }
                if(dc){ var imgs=Array.isArray(dc.bg_images)?dc.bg_images:(dc.bg_url?[dc.bg_url]:[]);
                        if(imgs.length) setBg(imgs, dc.bg_sec);
                        if(dc.rotate && dc.rotate.slides && dc.rotate.slides.length)
@@ -2788,7 +2788,7 @@ NatiGuard.check(function(){ load(); tick(); });
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot);
   else boot();
 })();
-</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך כניסה · גרסה 3.19 · 02.12.26</div>
+</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך כניסה · גרסה 3.20 · 02.12.26</div>
 <!-- "תפילת ___ מתחילה כאן עכשיו" — לחיצת גבאי בשלט / באפליקציה -->
 <script src="room-call.js?v=2.4-161026"></script>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
@@ -3011,4 +3011,5 @@ body.merkaz #nsf-slide.nsf-al::after{
 <script src="nsf-goldband.js?v=1.1-181026"></script>
 <script src="nsf-music.js?v=1.6-211026"></script>
 <script>/* ספריות מוזיקה — לפי הגדרות המסך באדמין */ try{ if(typeof SCREEN_ID!=="undefined" && SCREEN_ID) NatiMusic.auto({sb:SB, sk:SK, id:SCREEN_ID}); }catch(e){}</script>
+<script src="nsf-font.js?v=2.0-021226"></script>
 </body></html>

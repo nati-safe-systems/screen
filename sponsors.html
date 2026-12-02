@@ -2422,7 +2422,7 @@ function resolveSite(cb){
   if(SITE_ID) q=Promise.resolve(SITE_ID);
   else if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=site_id,display_config")
       .then(function(r){ if(!r||!r[0])return null;
-        try{var dc=r[0].display_config; if(typeof dc==="string")dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; window.NSF_ALERTS_OFF=!!dc.alerts_off; }
+        try{var dc=r[0].display_config; if(typeof dc==="string")dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; window.NSF_ALERTS_OFF=!!dc.alerts_off; try{ NatiFont.apply(dc.font||{}); }catch(_f){} }
             if(dc){var im=Array.isArray(dc.bg_images)?dc.bg_images:(dc.bg_url?[dc.bg_url]:[]);
                    if(im.length) setBg(im,dc.bg_sec);}}catch(e){}
         return r[0].site_id; });
@@ -3039,7 +3039,7 @@ NatiGuard.check(function(){ load(); tick(); });
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot);
   else boot();
 })();
-</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · פרנסים · גרסה 5.16 · 02.12.26</div>
+</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · פרנסים · גרסה 5.17 · 02.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
@@ -3260,4 +3260,5 @@ body.merkaz #nsf-slide.nsf-al::after{
 <script src="nsf-goldband.js?v=1.1-181026"></script>
 <script src="nsf-music.js?v=1.6-211026"></script>
 <script>/* ספריות מוזיקה — לפי הגדרות המסך באדמין */ try{ if(typeof SCREEN_ID!=="undefined" && SCREEN_ID) NatiMusic.auto({sb:SB, sk:SK, id:SCREEN_ID}); }catch(e){}</script>
+<script src="nsf-font.js?v=2.0-021226"></script>
 </body></html>

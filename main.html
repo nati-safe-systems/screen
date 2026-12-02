@@ -3024,7 +3024,7 @@ function tick(){
   }
 }
 setInterval(tick,1000);
-setInterval(function(){ZDAY="";load();},5*60*1000);
+setInterval(function(){ZDAY="";load();},60*1000);   /* 4.36: כל דקה (קודם 5 דקות) — שינוי בניהול מופיע מהר */
 /* פרשת השבוע — נמשכת פעם בשעה, ומיד עם עליית המסך */
 setInterval(fetchParasha, 60*60*1000);
 setTimeout(fetchParasha, 3000);
@@ -3555,7 +3555,7 @@ setInterval(mkNextMinyan, 20000);
 
   /* ---- הודעות ופרנסים, מתחלפים ---- */
   function loadSpons(){
-    if(!SITE || Date.now()-spAt<5*60*1000) return; spAt=Date.now();
+    if(!SITE || Date.now()-spAt<60*1000) return; spAt=Date.now();
     var t=new Date(), iso=t.getFullYear()+"-"+p2(t.getMonth()+1)+"-"+p2(t.getDate());
     sf("sponsors?site_id=eq."+SITE.id+"&select=*&active=eq.true&order=priority").then(function(r){
       SPONS=(r||[]).filter(function(s){
@@ -3710,60 +3710,7 @@ setInterval(mkNextMinyan, 20000);
   window.NatiRoyal={start:start,stop:stop,render:render,VERSION:"1.0"};
 })();
 </script>
-<style>
-/* 4.31 — גופני היוקרה של נתי SAFE, מאוחסנים באתר עצמו (לא תלויים בגוגל) */
-@font-face{font-family:"NSF Bona";src:url("fonts/nsf-bonanova-400.woff") format("woff");font-weight:100 550;font-display:swap}
-@font-face{font-family:"NSF Bona";src:url("fonts/nsf-bonanova-700.woff") format("woff");font-weight:551 900;font-display:swap}
-@font-face{font-family:"NSF Noto Serif";src:url("fonts/nsf-notoserif.woff") format("woff");font-weight:100 900;font-display:swap}
-@font-face{font-family:"NSF Suez";src:url("fonts/nsf-suez.woff") format("woff");font-weight:100 900;font-display:swap}
-@font-face{font-family:"NSF Rashi";src:url("fonts/nsf-rashi.woff") format("woff");font-weight:100 900;font-display:swap}
-body.nf-nosynth, body.nf-nosynth *{font-synthesis:none}
-body.nf-on *{font-variant-numeric:lining-nums}
-body.nf-rashi #hc .ann .b, body.nf-rashi #rl .ann .b, body.nf-rashi .luach .lt{font-family:"NSF Rashi",serif !important;font-weight:500 !important}
-</style>
-<script>
-/* =====================================================================
-   NatiFont v1.0 · 02.12.26 — בחירת גופן למסך (display_config.font)
-   {disp:"classic|bona|notoserif|suez", body:"heebo|notoserif|bona", rashi:true}
-   מחליף את "Frank Ruhl Libre" (כותרות, שעון, זמנים) ואת Heebo (טקסט)
-   בכל ה-CSS של כל העיצובים — גם בעיצובים שנבנים מאוחר (היכל, זהב מלכותי).
-   ===================================================================== */
-(function(){
-  var FAM={bona:'"NSF Bona"',notoserif:'"NSF Noto Serif"',suez:'"NSF Suez"'};
-  var NF={key:"",disp:"",body:""};
-  function rw(st){
-    if(!st || st.tagName!=="STYLE" || st.__nfSkip) return;
-    var cur=st.textContent;
-    if(st.__nfOut===cur && st.__nfKey===NF.key) return;
-    if(st.__nfOut!==cur) st.__nfOrig=cur;           /* האפליקציה כתבה CSS חדש */
-    var css=st.__nfOrig;
-    if(NF.disp) css=css.replace(/(["'])Frank Ruhl Libre\1/g,NF.disp+',"Frank Ruhl Libre"');
-    if(NF.body) css=css.replace(/(font-family:\s*)(["']?)Heebo\2/g,'$1'+NF.body+',Heebo').replace(/(--f-body:\s*)(["']?)Heebo\2/g,'$1'+NF.body+',"Heebo"');
-    st.__nfKey=NF.key;
-    if(css!==cur){ st.textContent=css; }
-    st.__nfOut=st.textContent;
-  }
-  function all(){ [].forEach.call(document.querySelectorAll("style"),rw); }
-  var obs=null;
-  function apply(cfg){
-    cfg=cfg||{};
-    var d=FAM[cfg.disp]||"", b=FAM[cfg.body]||"";
-    var key=d+"|"+b;
-    document.body.classList.toggle("nf-rashi",!!cfg.rashi);
-    document.body.classList.toggle("nf-nosynth",cfg.disp==="suez");
-    document.body.classList.toggle("nf-on",!!(FAM[cfg.disp]||FAM[cfg.body]));
-    if(key===NF.key) return;
-    NF={key:key,disp:d,body:b};
-    all();
-    if(!obs && window.MutationObserver){
-      obs=new MutationObserver(function(){ all(); });
-      obs.observe(document.head,{childList:true,subtree:true,characterData:true});
-      obs.observe(document.body,{childList:true});
-    }
-  }
-  window.NatiFont={apply:apply,VERSION:"1.0"};
-})();
-</script>
+<script src="nsf-font.js?v=2.0-021226"></script>
 <script src="haftara.js?v=1.0-021226"></script>
 <script src="nsf-luachsel.js?v=1.0-021226"></script>
 <script>
@@ -4015,6 +3962,16 @@ function hc_mevMolad(info){
   /* ---------------- הפטרה — לשבת הקרובה ---------------- */
   function haftaraFor(sat){
     if(!window.NatiHaftara) return null;
+    var sp=specialOf(sat);
+    var par=(typeof PARASHA==="string")?PARASHA:"";
+    try{
+      var r=NatiHaftara.get(par,{nusach:sefard()?"sefard":"ashkenaz",special:sp||undefined});
+      if(!r && sp) r=NatiHaftara.get("",{nusach:sefard()?"sefard":"ashkenaz",special:sp});
+      return r?{text:r.text,source:r.source,par:par}:null;
+    }catch(e){ return null; }
+  }
+  /* 4.36: איזו שבת מיוחדת זו (לשבת נתונה) */
+  function specialOf(sat){
     var p=hp(sat), sp=null;
     var ch=chanukahOn(sat);
     if(ch) sp=(ch===8 && chanukahOn(noon(sat,-7))===1)?"chanuka2":"chanuka1";
@@ -4035,12 +3992,22 @@ function hc_mevMolad(info){
       var hc=findDay(noon(sat,7),7,function(q){ return q.m===8 && q.day===1; });
       if(!hc) sp=null;
     }
-    var par=(typeof PARASHA==="string")?PARASHA:"";
-    try{
-      var r=NatiHaftara.get(par,{nusach:sefard()?"sefard":"ashkenaz",special:sp||undefined});
-      if(!r && sp) r=NatiHaftara.get("",{nusach:sefard()?"sefard":"ashkenaz",special:sp});
-      return r?{text:r.text,source:r.source,par:par}:null;
-    }catch(e){ return null; }
+    return sp;
+  }
+  /* שמות השבת לתצוגה: "שבת חנוכה", "שבת מברכים", "שבת ראש חודש"... */
+  function shabbatNames(sat){
+    var out=[], sp=specialOf(sat), p=hp(sat);
+    var N={chanuka1:"שבת חנוכה",chanuka2:"שבת חנוכה",shuva:"שבת שובה",shekalim:"פרשת שקלים",zachor:"פרשת זכור",para:"פרשת פרה",hachodesh:"פרשת החודש",hagadol:"שבת הגדול",rosh_chodesh:"שבת ראש חודש",machar_chodesh:"מחר חודש"};
+    if(chanukahOn(sat) && sp!=="chanuka1" && sp!=="chanuka2") out.push("שבת חנוכה");
+    if(sp && N[sp]) out.push(N[sp]);
+    if((p.day===30||p.day===1) && sp!=="rosh_chodesh" && out.indexOf("שבת ראש חודש")<0) out.push("שבת ראש חודש");
+    if(p.m===12 && p.day>=3 && p.day<=9) out.push("שבת חזון");
+    if(p.m===12 && p.day>=10 && p.day<=16) out.push("שבת נחמו");
+    if((p.m===8 && p.day>=16 && p.day<=20) || (p.m===1 && p.day>=16 && p.day<=21)) out.push("שבת חול המועד");
+    try{ if(hc_mevarchim(sat.getFullYear(),sat.getMonth()+1,sat.getDate())) out.push("שבת מברכים"); }catch(e){}
+    var par=String(typeof PARASHA==="string"?PARASHA:"");
+    if(/בשלח/.test(par)) out.push("שבת שירה");
+    return out.filter(function(x,i,a){ return a.indexOf(x)===i; });
   }
 
   var CACHE={key:"",out:[]};
@@ -4346,7 +4313,7 @@ function hc_mevMolad(info){
     return LU2;
   }
   window.NatiAutoNotes={get:get,omerOn:omerOn,omerText:omerText,chanukahOn:chanukahOn,rcOf:rcOf,fastOn:fastOn,
-    dafYomi:dafYomi,moladReal:moladReal,mevarchim:hc_mevarchim,haftaraFor:haftaraFor,VERSION:"2.1"};
+    dafYomi:dafYomi,moladReal:moladReal,mevarchim:hc_mevarchim,shabbatNames:shabbatNames,haftaraFor:haftaraFor,VERSION:"2.1"};
 })();
 </script><script>
 /* =====================================================================
@@ -4501,6 +4468,8 @@ function hc_mevMolad(info){
 '#hc .g{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:calc(19px*var(--k,1));color:var(--ink);margin:calc(8px*var(--k,1)) 0 0}',
 '#hc.c-mahogany .g,#hc.c-walnut .g{color:#f2d7a0}',
 '#hc .g:first-child{margin-top:0}',
+'#hc .sbn{text-align:center;font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:calc(24px*var(--k,1));color:var(--next);margin:0 0 calc(6px*var(--k,1));padding-bottom:calc(6px*var(--k,1));border-bottom:1px solid var(--line)}',
+'#hc.c-mahogany .sbn,#hc.c-walnut .sbn{color:#f2c46d}',
 '#hc #h-sbi .ln{padding:calc(6px*var(--k,1)) 0;font-size:calc(21px*var(--k,1))}#hc #h-sbi .ln>b{font-size:calc(30px*var(--k,1))}#hc #h-sbi .g{margin-top:calc(6px*var(--k,1));font-size:calc(22px*var(--k,1))}#hc #h-sbi{inset:54px 34px 20px}',
 /* ---- המניין הבא ---- */
 '#hc .hero{position:absolute;inset:38px 50px 14px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}',
@@ -4741,6 +4710,7 @@ function hc_mevMolad(info){
     var lf=merged(NatiMinyan.resolve(MINS.filter(function(m){ return m.day_type==="friday" && m.prayer!=="shacharit"; }),Zf,d.fri,{}));
     var ls=merged(NatiMinyan.resolve(MINS.filter(function(m){ return m.day_type==="shabbat"; }),Zs,d.sat,{}));
     var h='';
+    try{ var sn=window.NatiAutoNotes?NatiAutoNotes.shabbatNames(d.sat):[]; if(sn.length) h+='<div class="sbn">'+sn.map(E).join(' · ')+'</div>'; }catch(e){}
     if(Zf && Zf.candleLighting!=null) h+='<div class="ln"><span>הדלקת נרות</span><b>'+fmtM(Zf.candleLighting,"candleLighting")+'</b></div>';
     if(lf.length) h+='<div class="g">ערב שבת</div>'+shLines(lf);
     ["shacharit","mussaf","mincha","arvit"].forEach(function(pk){
@@ -4760,7 +4730,7 @@ function hc_mevMolad(info){
   var HM={"תשרי":1,"חשון":2,"חשוון":2,"מרחשון":2,"מרחשוון":2,"כסלו":3,"כסליו":3,"טבת":4,"שבט":5,"אדר":6,"אדר א׳":6,"אדר א'":6,"אדר ב׳":7,"אדר ב'":7,"ניסן":8,"אייר":9,"סיון":10,"סיוון":10,"תמוז":11,"אב":12,"אלול":13};
   function hpz(d){ var p=NatiHebDate.parts(d), n=String(p.month).trim(); return {day:p.day, m:HM[n]||0, n:n}; }
   function loadYahr(){
-    if(!SITE || Date.now()-yhAt<10*60*1000) return; yhAt=Date.now();
+    if(!SITE || Date.now()-yhAt<2*60*1000) return; yhAt=Date.now();
     sf("yahrzeits?site_id=eq."+SITE.id+"&select=*&active=eq.true").then(function(r){ YH=r||[]; yhwKey=""; }).catch(function(){ YH=[]; });
   }
   function weekYahr(now,Zt){
@@ -4789,7 +4759,7 @@ function hc_mevMolad(info){
   function yWhen(x){ if(x.i===0) return "היום"; if(x.i===1) return "מחר"; return "יום "+NatiHebDate.DOW[x.d.getDay()]; }
   /* ---- הודעות ופרנסים ---- */
   function loadSpons(){
-    if(!SITE || Date.now()-spAt<5*60*1000) return; spAt=Date.now();
+    if(!SITE || Date.now()-spAt<60*1000) return; spAt=Date.now();
     var t=new Date(), iso=t.getFullYear()+"-"+p2(t.getMonth()+1)+"-"+p2(t.getDate());
     sf("sponsors?site_id=eq."+SITE.id+"&select=*&active=eq.true&order=priority").then(function(r){
       SPONS=(r||[]).filter(function(s){
@@ -4938,7 +4908,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.35 · 02.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.37 · 02.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים

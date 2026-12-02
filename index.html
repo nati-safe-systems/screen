@@ -2894,6 +2894,7 @@ function applyDisplayConfig(cfg){
   /* נשמר כדי לבנות מחדש כשרשימת המודעות בתשלום משתנה */
   CFG_LAST=cfg;
   DC=cfg;
+  try{ NatiFont.apply((cfg&&cfg.font)||{}); }catch(e){}   /* 12.30: גופן יוקרה מהאדמין */
   window.NSF_ALERTS_OFF=!!(cfg&&cfg.alerts_off);   /* 12.28: ביטול התראות פיקוד העורף במסך (אדמין) */
   try{ applyBgImages(cfg); }catch(e){}
   window._zmSrc = (cfg && cfg.zmanim_source==="engine") ? "engine" : "hebcal";
@@ -5557,7 +5558,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.29 · 02.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.30 · 02.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו
@@ -5623,5 +5624,6 @@ setInterval(fitTimer, 60000);
   },2000);
 })();
 </script>
+<script src="nsf-font.js?v=2.0-021226"></script>
 </body>
 </html>
