@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.4 · 02.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.5 · 02.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -15,6 +15,8 @@
 //   • 3.3: שם הבוט — "נתבוט · העוזר החכם של נתי Safe מערכות"
 //   • 3.4: תזכורות — חוזרות/חד-פעמיות, נשלחות יזומות ע"י מתזמן כל דקה
 //     (טבלת wa_reminders, מתזמן pg_cron → ?cron=1)
+//   • 3.5: ?luach=YYYY-MM-DD — לימוד יומי ללוח במסכי בית הכנסת (עמוד יומי
+//     במשנה ברורה, ירושלמי, בבלי) מלוח אתר "ישיבה", נשמר בזיכרון ליום
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -652,6 +654,40 @@ async function cronOk(req: Request) {
   return !!r[0]?.v && r[0].v === k;
 }
 
+/* ---------------- לימוד יומי למסכים (3.5) ---------------- */
+const LUACH = new Map<string, Any>();
+const CORS = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json; charset=utf-8" };
+function gersh(x: string) { return x.replace(/"/g, "״").replace(/'/g, "׳"); }
+function mbFmt(v: string) {
+  // 'ח"ו קל"ז.'  →  'חלק ו׳ דף קל״ז ע״א'   (נקודה = עמוד א, נקודתיים = עמוד ב)
+  const m = v.match(/ח["״]?\s*([א-ו])['׳]?\s+([א-ת"״׳']+?)\s*([.:])?\s*$/);
+  if (!m) return gersh(v.trim());
+  return `חלק ${m[1]}׳ דף ${gersh(m[2]).replace(/[.:]$/, "")}${m[3] ? (m[3] === ":" ? " ע״ב" : " ע״א") : ""}`;
+}
+async function luach(day: string) {
+  const hit = LUACH.get(day); if (hit) return hit;
+  const r = await fetch("https://www.yeshiva.org.il/calendar/timesday", {
+    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36", "Accept-Language": "he-IL,he;q=0.9" },
+  });
+  if (!r.ok) throw new Error("yeshiva " + r.status);
+  const html = await r.text();
+  const lines = html.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<[^>]+>/g, "\n").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ")
+    .split("\n").map((x) => x.trim()).filter(Boolean);
+  const pick = (label: string) => {
+    for (let i = 0; i < lines.length; i++) {
+      const k = lines[i].indexOf(label); if (k < 0) continue;
+      let v = lines[i].slice(k + label.length).replace(/^\s*:\s*/, "").trim();
+      if (!v && lines[i + 1]) v = lines[i + 1].replace(/^\s*:\s*/, "").trim();
+      if (v) return v;
+    }
+    return "";
+  };
+  const mbRaw = pick("עמוד יומי במשנה ברורה");
+  const out = { ok: !!mbRaw, day, mb: mbRaw ? mbFmt(mbRaw) : "", mbRaw, yer: gersh(pick("דף יומי ירושלמי")), bavli: gersh(pick("דף יומי בבלי")), src: "yeshiva.org.il" };
+  if (out.ok) { LUACH.clear(); LUACH.set(day, out); }
+  return out;
+}
+
 /* ---------------- מי השולח ---------------- */
 async function whoIs(phone: string, profile: string) {
   const isSuper = SUPER.includes(phone);
@@ -808,12 +844,18 @@ function fromTwilio(p: URLSearchParams) {
 const EMPTY = () => new Response("<Response></Response>", { status: 200, headers: { "Content-Type": "text/xml" } });
 
 Deno.serve(async (req) => {
+  const lq = new URL(req.url).searchParams.get("luach");
+  if (lq !== null) {
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(lq) ? lq : iso(ilNow());
+    try { return new Response(JSON.stringify(await luach(day)), { status: 200, headers: { ...CORS, "Cache-Control": "public, max-age=3600" } }); }
+    catch (e) { return new Response(JSON.stringify({ ok: false, err: String(e) }), { status: 200, headers: CORS }); }
+  }
   if (new URL(req.url).searchParams.get("cron") === "1") {
     if (!(await cronOk(req))) return new Response("no", { status: 403 });
     const n = await runReminders().catch((e) => { console.error("cron", e); return -1; });
     return new Response(JSON.stringify({ sent: n }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
-  if (req.method === "GET") return new Response("nsf-wa 3.4 ok", { status: 200 });
+  if (req.method === "GET") return new Response("nsf-wa 3.5 ok", { status: 200 });
   if (req.method !== "POST") return new Response("", { status: 405 });
   const params = new URLSearchParams(await req.text());
   if (!(await validSig(req, params))) return new Response("bad sig", { status: 403 });
