@@ -4974,14 +4974,16 @@ function hc_mevMolad(info){
 
     var shA=list.filter(isSh), shTm=false;
     if(!shA.length || allPast(shA)){ var t1=tmList().filter(isSh); if(t1.length){ shA=t1; shTm=true; } }
-    var nxSh=shTm?(shA.filter(function(x){ return !x.text; })[0]||shA[0]):nx;
+    /* 4.42: "המניין הבא" מסומן רק על מניין אחד בכל המסך — הבא באמת (היום, ואם נגמר — הראשון מחר) */
+    var gNx=nx||tmFirst;
+    var nxSh=gNx;
     if(set("h-shi",(shTm?'<div class="tmw">מחר · יום '+E(NatiHebDate.DOW[(now.getDay()+1)%7])+'</div>':'')+block(shA,shTm?-1:nowMin,nxSh))) fit(document.getElementById("h-shi"),"--k");
     set("h-sh-b",E(prName("shacharit"))+(shTm?" · מחר":""));
     var mi=list.filter(function(x){ return x.pk==="mincha"; }), ar=list.filter(function(x){ return x.pk==="arvit"; }), mmTm=false;
     if((mi.length||ar.length) && allPast(mi.concat(ar))){
       var t2=tmList(); mi=t2.filter(function(x){ return x.pk==="mincha"; }); ar=t2.filter(function(x){ return x.pk==="arvit" && x.minutes>=300; }); mmTm=true;
     }
-    var nxMm=mmTm?(mi[0]||ar[0]):nx, nmm=mmTm?-1:nowMin;
+    var nxMm=gNx, nmm=mmTm?-1:nowMin;
     var mmH='<div class="sub">'+E(prName("mincha"))+(mmTm?" · מחר":"")+'</div>'+block(mi,nmm,nxMm,[3,8])+'<div class="sub m2">'+E(prName("arvit"))+(mmTm?" · מחר":"")+'</div>'+block(ar,nmm,nxMm,[3,8]);
     if(set("h-mmi",mmH)) fit(document.getElementById("h-mmi"),"--k");
     set("h-mm-b",E(prName("mincha"))+" · "+E(prName("arvit")));
@@ -5006,7 +5008,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.41 · 02.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.42 · 02.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
