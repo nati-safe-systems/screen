@@ -679,6 +679,21 @@ body.merkaz #mk-orn .gem{position:absolute;top:5.1vh;width:1.6vh;height:1.6vh}
 body.merkaz #mk-orn .gem svg{width:100%;height:100%;display:block}
 /* לוח ההודעות: חלק הטקסט וחלק הקבצים */
 .ann-t{width:100%;max-height:100%;overflow:hidden}
+/* 4.29 — לוח אוטומטי + זוהר */
+.luach{position:relative;z-index:2;margin:1.2vh 1.4vh 0;padding:1.3vh 1.6vw 1vh;text-align:center;flex-shrink:0;
+  background:linear-gradient(180deg,rgba(60,8,8,.82),rgba(20,4,4,.82));border:1px solid var(--nsf-line,rgba(255,204,0,.45));border-radius:1.2vh;
+  box-shadow:0 .6vh 2.2vh rgba(0,0,0,.45),inset 0 .1vh 0 rgba(255,255,255,.08)}
+.luach .lk{display:inline-block;color:#1a0d00;background:linear-gradient(180deg,#ffe08a,#d4a63a);font-weight:800;font-size:1.7vh;
+  padding:.2vh 1.2vw;border-radius:99px;letter-spacing:.05em;margin-bottom:.6vh}
+.luach .lh{color:var(--nsf-hi,#ffcc00);font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:3vh;line-height:1.3}
+.luach .lt{color:#f3e6c4;font-size:2vh;line-height:1.45;margin-top:.4vh}
+.luach .ld{display:flex;gap:.6vh;justify-content:center;margin-top:.7vh}
+.luach .ld span{width:.7vh;height:.7vh;border-radius:50%;background:rgba(255,204,0,.3)}
+.luach .ld span.on{background:#ffcc00}
+body.marble .luach{background:rgba(20,14,6,.55)}
+.nsf-glow{color:#fff3c4 !important;animation:nsfGlow 1.3s ease-in-out infinite alternate}
+@keyframes nsfGlow{from{text-shadow:0 0 .4vh rgba(255,215,90,.55),0 0 1vh rgba(255,170,40,.35)}
+  to{text-shadow:0 0 1.4vh rgba(255,225,120,1),0 0 3.4vh rgba(255,170,40,.95),0 0 5vh rgba(255,140,20,.6)}}
 .ann-f{position:relative;align-self:stretch;width:100%;flex:1;min-height:0}
 body.merkaz .ann > .ann-f{position:relative !important;flex:1;align-self:stretch;width:100%}
 </style>
@@ -737,6 +752,7 @@ body.merkaz .ann > .ann-f{position:relative !important;flex:1;align-self:stretch
     <div id="bgimg"></div><div id="bgveil"></div>
     <div class="ttl mk-head"><img id="siteLogo" alt=""><small>לוח המודעות של</small><b id="ttlName">—</b></div>
     <div class="bsd">בס"ד</div>
+    <div class="luach" id="luach" style="display:none"><div class="lk" id="luach-k"></div><div class="lh" id="luach-h"></div><div class="lt" id="luach-t"></div><div class="ld" id="luach-d"></div></div>
     <div class="ann" id="ann"></div>
   </div>
 
@@ -2625,7 +2641,7 @@ function resolveSite(cb){
   else if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=site_id,display_config")
       .then(function(r){ if(!r||!r[0])return null;
         try{var dc=r[0].display_config; if(typeof dc==="string")dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; }
-             NatiZmSel.setFrom(dc); var _zl0=document.getElementById("zlist"); if(_zl0) _zl0.__lastHtml="";
+             NatiZmSel.setFrom(dc); try{ NatiLuachSel.setFrom(dc); }catch(_e){} var _zl0=document.getElementById("zlist"); if(_zl0) _zl0.__lastHtml="";
             if(dc){var im=Array.isArray(dc.bg_images)?dc.bg_images:(dc.bg_url?[dc.bg_url]:[]);
                    if(im.length) setBg(im,dc.bg_sec);}}catch(e){}
         return r[0].site_id; });
@@ -2689,6 +2705,27 @@ function drawAnn(){
     if(files.length && texts.length) NatiFiles.alternate("ann", f, t, 20);
     else if(files.length) NatiFiles.single("ann", f, t);
     else NatiFiles.single("ann", t, f);
+  }
+}
+/* 4.29 — לוח אוטומטי בעיצוב הקלאסי: כרטיס מתחלף כל 9 שניות מעל ההודעות */
+var LU={i:0,at:0,key:""};
+function drawLuach(now){
+  var box=document.getElementById("luach"); if(!box) return;
+  var a=((window.NatiAutoNotes&&Z)?NatiAutoNotes.get(now,Z):[]).filter(function(n){ return n.big; });
+  a=a.filter(function(n){ return n.glow; }).concat(a.filter(function(n){ return !n.glow; }));
+  if(!a.length){ box.style.display="none"; return; }
+  box.style.display="";
+  var key=a.map(function(n){ return n.k; }).join("|");
+  if(key!==LU.key){ LU.key=key; LU.i=0; LU.at=Date.now(); }
+  if(a.length>1 && Date.now()-LU.at>9000){ LU.i=(LU.i+1)%a.length; LU.at=Date.now(); }
+  var n=a[LU.i]||a[0];
+  var h=esc(n.h), t=esc(n.t||"").replace(/\n/g,"<br>");
+  var sig=n.k+"|"+n.h+"|"+n.t+"|"+LU.i;
+  if(box.__s!==sig){ box.__s=sig;
+    document.getElementById("luach-k").textContent=n.k;
+    var he=document.getElementById("luach-h"); he.innerHTML=h; he.className="lh"+(n.glow?" nsf-glow":"");
+    document.getElementById("luach-t").innerHTML=t;
+    document.getElementById("luach-d").innerHTML=a.length>1?a.map(function(_,i){ return '<span'+(i===LU.i?' class="on"':'')+'></span>'; }).join(""):"";
   }
 }
 function drawMinyanim(now,nowMin){
@@ -2966,6 +3003,7 @@ function tick(){
     }).join("");
   if(_zl.__lastHtml!==_zHtml){ _zl.__lastHtml=_zHtml; _zl.innerHTML=_zHtml; NatiZmSel.fit(_zl,"y",0.5); }
   drawMinyanim(now,nowMin);
+  try{ drawLuach(now); }catch(e){}
   if(new URLSearchParams(location.search).get("mdebug")==="1"){
     if(!window._mdt||Date.now()-window._mdt>5000){ window._mdt=Date.now(); try{ mdebug(now); }catch(e){} }
   }
@@ -3514,6 +3552,10 @@ setInterval(mkNextMinyan, 20000);
   }
   function slides(){
     var a=[];
+    /* 4.29: הלוח האוטומטי (לימוד יומי, מברכים, קידוש לבנה, הפטרה...) — ראשון בסבב */
+    var nn=[]; try{ nn=(window.NatiAutoNotes && Z)?NatiAutoNotes.get(new Date(),Z):[]; }catch(e){}
+    nn.forEach(function(n){ if(n.big && n.glow) a.push({b:n.k,h:n.h,t:n.t,g:1}); });
+    nn.forEach(function(n){ if(n.big && !n.glow) a.push({b:n.k,h:n.h,t:n.t}); });
     (ANN||[]).forEach(function(x){
       if(x.image_url) a.push({b:"הודעות",img:normImg(x.image_url)});
       else a.push({b:"הודעות",h:x.title||"",t:x.body||""});
@@ -3525,7 +3567,8 @@ setInterval(mkNextMinyan, 20000);
     return a;
   }
   function drawAnn(){
-    var a=slides(), key=JSON.stringify(a);
+    /* 4.30: המפתח לפי סוג השקופית בלבד — טקסט שמשתנה (ספירה לאחור) לא מאפס את הסבב */
+    var a=slides(), key=a.map(function(s){ return (s.b||"")+"|"+(s.img||""); }).join("~");
     if(key!==slideKey){ slideKey=key; slideI=0; slideAt=Date.now(); }
     if(!a.length){
       set("rl-annf-b","הודעות");
@@ -3538,7 +3581,7 @@ setInterval(mkNextMinyan, 20000);
     var s=a[slideI];
     set("rl-annf-b",E(s.b));
     var h = s.img ? '<img src="'+E(s.img)+'" alt="">'
-      : (s.k?'<div class="k">'+E(s.k)+'</div>':'')+'<div class="h">'+E(s.h).replace(/\n/g,"<br>")+'</div>'+
+      : (s.k?'<div class="k">'+E(s.k)+'</div>':'')+'<div class="h'+(s.g?' nsf-glow':'')+'">'+E(s.h).replace(/\n/g,"<br>")+'</div>'+
         (s.t?'<div class="b">'+E(s.t).replace(/\n/g,"<br>")+'</div>':'');
     if(set("rl-ann",h)) fit(document.getElementById("rl-ann"),"--as");
     set("rl-dots", a.length>1 ? a.map(function(_,i){ return '<span'+(i===slideI?' class="on"':'')+'></span>'; }).join("") : "");
@@ -3651,20 +3694,148 @@ setInterval(mkNextMinyan, 20000);
   window.NatiRoyal={start:start,stop:stop,render:render,VERSION:"1.0"};
 })();
 </script>
+<script src="haftara.js?v=1.0-021226"></script>
+<script src="nsf-luachsel.js?v=1.0-021226"></script>
 <script>
 /* =====================================================================
-   נתי SAFE — הודעות לוח אוטומטיות · NatiAutoNotes v1.0 · 27.11.26
-   מחושב מהתאריך העברי, בלי הקלדה: ראש חודש, שבת מברכים, ספירת העומר,
-   חנוכה, תעניות. מחזיר רשימה של {k: כותרת קטנה, h: טקסט, big: חשוב}.
+   נתי SAFE — הודעות לוח אוטומטיות · NatiAutoNotes v2.1 · 02.12.26
+   מחושב מהתאריך העברי, בלי הקלדה. מחזיר רשימה של
+   {k: כותרת קטנה, h: טקסט, t: פירוט, big: חשוב, glow: זוהר}.
+   v2.0: לימוד יומי (דף יומי בבלי + ירושלמי), מולד, קידוש לבנה,
+         הפטרה (שישי–מוצ״ש), שבת מברכים מתחילת השבוע, "נר X דחנוכה",
+         נוסח ספירת העומר המלא (אשכנז/ספרד לפי נוסח בית הכנסת),
+         זמני ערב פסח, תעניות ויום כיפור, עירוב תבשילין.
    ===================================================================== */
 (function(){
   var MO={"תשרי":1,"חשון":2,"חשוון":2,"מרחשון":2,"מרחשוון":2,"כסלו":3,"כסליו":3,"טבת":4,"שבט":5,"אדר":6,"אדר א׳":6,"אדר א'":6,"אדר ב׳":7,"אדר ב'":7,"ניסן":8,"אייר":9,"סיון":10,"סיוון":10,"תמוז":11,"אב":12,"אלול":13};
   var DOW=["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+  var ORD=["","ראשון","שני","שלישי","רביעי","חמישי","שישי","שביעי","שמיני"];
+  function p2(n){ return (n<10?"0":"")+n; }
   function noon(d,add){ return new Date(d.getFullYear(),d.getMonth(),d.getDate()+(add||0),12,0,0); }
-  function hp(d){ var p=NatiHebDate.parts(d); p.m=MO[String(p.month).trim()]||0; p.name=String(p.month).trim(); return p; }
+  function iso(d){ return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate()); }
+  function hp(d){ var p=NatiHebDate.parts(d); p.name=String(p.month).trim(); p.m=MO[p.name]||0; return p; }
   function nm(p){ return p.name.replace("חשוון","חשון"); }
   function gem(n){ try{ return NatiHebDate.gematria(n); }catch(e){ return String(n); } }
-  /* ראש חודש בתאריך d? (ל׳ בחודש או א׳, לא תשרי) — מחזיר את שם החודש שמתחיל */
+  function dayName(d){ return d.getDay()===6?"שבת קודש":"יום "+DOW[d.getDay()]; }
+  function hm(m){ m=Math.round(m); m=((m%1440)+1440)%1440; return p2(Math.floor(m/60))+":"+p2(m%60); }
+  function fm(m,key){ if(m==null||isNaN(m)) return "--:--"; try{ return NatiMinyan.fmt(((m%1440)+1440)%1440,{key:key}); }catch(e){ return hm(m); } }
+  function clock(d){ return p2(d.getHours())+":"+p2(d.getMinutes()); }
+  function zFor(d){
+    try{ if(!window.SITE) return null;
+      return NatiZmanim.getZmanim(d,{lat:+SITE.lat,lng:+SITE.lng,elevation:+SITE.elevation,
+        candleMinutes:+SITE.candle_offset||40,timeZone:SITE.timezone||"Asia/Jerusalem"}); }catch(e){ return null; }
+  }
+  function sefard(){ return !(window.SITE && SITE.nusach==="ashkenaz"); }
+  function findDay(from,days,test){ for(var i=0;i<days;i++){ var d=noon(from,i); if(test(hp(d),d)) return d; } return null; }
+  function isAdarMain(p){ return (p.m===6 && p.name==="אדר") || p.m===7; } /* אדר בשנה פשוטה, אדר ב׳ במעוברת */
+
+  /* ---- מנוע הלוח העברי והמולד — אותו מנוע של מסך הבניין (index.html), מאומת מול Hebcal ---- */
+function hc_mod(a,n){return ((a%n)+n)%n;}
+function hc_q(a,n){return Math.floor(a/n);}
+function hc_gregLeap(y){return (y%4===0)&&(y%100!==0||y%400===0);}
+function hc_gregToRD(y,m,d){
+  var n=365*(y-1)+hc_q(y-1,4)-hc_q(y-1,100)+hc_q(y-1,400);
+  var md=[31,(hc_gregLeap(y)?29:28),31,30,31,30,31,31,30,31,30,31];
+  for(var i=0;i<m-1;i++)n+=md[i];
+  return n+d;
+}
+function hc_wd(rd){return hc_mod(rd,7);} /* 0=ראשון */
+var HC_EPOCH=-1373427;
+function hc_leap(y){return hc_mod(7*y+1,19)<7;}
+function hc_monthsInYear(y){return hc_leap(y)?13:12;}
+function hc_elapsedDays(year){
+  var me=hc_q(235*year-234,19);
+  var pe=12084+13753*me;
+  var day=29*me+hc_q(pe,25920);
+  if(hc_mod(3*(day+1),7)<3)day+=1;
+  return day;
+}
+function hc_nyDelay(year){
+  var a=hc_elapsedDays(year-1),b=hc_elapsedDays(year),c=hc_elapsedDays(year+1);
+  if(c-b===356)return 2; if(b-a===382)return 1; return 0;
+}
+function hc_newYear(year){return HC_EPOCH+hc_elapsedDays(year)+hc_nyDelay(year);}
+function hc_daysInYear(year){return hc_newYear(year+1)-hc_newYear(year);}
+function hc_longChesh(y){return hc_daysInYear(y)%10===5;}
+function hc_shortKis(y){return hc_daysInYear(y)%10===3;}
+function hc_monthLen(year,month){
+  if([2,4,6,10,13].indexOf(month)>=0)return 29;
+  if(month===12&&!hc_leap(year))return 29;
+  if(month===8&&!hc_longChesh(year))return 29;
+  if(month===9&&hc_shortKis(year))return 29;
+  return 30;
+}
+function hc_order(y){var a=[],m;for(m=7;m<=hc_monthsInYear(y);m++)a.push(m);for(m=1;m<=6;m++)a.push(m);return a;}
+function hc_toRD(year,month,day){
+  var rd=hc_newYear(year)-1, ord=hc_order(year), i;
+  for(i=0;i<ord.length;i++){ if(ord[i]===month)break; rd+=hc_monthLen(year,ord[i]); }
+  return rd+day;
+}
+function hc_fromRD(rd){
+  var year=Math.floor((rd-HC_EPOCH)/366)+1;
+  while(hc_newYear(year+1)<=rd)year++;
+  while(hc_newYear(year)>rd)year--;
+  var ord=hc_order(year), cur=hc_newYear(year), month=7, i;
+  for(i=0;i<ord.length;i++){ var ml=hc_monthLen(year,ord[i]); if(rd<cur+ml){month=ord[i];break;} cur+=ml; }
+  return {year:year,month:month,day:rd-cur+1};
+}
+function hc_monthName(year,month){
+  if(hc_leap(year)){ if(month===12)return 'אדר א׳'; if(month===13)return 'אדר ב׳'; }
+  return ['','ניסן','אייר','סיוון','תמוז','אב','אלול','תשרי','חשוון','כסלו','טבת','שבט','אדר'][month];
+}
+function hc_nextMonth(year,month){
+  var mim=hc_monthsInYear(year);
+  if(month===6)return {year:year+1,month:7};
+  if(month===mim)return {year:year,month:1};
+  var ord=hc_order(year); return {year:year,month:ord[ord.indexOf(month)+1]};
+}
+/* מולד: מחזיר יום-בשבוע אזרחי, שעה, דקות, חלקים */
+function hc_molad(year,month){
+  var mt=hc_q(235*year-234,19), ord=hc_order(year), off=ord.indexOf(month);
+  var M=mt+off;
+  var total=31524 + M*765433;
+  var pos=hc_mod(total,181440);
+  var dayIdx=hc_q(pos,25920);
+  var within=pos-dayIdx*25920;
+  var minsAfter6=Math.floor(within/18);
+  var chalakim=within-minsAfter6*18;
+  var civilMin=hc_mod(18*60+minsAfter6,24*60);
+  var h24=Math.floor(civilMin/60), min=civilMin%60;
+  var civWk=hc_mod(dayIdx-1,7);
+  if(civilMin< 18*60) civWk=hc_mod(civWk+1,7);
+  return {civWk:civWk,h24:h24,min:min,chalakim:chalakim};
+}
+var HC_DOW=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+function hc_partOfDay(h){ if(h>=5&&h<12)return 'בבוקר'; if(h>=12&&h<18)return 'אחר הצהריים'; if(h>=18&&h<22)return 'בערב'; return 'בלילה'; }
+/* מידע שבת מברכים עבור תאריך נתון (מסתכל על השבת הקרובה/נוכחית) */
+function hc_mevarchim(gy,gm,gd){
+  var rd=hc_gregToRD(gy,gm,gd), wd=hc_wd(rd);
+  var satRD=(wd===6)?rd:rd+(6-wd);
+  var sh=hc_fromRD(satRD);
+  var nm=hc_nextMonth(sh.year,sh.month);
+  if(nm.month===7)return null; /* אין מברכים לפני תשרי */
+  var firstNext=hc_toRD(nm.year,nm.month,1);
+  var outLen=hc_monthLen(sh.year,sh.month);
+  var rcFirst=(outLen===30)?firstNext-1:firstNext;
+  var gap=rcFirst-satRD;
+  if(gap<1||gap>7)return null;
+  var rcDays=(outLen===30)?[hc_wd(rcFirst),hc_wd(rcFirst+1)]:[hc_wd(firstNext)];
+  /* "מרחשון" רק בהכרזת שבת מברכים ובמולד — כך נהוג לומר.
+     בתצוגת התאריך היומי ובראש חודש נשאר "חשוון". */
+  var mn=hc_monthName(nm.year,nm.month);
+  if(mn==='חשוון') mn='מרחשון';
+  return {monthName:mn,rcWeekdays:rcDays,molad:hc_molad(nm.year,nm.month)};
+}
+function hc_mevRosh(info){
+  var when=(info.rcWeekdays.length>1)?('בימים '+info.rcWeekdays.map(function(w){return HC_DOW[w];}).join(' ו')):('ביום '+HC_DOW[info.rcWeekdays[0]]);
+  return 'ראש חודש '+info.monthName+' יחול '+when;
+}
+function hc_mevMolad(info){
+  var m=info.molad;
+  return 'המולד: יום '+HC_DOW[m.civWk]+', '+m.h24+':'+String(m.min).padStart(2,'0')+' '+hc_partOfDay(m.h24)+' ו-'+m.chalakim+' חלקים';
+}
+
+  /* ---------------- ראש חודש ---------------- */
   function rcOf(d){
     var p=hp(d);
     if(p.day===1 && p.m!==1) return nm(p);
@@ -3676,12 +3847,73 @@ setInterval(mkNextMinyan, 20000);
     for(var i=0;i<9;i++){ var d=noon(from,i), r=rcOf(d); if(r){ if(!name) name=r; if(r===name) out.push(d); } else if(name) break; }
     return name?{name:name,days:out}:null;
   }
-  function weeks(n){
+
+  /* ---------------- מולד — רגע המולד בזמן אמת (לקידוש לבנה) ----------------
+     מאותה נוסחה של המנוע: 31524 + חודשים × 765433 חלקים מבהר״ד. */
+  function rdOf(d){ return hc_gregToRD(d.getFullYear(),d.getMonth()+1,d.getDate()); }
+  function moladReal(year,month){ /* month במספור המנוע (ניסן=1 … תשרי=7) */
+    var mt=hc_q(235*year-234,19), off=hc_order(year).indexOf(month);
+    var rd=HC_EPOCH-876/25920+(mt+off)*(29+13753/25920);
+    return new Date((rd-719163)*864e5-(2*3600+20*60+56)*1000); /* שעון ירושלים הממוצע → זמן אמיתי */
+  }
+  /* ---------------- דף יומי בבלי (חישוב מקומי, מחזור י״ד מ-5.1.2020) ---------------- */
+  var SHAS=[["ברכות",64],["שבת",157],["עירובין",105],["פסחים",121],["שקלים",22],["יומא",88],["סוכה",56],["ביצה",40],["ראש השנה",35],["תענית",31],["מגילה",32],["מועד קטן",29],["חגיגה",27],["יבמות",122],["כתובות",112],["נדרים",91],["נזיר",66],["סוטה",49],["גיטין",90],["קידושין",82],["בבא קמא",119],["בבא מציעא",119],["בבא בתרא",176],["סנהדרין",113],["מכות",24],["שבועות",49],["עבודה זרה",76],["הוריות",14],["זבחים",120],["מנחות",110],["חולין",142],["בכורות",61],["ערכין",34],["תמורה",34],["כריתות",28],["מעילה",22],["קינים",4],["תמיד",10],["מידות",4],["נדה",73]];
+  function dafYomi(d){
+    var day=Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2020,0,5))/864e5);
+    var dno=((day%2711)+2711)%2711, tot=0;
+    for(var j=0;j<SHAS.length;j++){
+      tot+=SHAS[j][1]-1;
+      if(dno<tot){ var bl=(SHAS[j][1]+1)-(tot-dno); bl+=(j===36?21:j===37?24:j===38?32:0); return SHAS[j][0]+" דף "+gem(bl); }
+    }
+    return "";
+  }
+  /* ירושלמי יומי — מ-Hebcal, פעם ביום, נשמר בזיכרון המסך */
+  var HC=null, hcBusy=false, hcFail=0;
+  function hebcal(now){
+    var ds=iso(now);
+    if(HC && HC.day===ds) return HC;
+    try{ var c=JSON.parse(localStorage.getItem("nsf_luach_hc")||"null"); if(c && c.day===ds){ HC=c; return HC; } }catch(e){}
+    if(hcBusy || Date.now()-hcFail<30*60e3) return HC;
+    hcBusy=true;
+    fetch("https://www.hebcal.com/hebcal?v=1&cfg=json&yyomi=on&start="+ds+"&end="+ds+"&lg=he",{cache:"no-store"})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        var y=""; (j.items||[]).forEach(function(it){
+          var c=String(it.category||"").toLowerCase(), h=String(it.hebrew||it.title||"");
+          if(c.indexOf("yerushalmi")>-1 || h.indexOf("ירושלמי")>-1) y=h.replace(/^ירושלמי\s*/,"");
+        });
+        HC={day:ds,yer:y}; hcBusy=false;
+        try{ localStorage.setItem("nsf_luach_hc",JSON.stringify(HC)); }catch(e){}
+      }).catch(function(){ hcBusy=false; hcFail=Date.now(); });
+    return HC;
+  }
+
+  /* ---------------- ספירת העומר — נוסח מלא ---------------- */
+  var UN=["","אחד","שנים","שלשה","ארבעה","חמשה","ששה","שבעה","שמונה","תשעה"];
+  var TN=["","עשרה","עשרים","שלשים","ארבעים"];
+  function omerDays(n){
+    if(n===1) return "יום אחד"; if(n===2) return "שני ימים";
+    if(n<=10) return (n===10?"עשרה":UN[n])+" ימים";
+    if(n<20) return UN[n-10]+" עשר יום";
+    var t=Math.floor(n/10), u=n%10;
+    return (u?UN[u]+" ו":"")+TN[t]+" יום";
+  }
+  function omerWeeks(n){
     var w=Math.floor(n/7), r=n%7;
-    if(n<7) return "";
-    return " · שהם "+(w===1?"שבוע אחד":w+" שבועות")+(r?(" ו"+(r===1?"יום אחד":r+" ימים")):"");
+    var W=w===1?"שבוע אחד":(w===2?"שני":UN[w])+" שבועות";
+    var R=r===0?"":r===1?" ויום אחד":r===2?" ושני ימים":" ו"+UN[r]+" ימים";
+    return W+R;
+  }
+  var SEF=["חסד","גבורה","תפארת","נצח","הוד","יסוד","מלכות"];
+  function omerText(n){
+    /* ספרדים: "היום עשרה ימים לעומר, שהם שבוע אחד ושלשה ימים"
+       אשכנזים: "היום עשרה ימים, שהם שבוע אחד ושלשה ימים, לעומר" */
+    if(n<7) return "היום "+omerDays(n)+" לעומר";
+    return sefard() ? "היום "+omerDays(n)+" לעומר, שהם "+omerWeeks(n)
+                    : "היום "+omerDays(n)+", שהם "+omerWeeks(n)+", לעומר";
   }
   function omerOn(d){ var p=hp(d); if(p.m===8 && p.day>=16) return p.day-15; if(p.m===9) return 15+p.day; if(p.m===10 && p.day<=5) return 44+p.day; return 0; }
+
   function chanukahOn(d){
     var p=hp(d);
     if(p.m===3 && p.day>=25) return p.day-24;
@@ -3689,57 +3921,363 @@ setInterval(mkNextMinyan, 20000);
     return 0;
   }
   function fastOn(d){
-    var p=hp(d), w=d.getDay(), yd=hp(noon(d,-1)), y2=hp(noon(d,-2)), t2=hp(noon(d,2));
+    var p=hp(d), w=d.getDay();
     if(w===6) return null;
     if(p.m===1 && (p.day===3 || (p.day===4 && w===0))) return "צום גדליה";
     if(p.m===4 && p.day===10) return "עשרה בטבת";
-    var adar=(p.m===7)||(p.m===6 && !/א/.test(p.name.replace("אדר","")));
-    if((p.m===6||p.m===7) && adar && (p.day===13 || (p.day===11 && w===4))) return "תענית אסתר";
+    if(isAdarMain(p) && (p.day===13 || (p.day===11 && w===4))) return "תענית אסתר";
     if(p.m===11 && (p.day===17 || (p.day===18 && w===0))) return "שבעה עשר בתמוז";
     if(p.m===12 && (p.day===9 || (p.day===10 && w===0))) return "תשעה באב";
     return null;
   }
-  function get(now,Z){
-    var out=[], nm_=now.getHours()*60+now.getMinutes();
-    var afterShkia=Z && Z.shkia!=null && nm_>=Z.shkia;
-    var afterTzeit=Z && Z.tzeitHakochavim!=null && nm_>=Z.tzeitHakochavim;
-    var today=noon(now), tom=noon(now,1);
-    /* ראש חודש */
-    var rToday=rcOf(today), rTom=rcOf(tom);
-    if(rToday) out.push({k:"ראש חודש",h:"היום ראש חודש "+rToday,t:"יעלה ויבוא · הלל",big:true});
-    else if(rTom) out.push({k:"ראש חודש",h:"מחר ראש חודש "+rTom,t:"מזכירים יעלה ויבוא מערבית",big:afterShkia});
-    /* שבת מברכים — מיום רביעי ועד מוצאי שבת */
-    var w=now.getDay();
-    if(w>=3){
-      var sat=noon(now,6-w), sp=hp(sat);
-      if(sp.m!==13 || true){
-        var rc=rcDays(noon(sat,1));
-        if(rc && rc.name!=="תשרי" && !rcOf(sat)){
-          var dd=rc.days.map(function(d){ return d.getDay()===6?"שבת קודש":"יום "+DOW[d.getDay()]; });
-          out.push({k:"שבת מברכים",h:"שבת מברכים חודש "+rc.name,t:"ראש חודש "+dd.join(" ו")+(rc.days.length>1?"":""),big:w===6||w===5});
-        }
-      }
+  /* ימים טובים בארץ ישראל */
+  function ytOn(d){
+    var p=hp(d);
+    if(p.m===1 && (p.day===1||p.day===2)) return "ראש השנה";
+    if(p.m===1 && p.day===15) return "סוכות";
+    if(p.m===1 && p.day===22) return "שמיני עצרת";
+    if(p.m===8 && p.day===15) return "פסח";
+    if(p.m===8 && p.day===21) return "שביעי של פסח";
+    if(p.m===10 && p.day===6) return "שבועות";
+    return null;
+  }
+
+  /* ---------------- הפטרה — לשבת הקרובה ---------------- */
+  function haftaraFor(sat){
+    if(!window.NatiHaftara) return null;
+    var p=hp(sat), sp=null;
+    var ch=chanukahOn(sat);
+    if(ch) sp=(ch===8 && chanukahOn(noon(sat,-7))===1)?"chanuka2":"chanuka1";
+    else if(p.m===1 && p.day>=3 && p.day<=9) sp="shuva";
+    else{
+      var d1=findDay(sat,7,function(q){ return isAdarMain(q) && q.day===1; });       /* ר״ח אדר בשבוע הקרוב */
+      var pur=findDay(noon(sat,1),6,function(q){ return isAdarMain(q) && q.day===14; });
+      var nis=findDay(sat,7,function(q){ return q.m===8 && q.day===1; });
+      var para=findDay(noon(sat,7),7,function(q){ return q.m===8 && q.day===1; });
+      var pes=findDay(noon(sat,1),7,function(q){ return q.m===8 && q.day===15; });
+      if(d1) sp="shekalim"; else if(pur) sp="zachor"; else if(nis) sp="hachodesh";
+      else if(para && !findDay(sat,7,function(q){ return q.m===8 && q.day===1; })) sp="para";
+      else if(pes) sp="hagadol";
+      else if(p.day===30 || p.day===1) sp="rosh_chodesh";
+      else{ var su=hp(noon(sat,1)); if(su.day===30 || su.day===1) sp="machar_chodesh"; }
     }
-    /* ספירת העומר: אחרי צאת הכוכבים — הספירה של הלילה; ביום — של היום */
-    var od=afterTzeit?omerOn(tom):omerOn(today);
-    if(od) out.push({k:"ספירת העומר",h:(afterTzeit?"הלילה ":"היום ")+(od===1?"יום אחד":od+" ימים")+" לעומר",t:weeks(od).replace(/^ · /,""),big:true});
-    else if(!afterTzeit && omerOn(tom)===1) out.push({k:"ספירת העומר",h:"הלילה מתחילים לספור את העומר",t:"",big:true});
-    /* חנוכה */
-    var ch=afterShkia?chanukahOn(tom):chanukahOn(today);
-    var ORD=["","ראשון","שני","שלישי","רביעי","חמישי","שישי","שביעי","שמיני"];
-    if(ch) out.push({k:"חנוכה",h:afterShkia?("הערב מדליקים נר "+ORD[ch]+" של חנוכה"):("היום "+(ch===8?"זאת חנוכה":"יום "+ORD[ch]+" של חנוכה")),t:(!afterShkia&&ch<8)?"הערב מדליקים נר "+ORD[ch+1]:"",big:true});
-    else if(!afterShkia && chanukahOn(tom)===1) out.push({k:"חנוכה",h:"הערב מדליקים נר ראשון של חנוכה",t:"",big:true});
-    /* תעניות */
-    var fT=fastOn(today), fM=fastOn(tom);
-    function hm(m){ m=Math.round(m); return (Math.floor(m/60)<10?"0":"")+Math.floor(m/60)+":"+(m%60<10?"0":"")+(m%60); }
-    if(fT && !afterTzeit) out.push({k:"תענית",h:"היום "+fT,t:(Z&&Z.tzeitHakochavim!=null)?"סיום הצום "+hm(Z.tzeitHakochavim):"",big:true});
-    else if(fM) out.push({k:"תענית",h:"מחר "+fM,t:"",big:afterShkia});
+    if(sp==="para"){ /* פרה — השבת שלפני פרשת החודש */
+      var hc=findDay(noon(sat,7),7,function(q){ return q.m===8 && q.day===1; });
+      if(!hc) sp=null;
+    }
+    var par=(typeof PARASHA==="string")?PARASHA:"";
+    try{
+      var r=NatiHaftara.get(par,{nusach:sefard()?"sefard":"ashkenaz",special:sp||undefined});
+      if(!r && sp) r=NatiHaftara.get("",{nusach:sefard()?"sefard":"ashkenaz",special:sp});
+      return r?{text:r.text,source:r.source,par:par}:null;
+    }catch(e){ return null; }
+  }
+
+  var CACHE={key:"",out:[]};
+  function get(now,Z){
+    var key=Math.floor(now.getTime()/30000)+"|"+(window.NSF_LUACH_SHOW||"")+"|"+(Z?Z.shkia:"")+"|"+(window.SITE?SITE.id+SITE.nusach:"")+"|"+(typeof PARASHA==="string"?PARASHA:"");
+    if(CACHE.key===key) return CACHE.out;
+    var out=[];
+    try{ build(now,Z,out); }catch(e){ try{ console.error("NatiAutoNotes",e); }catch(_){} }
     out.forEach(function(x){ if(!x.t) x.t=""; });
+    CACHE={key:key,out:out};
     return out;
   }
-  window.NatiAutoNotes={get:get,omerOn:omerOn,chanukahOn:chanukahOn,rcOf:rcOf,fastOn:fastOn,VERSION:"1.0"};
-})();
+  function build(now,Z,outAll){
+    /* כל פריט מקבל מפתח (s) — ונכנס רק אם מסומן בבחירת הלוח של המסך */
+    var out={ push:function(x){ if(!window.NatiLuachSel || NatiLuachSel.on(x.s)) outAll.push(x); } };
+    var nmin=now.getHours()*60+now.getMinutes();
+    var afterShkia=Z && Z.shkia!=null && nmin>=Z.shkia;
+    var afterTzeit=Z && Z.tzeitHakochavim!=null && nmin>=Z.tzeitHakochavim;
+    var today=noon(now), tom=noon(now,1), w=now.getDay(), pT=hp(today), pM=hp(tom);
+    var SF=sefard();
 
+    /* ---- ספירה לאחור לכניסת שבת (ערב שבת וערב חג) ---- */
+    if(Z && Z.candleLighting!=null && (w===5 || ytOn(tom))){
+      var left=Math.round(Z.candleLighting-nmin-now.getSeconds()/60);
+      if(left>0 && left<=180){
+        var hh=Math.floor(left/60), mm=left%60;
+        var txt=hh?(hh+":"+p2(mm)+" שעות"):(mm+" דקות");
+        out.push({s:"shabcd",k:w===5?"כניסת השבת":"כניסת החג",h:"עוד "+txt+" "+(w===5?"לכניסת השבת":"לכניסת החג"),
+          t:"הדלקת נרות: "+fm(Z.candleLighting,"candleLighting"),big:true,glow:left<=20});
+      }
+    }
+
+    /* ---- ראש חודש ---- */
+    var rToday=rcOf(today), rTom=rcOf(tom);
+    if(rToday) out.push({s:"rc",k:"ראש חודש",h:"היום ראש חודש "+rToday,t:"",big:true});
+    else if(rTom) out.push({s:"rc",k:"ראש חודש",h:"מחר ראש חודש "+rTom,t:afterShkia?"הערב בערבית — יעלה ויבוא":"",big:afterShkia});
+
+    /* ---- שבת מברכים — מתחילת השבוע ועד מוצאי שבת, עם המולד (כמו במסך הבניין) ---- */
+    var mev=hc_mevarchim(now.getFullYear(),now.getMonth()+1,now.getDate());
+    if(mev){
+      out.push({s:"mev",k:"שבת מברכים",h:(w===6?"היום ":"השבת ")+"שבת מברכים חודש "+mev.monthName,
+        t:hc_mevRosh(mev)+"\n"+hc_mevMolad(mev),big:true});
+    }
+
+    /* ---- לימוד יומי ---- */
+    var hc=hebcal(now), L=[];
+    if(window.NatiLuachSel && !NatiLuachSel.on("daf")) {} else L.push("דף יומי: "+dafYomi(today));
+    var yer=(hc && hc.yer) || (LU2 && LU2.yer) || "";
+    if(yer && (!window.NatiLuachSel || NatiLuachSel.on("yer"))) L.push("ירושלמי: "+yer);
+    var mb=luachDay(now);
+    if(mb && mb.mb && (!window.NatiLuachSel || NatiLuachSel.on("mb"))) L.push("עמוד יומי במשנה ברורה: "+mb.mb);
+    if(L.length) outAll.push({s:"daf",k:"הלימוד היומי",h:L[0],t:L.slice(1).join("\n"),big:true});
+
+    /* ---- תוספות בתפילה ---- */
+    var add=[], cm=cholHamoed(today), yt=ytOn(today), chT0=chanukahOn(today), fT0=fastOn(today);
+    var purim=(isAdarMain(pT) && pT.day===14) || (isAdarMain(pT) && pT.day===15 && jerusalem());
+    if(rToday || cm || yt) add.push("יעלה ויבוא");
+    if(chT0 || purim) add.push("על הניסים");
+    if(fT0) add.push("עננו");
+    var hallel=hallelOn(today, rToday, chT0);
+    if(hallel) add.push(hallel);
+    if(rToday || cm || yt) add.push("מוסף");
+    if(add.length) out.push({s:"tefila",k:"בתפילה היום",h:add.join(" · "),t:"",big:true});
+
+    /* ---- משיב הרוח / טל ומטר ---- */
+    var tal=talNote(pT,pM,afterShkia);
+    if(tal) out.push({s:"tal",k:"שינויים בתפילה",h:tal.h,t:tal.t,big:true,glow:!!tal.g});
+
+    /* ---- אין אומרים תחנון (לפי בחירת הגבאי) ---- */
+    if(noTachanun(today,pT,rToday,chT0) && w!==6) out.push({s:"tachanun",k:"תחנון",h:"אין אומרים תחנון היום",t:"",big:true});
+
+    /* ---- קידוש לבנה — "סוף זמן קידוש לבנה ..." כמו בלוחות ---- */
+    var hT=hc_fromRD(rdOf(today));
+    if(hT.day<=16){
+      var Mr=moladReal(hT.year,hT.month);
+      var st=new Date(Mr.getTime()+7*864e5);
+      var en=new Date(Mr.getTime()+((14*24+18)*60+22)*60e3+Math.round(1.33*10/3*1000));
+      var t=now.getTime();
+      var whenEn=relDay(en,today)+" בשעה "+clock(en);
+      if(t>=st.getTime() && t<en.getTime()){
+        var soon=en.getTime()-t<36*3600e3, motzash=(w===6 && afterTzeit) || (w===0 && now.getHours()<4);
+        out.push({s:"kl",k:"קידוש לבנה",h:soon?"סוף זמן קידוש לבנה "+whenEn:"זמן קידוש לבנה",
+          t:(soon?"":"סוף זמן קידוש לבנה: "+whenEn)+(motzash?(soon?"":"\n")+"מוצאי שבת — זמן מובחר לקידוש לבנה":""),big:true,glow:soon||motzash});
+      } else if(t<st.getTime() && st.getTime()-t<36*3600e3){
+        out.push({s:"kl",k:"קידוש לבנה",h:"תחילת זמן קידוש לבנה "+relDay(st,today)+" בשעה "+clock(st),
+          t:"סוף זמן קידוש לבנה: "+whenEn,big:true,glow:true});
+      }
+    }
+
+    /* ---- הפטרה — מיום שישי עד מוצאי שבת, לפי נוסח בית הכנסת ---- */
+    if(w===5 || (w===6 && !(afterTzeit && now.getHours()>=21))){
+      var H=haftaraFor(w===5?tom:today);
+      if(H && H.text) out.push({s:"haft",k:"הפטרה",h:H.text,t:[H.source||"",H.par||""].filter(Boolean).join(" · "),big:true});
+    }
+
+    /* ---- ספירת העומר — נוסח מלא לפי נוסח בית הכנסת ---- */
+    var od=afterTzeit?omerOn(tom):omerOn(today);
+    if(od){
+      out.push({s:"omer",k:"ספירת העומר"+(afterTzeit?" · הלילה":" · היום"),h:omerText(od),
+        t:"הרחמן הוא יחזיר לנו עבודת בית המקדש למקומה, במהרה בימינו, אמן סלה.",big:true});
+    } else if(!afterTzeit && omerOn(tom)===1) out.push({s:"omer",k:"ספירת העומר",h:"הלילה מתחילים לספור את העומר",t:"",big:true});
+
+    /* ---- חנוכה — "נר X דחנוכה" ---- */
+    var chT=chanukahOn(today), chN=chanukahOn(tom);
+    if(afterShkia && chN) out.push({s:"chan",k:"חנוכה",h:"הלילה: נר "+ORD[chN]+" דחנוכה",t:"",big:true,glow:true});
+    else if(chT){
+      var zz=Z?("הדלקה: "+(w===5?"לפני הדלקת נרות שבת":"שקיעה "+fm(Z.shkia,"shkia")+" · צאת הכוכבים "+fm(Z.tzeitHakochavim,"tzeitHakochavim"))):"";
+      out.push({s:"chan",k:"חנוכה",h:chT===8?"זאת חנוכה":"נר "+ORD[chT]+" דחנוכה",t:(chN?"הערב: נר "+ORD[chN]+" דחנוכה\n":"")+zz,big:true});
+    } else if(!afterShkia && chN===1){
+      out.push({s:"chan",k:"חנוכה",h:"הערב: נר ראשון דחנוכה",t:Z?"שקיעה "+fm(Z.shkia,"shkia")+" · צאת הכוכבים "+fm(Z.tzeitHakochavim,"tzeitHakochavim"):"",big:true,glow:true});
+    }
+
+    /* ---- תעניות: תחילה וסיום ---- */
+    var fT=fastOn(today), fM=fastOn(tom);
+    if(fT && !afterTzeit){
+      out.push({s:"fast",k:"תענית",h:"היום "+fT,t:(Z&&Z.tzeitHakochavim!=null)?"סיום הצום: "+fm(Z.tzeitHakochavim,"tzeitHakochavim"):"",big:true});
+    } else if(fM){
+      var Zt=zFor(tom);
+      var st2=fM==="תשעה באב"?("הצום מתחיל הערב בשקיעה: "+(Z?fm(Z.shkia,"shkia"):"--:--")):("הצום מתחיל מחר בעלות השחר: "+(Zt?fm(Zt.alotHashachar,"alotHashachar"):"--:--"));
+      out.push({s:"fast",k:"תענית",h:"מחר "+fM,t:st2+(Zt?"\nסיום הצום: "+fm(Zt.tzeitHakochavim,"tzeitHakochavim"):""),big:true});
+    }
+    /* ---- יום כיפור ---- */
+    if(pT.m===1 && (pT.day===9 || (pT.day===10 && !afterTzeit))){
+      var Zk=pT.day===9?zFor(tom):Z;
+      out.push({s:"yk",k:"יום הכיפורים",h:pT.day===9?"ערב יום הכיפורים":"גמר חתימה טובה",
+        t:(pT.day===9&&Z?"הדלקת נרות: "+fm(Z.candleLighting,"candleLighting")+" · תחילת הצום בשקיעה: "+fm(Z.shkia,"shkia")+"\n":"")+(Zk?"צאת הצום: "+fm(Zk.tzeitHakochavim,"tzeitHakochavim"):""),big:true});
+    }
+
+    /* ---- יזכור ונר נשמה ---- */
+    var yzTom=yizkorOn(tom), yzT=yizkorOn(today);
+    if(yzTom && !afterTzeit){
+      if(!SF) out.push({s:"yizkor",k:"יזכור",h:"מחר ב"+yzTom+" אומרים יזכור",t:"להדליק נר נשמה היום, לפני כניסת החג",big:true,glow:true});
+      else if(yzTom==="יום הכיפורים") out.push({s:"yizkor",k:"נר נשמה",h:"להדליק נר נשמה לפני כניסת יום הכיפורים",t:"",big:true,glow:true});
+    } else if(yzT && !SF && !afterTzeit) out.push({s:"yizkor",k:"יזכור",h:"היום אומרים יזכור",t:"",big:true});
+
+    /* ---- ערב פסח ---- */
+    var e14=findDay(today,3,function(q){ return q.m===8 && q.day===14; });
+    if(e14 && !(pT.m===8 && pT.day===14 && afterTzeit)){
+      var Zp=zFor(e14);
+      if(Zp){
+        var shG=(Zp.sofZmanTfilaGRA-Zp.netz)/4, shM=(Zp.sofZmanTfilaMGA-Zp.alotHashachar)/4;
+        var burnFri=e14.getDay()===6;
+        var lines2=[
+          "סוף זמן אכילת חמץ: "+fm(Zp.sofZmanTfilaMGA,"sofZmanTfilaMGA")+" (מג״א) · "+fm(Zp.sofZmanTfilaGRA,"sofZmanTfilaGRA")+" (גר״א)",
+          (burnFri?"שריפת חמץ ביום שישי, עד: ":"סוף זמן שריפת חמץ: ")+fm(Zp.alotHashachar+5*shM,"sofZmanTfilaMGA")+" (מג״א) · "+fm(Zp.netz+5*shG,"sofZmanTfilaGRA")+" (גר״א)",
+          "אכילת אפיקומן — עד חצות הלילה: "+fm(Zp.chatzot+720,"sofZmanTfilaGRA")
+        ];
+        out.push({s:"pesach",k:"ערב פסח",h:(noon(e14).getTime()===today.getTime()?"היום":dayName(e14))+" — ערב פסח",t:lines2.join("\n"),big:true,glow:noon(e14).getTime()===today.getTime()});
+      }
+    }
+
+    /* ---- עירוב תבשילין ---- */
+    var ytTom=ytOn(tom);
+    if(ytTom && !ytOn(today) && (tom.getDay()===5 || (tom.getDay()===4 && ytTom==="ראש השנה"))){
+      out.push({s:"eruv",k:"עירוב תבשילין",h:"היום מניחים עירוב תבשילין",t:ytTom+" חל סמוך לשבת — לא לשכוח!",big:true,glow:true});
+    }
+
+    /* ---- פרקי אבות — בשבת (אשכנזים עד ראש השנה, ספרדים עד שבועות) ---- */
+    if(w===5 || w===6){
+      var av=avotFor(w===5?tom:today);
+      if(av) out.push({s:"avot",k:"פרקי אבות",h:"פרקי אבות — "+av,t:w===5?"בשבת אחר הצהריים":"",big:true});
+    }
+
+    /* ---- ברכת האילנות — כל חודש ניסן ---- */
+    if(pT.m===8) out.push({s:"ilanot",k:"חודש ניסן",h:"זמן ברכת האילנות",t:"מברכים פעם בשנה, על אילני מאכל שמלבלבים",big:true});
+
+    /* ---- ימי השובבי״ם ---- */
+    var sh=shovavim(now);
+    if(sh) out.push({s:"shov",k:"ימי השובבי״ם",h:"ימי השובבי״ם"+(sh.tat?" ת״ת":""),t:"שבוע פרשת "+sh.par,big:true});
+
+    /* ---- סליחות ---- */
+    var sl=slichot(today,pT,afterTzeit);
+    if(sl) out.push({s:"slichot",k:"סליחות",h:sl.h,t:sl.t||"",big:true,glow:!!sl.g});
+  }
+
+  /* ================= עזרים לפריטים החדשים ================= */
+  function relDay(d,today){
+    var diff=Math.round((noon(d)-today)/864e5);
+    if(diff===0) return "היום"; if(diff===1) return "מחר"; if(diff===-1) return "אתמול";
+    return "ביום "+DOW[d.getDay()];
+  }
+  function jerusalem(){ try{ return window.SITE && Math.abs(+SITE.lat-31.77)<0.06 && Math.abs(+SITE.lng-35.21)<0.08; }catch(e){ return false; } }
+  function cholHamoed(d){ var p=hp(d); return (p.m===8 && p.day>=16 && p.day<=20) || (p.m===1 && p.day>=16 && p.day<=21); }
+  function hallelOn(d,rc,ch){
+    var p=hp(d);
+    if(ch) return "הלל שלם";
+    if((p.m===1 && p.day>=15 && p.day<=22) || (p.m===8 && p.day===15) || (p.m===10 && p.day===6)) return "הלל שלם";
+    if(p.m===8 && p.day>=16 && p.day<=21) return sefard()?"הלל בדילוג":"חצי הלל";
+    if(rc) return sefard()?"הלל בדילוג":"חצי הלל";
+    return "";
+  }
+  function yizkorOn(d){ var p=hp(d);
+    if(p.m===1 && p.day===10) return "יום הכיפורים"; if(p.m===1 && p.day===22) return "שמיני עצרת";
+    if(p.m===8 && p.day===21) return "שביעי של פסח"; if(p.m===10 && p.day===6) return "שבועות"; return null; }
+  /* משיב הרוח / מוריד הטל / ותן טל ומטר — בארץ ישראל. ~30 יום אחרי כל מעבר */
+  function talNote(p,pm,afterShkia){
+    /* 4.30: רק ימי המעבר. המצב השוטף (משיב הרוח / מוריד הטל) כבר מוצג קבוע בשורת התאריך */
+    var SF=sefard();
+    if(p.m===1 && p.day===21) return {h:"מחר במוסף מתחילים: משיב הרוח ומוריד הגשם",t:"",g:1};
+    if(p.m===2 && p.day===6) return {h:"הערב בערבית מתחילים: "+(SF?"ברך עלינו":"ותן טל ומטר לברכה"),t:"",g:1};
+    if(p.m===2 && p.day===7) return {h:"מהיום: "+(SF?"ברך עלינו":"ותן טל ומטר לברכה"),t:"",g:0};
+    if(p.m===8 && p.day===14) return {h:"מחר במוסף מפסיקים משיב הרוח ומתחילים מוריד הטל",t:"",g:1};
+    return null;
+  }
+  /* אין אומרים תחנון — המנהג הרווח (הגבאי בוחר אם להציג) */
+  function noTachanun(d,p,rc,ch){
+    if(rc||ch) return true;
+    if(p.m===8) return true;                                   /* כל ניסן */
+    if(p.m===9 && (p.day===14 || p.day===18)) return true;      /* פסח שני, ל״ג בעומר */
+    if(p.m===10 && p.day<=12) return true;                      /* ראש חודש סיון עד י״ב */
+    if(p.m===12 && (p.day===9 || p.day===15)) return true;      /* ט׳ באב, ט״ו באב */
+    if(p.m===13 && p.day===29) return true;                     /* ערב ראש השנה */
+    if(p.m===1 && p.day>=9) return true;                        /* מערב יום כיפור עד סוף תשרי */
+    if(p.m===5 && p.day===15) return true;                      /* ט״ו בשבט */
+    if((p.m===6||p.m===7) && (p.day===14||p.day===15)) return true; /* פורים ושושן פורים (וגם פורים קטן) */
+    return false;
+  }
+  /* פרקי אבות: מהשבת שאחרי פסח. אשכנזים עד ראש השנה (פרקים כפולים בסוף), ספרדים עד שבועות */
+  var AVOT=["א׳","ב׳","ג׳","ד׳","ה׳","ו׳"];
+  function avotFor(sat){
+    var p=hp(sat);
+    if(!(p.m>=8 && p.m<=13)) return null;
+    if(p.m===8 && p.day<=21) return null;
+    if(ytOn(sat) || (p.m===12 && p.day===9)) return null;
+    /* רשימת השבתות מהשבת שאחרי פסח ועד שבועות/ראש השנה */
+    var start=findDay(noon(sat,-200),200,function(q,d){ return d.getDay()===6 && q.m===8 && q.day>21; });
+    if(!start) return null;
+    var list=[], d=start;
+    for(var i=0;i<30;i++){
+      var q=hp(d);
+      if(sefard() ? (q.m===10 && q.day>=6) || q.m>10 : (q.m===1)) break;
+      if(!ytOn(d) && !(q.m===12 && q.day===9)) list.push(noon(d).getTime());
+      d=noon(d,7);
+    }
+    var idx=list.indexOf(noon(sat).getTime()); if(idx<0) return null;
+    if(sefard()) return "פרק "+AVOT[idx%6];
+    /* אשכנז: 4 סבבים; אם אין מספיק שבתות — מאחדים פרקים מהסוף (ה-ו, ג-ד, א-ב) */
+    var N=list.length, need=24, chaps=[];
+    for(var j=0;j<N;j++) chaps.push([(j%6)+1]);
+    var over=need-N, k=N-1;
+    while(over>0 && k>=0){
+      /* השבתות האחרונות בסבב האחרון: מאחדים זוגות */
+      var c=chaps[k][0];
+      if(c%2===1 && c<6){ chaps[k]=[c,c+1]; over--; }
+      k--;
+    }
+    /* ממספרים מחדש אחרי האיחודים כך שהסבב רציף */
+    var n=1; chaps=[];
+    var doubles=Math.max(0,need-N), lastStart=Math.max(0,N-doubles);
+    for(j=0;j<N;j++){
+      if(j>=lastStart && n<=5){ chaps.push([n,n+1]); n+=2; }
+      else { chaps.push([n]); n++; }
+      if(n>6) n=1;
+    }
+    var cc=chaps[idx];
+    return cc.length>1?"פרקים "+AVOT[cc[0]-1]+"–"+AVOT[cc[1]-1]:"פרק "+AVOT[cc[0]-1];
+  }
+  /* ימי השובבי״ם: שבועות שמות–משפטים (במעוברת עד תצוה — שובבי״ם ת״ת) */
+  function shovavim(now){
+    var par=String(typeof PARASHA==="string"?PARASHA:"").replace(/^פרשת\s+/,"").trim();
+    if(!par) return null;
+    var y=hc_fromRD(rdOf(noon(now))).year, leap=hc_leap(y);
+    var L=["שמות","וארא","בא","בשלח","יתרו","משפטים"].concat(leap?["תרומה","תצוה","תצווה"]:[]);
+    if(L.indexOf(par)<0) return null;
+    return {par:par,tat:leap};
+  }
+  /* סליחות: ספרדים מב׳ באלול, אשכנזים ממוצאי השבת שלפני ראש השנה (לפחות 4 ימים) */
+  function slichot(today,p,afterTzeit){
+    var SF=sefard();
+    if(p.m===1 && p.day>=1 && p.day<=9) return {h:"עשרת ימי תשובה — אומרים סליחות",t:""};
+    if(p.m!==13) return null;
+    if(SF){
+      if(p.day===1) return {h:"מחר מתחילים לומר סליחות",t:"מנהג הספרדים — מב׳ באלול ועד יום הכיפורים",g:1};
+      return {h:"ימי הסליחות",t:"אומרים סליחות עד יום הכיפורים"};
+    }
+    /* אשכנז: מוצאי השבת שלפני ראש השנה; אם ר״ה חל בשני או שלישי — שבוע קודם */
+    var rh=findDay(today,31,function(q){ return q.m===1 && q.day===1; });
+    if(!rh) return null;
+    var sat=noon(rh,-((rh.getDay()+1)%7||7)); /* השבת שלפני ר״ה */
+    if(rh.getDay()===1 || rh.getDay()===2) sat=noon(sat,-7);
+    var startNight=noon(sat).getTime();
+    var tt=noon(today).getTime();
+    if(tt<startNight && startNight-tt<=7*864e5) return {h:"במוצאי שבת מתחילים לומר סליחות",t:"",g:tt===startNight-864e5||new Date(tt).getDay()===6};
+    if(tt>startNight || (tt===startNight && afterTzeit)) return {h:"ימי הסליחות",t:"אומרים סליחות עד יום הכיפורים"};
+    return null;
+  }
+  /* עמוד יומי במשנה ברורה (ועוד) — מהשרת שלנו, שמושך מלוח "ישיבה" פעם ביום */
+  var LU2=null, lu2Busy=false, lu2Fail=0;
+  function luachDay(now){
+    var ds=iso(now);
+    if(LU2 && LU2.day===ds) return LU2;
+    try{ var c=JSON.parse(localStorage.getItem("nsf_luach_srv")||"null"); if(c && c.day===ds){ LU2=c; return LU2; } }catch(e){}
+    if(lu2Busy || Date.now()-lu2Fail<30*60e3) return LU2;
+    lu2Busy=true;
+    fetch("https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa?luach="+ds,{cache:"no-store"})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        lu2Busy=false;
+        if(!j || !j.ok){ lu2Fail=Date.now(); return; }
+        LU2={day:ds,mb:j.mb||"",yer:j.yer||"",bavli:j.bavli||""};
+        try{ localStorage.setItem("nsf_luach_srv",JSON.stringify(LU2)); }catch(e){}
+      }).catch(function(){ lu2Busy=false; lu2Fail=Date.now(); });
+    return LU2;
+  }
+  window.NatiAutoNotes={get:get,omerOn:omerOn,omerText:omerText,chanukahOn:chanukahOn,rcOf:rcOf,fastOn:fastOn,
+    dafYomi:dafYomi,moladReal:moladReal,mevarchim:hc_mevarchim,haftaraFor:haftaraFor,VERSION:"2.1"};
+})();
 </script><script>
 /* =====================================================================
    נתי SAFE — עיצוב "היכל" · NatiHeichal v1.1 · 28.11.26
@@ -4152,7 +4690,8 @@ setInterval(mkNextMinyan, 20000);
   function slides(){
     var a=[];
     /* הודעות לוח אוטומטיות (שבת מברכים, ספירת העומר...) — ראשונות בסבב */
-    NOTES.forEach(function(n){ if(n.big) a.push({b:n.k,k:"",h:n.h,t:n.t}); });
+    NOTES.forEach(function(n){ if(n.big && n.glow) a.push({b:n.k,k:"",h:n.h,t:n.t,g:1}); });
+    NOTES.forEach(function(n){ if(n.big && !n.glow) a.push({b:n.k,k:"",h:n.h,t:n.t}); });
     /* נרות לעילוי נשמה של השבוע — עד 5 שמות בשקופית */
     for(var yi=0;yi<YHW.length;yi+=5) a.push({b:"לעילוי נשמת",yahr:YHW.slice(yi,yi+5)});
     (ANN||[]).forEach(function(x){ if(x.image_url) a.push({b:"הודעות",img:normImg(x.image_url)}); else a.push({b:"הודעות",h:x.title||"",t:x.body||""}); });
@@ -4160,7 +4699,8 @@ setInterval(mkNextMinyan, 20000);
     return a;
   }
   function drawAnn(){
-    var a=slides(), key=JSON.stringify(a);
+    /* 4.30: המפתח לפי סוג השקופית בלבד — טקסט שמשתנה (ספירה לאחור) לא מאפס את הסבב */
+    var a=slides(), key=a.map(function(s){ return (s.b||"")+"|"+(s.img||""); }).join("~");
     if(key!==slideKey){ slideKey=key; slideI=0; slideAt=Date.now(); }
     if(!a.length){ set("h-an-b","הודעות"); set("h-ani",'<div class="h">ברוכים הבאים</div><div class="b">'+E(SITE?SITE.name:"")+'</div>'); set("h-dots",""); return; }
     var dur=(a[slideI]&&a[slideI].img)?15000:12000;
@@ -4169,7 +4709,7 @@ setInterval(mkNextMinyan, 20000);
     var s=a[slideI];
     set("h-an-b",E(s.b));
     var h=s.yahr?'<div class="yh">'+s.yahr.map(function(x){ return '<div class="yr'+(x.i===0?' td':'')+'"><span class="cn">🕯️</span><b>'+yLabel(x.y)+'</b><i>'+yWhen(x)+'</i>'+(x.y.note?'<small>'+E(x.y.note)+'</small>':'')+'</div>'; }).join("")+'</div>':
-          s.img?'<img src="'+E(s.img)+'" alt="">':(s.k?'<div class="k">'+E(s.k)+'</div>':'')+'<div class="h">'+E(s.h).replace(/\n/g,"<br>")+'</div>'+(s.t?'<div class="b">'+E(s.t).replace(/\n/g,"<br>")+'</div>':'');
+          s.img?'<img src="'+E(s.img)+'" alt="">':(s.k?'<div class="k">'+E(s.k)+'</div>':'')+'<div class="h'+(s.g?' nsf-glow':'')+'">'+E(s.h).replace(/\n/g,"<br>")+'</div>'+(s.t?'<div class="b">'+E(s.t).replace(/\n/g,"<br>")+'</div>':'');
     if(set("h-ani",h)) fit(document.getElementById("h-ani"),"--a");
     set("h-dots",a.length>1?a.map(function(_,i){ return '<span'+(i===slideI?' class="on"':'')+'></span>'; }).join(""):"");
   }
@@ -4226,7 +4766,8 @@ setInterval(mkNextMinyan, 20000);
     set("h-date",'<b>'+E(dname)+'</b><i>◆</i>'+E(hd)+(par?'<i>◆</i>'+E(par):''));
     /* שורת הלוח מתחת לתאריך: משיב הרוח + הודעות אוטומטיות, מתחלפות כל 7 שניות */
     try{ NOTES=(window.NatiAutoNotes?NatiAutoNotes.get(now,Z):[])||[]; }catch(e){ NOTES=[]; }
-    var lineItems=[E(season(now,Z))].concat(NOTES.map(function(n){ return '<b>'+E(n.h)+'</b>'+(n.t?' · '+E(n.t):''); })).filter(function(x){ return x; });
+    /* 4.30: מה שמוצג בשקופיות (big) לא חוזר בשורה הזו — בלי כפילות */
+    var lineItems=[E(season(now,Z))].concat(NOTES.filter(function(n){ return !n.big; }).map(function(n){ return '<b>'+E(n.h)+'</b>'+(n.t?' · '+E(n.t):''); })).filter(function(x){ return x; });
     set("h-season",lineItems.length?lineItems[Math.floor(Date.now()/7000)%lineItems.length]:"");
 
     var list=merged(NatiMinyan.resolve(MINS,Z,now,{}));
@@ -4270,7 +4811,7 @@ setInterval(mkNextMinyan, 20000);
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.28 · 28.11.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.30 · 02.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים

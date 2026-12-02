@@ -309,6 +309,7 @@ input:focus,select:focus{border-color:#58a6ff;}
 }
 </style>
 <script src="nsf-zmsel.js?v=1.0-181026"></script>
+<script src="nsf-luachsel.js?v=1.0-021226"></script>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700;900&family=Heebo:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style id="lux">
 /* =====================================================================
@@ -893,6 +894,16 @@ html.nsf-dark #nsf-mode.in.top,html.nsf-gold #nsf-mode.in.top{background:rgba(0,
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
           <button class="btn-save" style="padding:9px 18px;" onclick="tZmSave()">שמור זמנים</button>
           <button type="button" onclick="tZmDefault()" style="background:#21262d;border:1px solid #30363d;color:#ffcc00;border-radius:6px;padding:7px 14px;font:inherit;font-size:13px;cursor:pointer;">ברירת מחדל</button>
+        </div>
+      </div>
+
+      <div class="field" id="t-lu-outer" style="display:none;border:1px solid #30363d;border-radius:10px;padding:14px;">
+        <div style="font-size:14px;color:#ffcc00;font-weight:700;margin-bottom:4px;">לוח אוטומטי — מה יוצג במסך</div>
+        <div class="hint" style="margin-bottom:8px;">דף יומי, מולד, קידוש לבנה, הפטרה, ספירת העומר, תוספות בתפילה ועוד — מחושב לבד. סמן מה להציג.</div>
+        <div id="t-lu-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px 10px;"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+          <button class="btn-save" style="padding:9px 18px;" onclick="tLuSave()">שמור לוח</button>
+          <button type="button" onclick="tLuDefault()" style="background:#21262d;border:1px solid #30363d;color:#ffcc00;border-radius:6px;padding:7px 14px;font:inherit;font-size:13px;cursor:pointer;">ברירת מחדל</button>
         </div>
       </div>
 
@@ -2621,6 +2632,8 @@ function applyTenantDisplaySection(raw){
   tBgDraw();
   _tZm = (Array.isArray(cfg.zm_show) && cfg.zm_show.length) ? cfg.zm_show.slice() : null;
   try{ tZmDraw(); }catch(e){}
+  _tLu = (Array.isArray(cfg.luach_show) && cfg.luach_show.length) ? cfg.luach_show.slice() : null;
+  try{ tLuDraw(); }catch(e){}
   try{ tMusLoad(cfg); }catch(e){}
   try{ tHlLoad(cfg); }catch(e){}
   var _tbs=document.getElementById("t-bg-sec"); if(_tbs) _tbs.value = cfg.bg_sec || 10;
@@ -2672,6 +2685,7 @@ function applyTenantPerms(){
   // תמונות רקע — רק אם האדמין סימן "החלפת תמונות רקע" (כבוי כברירת מחדל)
   _tShow('t-bg-outer', !!P.bg_images);
   _tShow('t-zm-outer', !!P.zm_select && _tPurpose!=='door' && _tPurpose!=='sponsors');
+  _tShow('t-lu-outer', !!P.zm_select && _tPurpose==='lobby');
   _tShow('t-pdf-outer', false);
   /* מוזיקה — פעילה אלא אם האדמין כיבה (גם ללקוחות קיימים) */
   _tShow('t-music-sec', P.music!==false);   /* 3.8: בכל סוגי המסכים */
@@ -2969,6 +2983,23 @@ function tZmDraw(){
       '<input type="checkbox" data-zk="'+d.k+'"'+(cur.indexOf(d.k)>-1?' checked':'')+'> '+d.l+'</label>'; }).join("");
 }
 function tZmDefault(){ _tZm=null; tZmDraw(); }
+/* ===== 3.21: בחירת פריטי הלוח האוטומטי (display_config.luach_show) — מסך בית כנסת ראשי ===== */
+var _tLu=null;
+function tLuDraw(){
+  var g=document.getElementById("t-lu-grid"); if(!g||!window.NatiLuachSel) return;
+  var cur=_tLu || NatiLuachSel.def();
+  g.innerHTML=NatiLuachSel.ALL.map(function(d){
+    return '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">'+
+      '<input type="checkbox" data-lk="'+d.k+'"'+(cur.indexOf(d.k)>-1?' checked':'')+'> '+d.l+'</label>'; }).join("");
+}
+function tLuDefault(){ _tLu=null; tLuDraw(); }
+function tLuSave(){
+  if(!(CURRENT_PERMS&&CURRENT_PERMS.zm_select)){ toast("אין הרשאה"); return; }
+  var ks=[].map.call(document.querySelectorAll('#t-lu-grid input[data-lk]:checked'),function(i){ return i.getAttribute('data-lk'); });
+  var out=_tenantBaseDC(); out.luach_show=ks.length?ks:["none"];
+  _tenantSaveDC(out).then(function(){ _tLu=out.luach_show; toast("הלוח עודכן ✓ — יופיע במסך תוך דקה"); })
+    .catch(function(){ toast("השמירה נכשלה"); });
+}
 function tZmSave(){
   if(!(CURRENT_PERMS&&CURRENT_PERMS.zm_select)){ toast("אין הרשאה"); return; }
   var ks=[].map.call(document.querySelectorAll('#t-zm-grid input[data-zk]:checked'),function(i){ return i.getAttribute('data-zk'); });
@@ -3001,6 +3032,8 @@ function tApplyPurpose(){
   show("t-bg-outer", !!(CURRENT_PERMS&&CURRENT_PERMS.bg_images));   /* רק בהרשאת אדמין */
   show("t-zm-outer", !!(CURRENT_PERMS&&CURRENT_PERMS.zm_select) && !isDoor && p!=="sponsors");
   try{ tZmDraw(); }catch(e){}
+  show("t-lu-outer", !!(CURRENT_PERMS&&CURRENT_PERMS.zm_select) && p==="lobby");
+  try{ tLuDraw(); }catch(e){}
   show("t-pdf-outer", false);   /* הוסר — הקובץ מוצג דרך ההודעה */
   show("t-music-sec", !!(CURRENT_PERMS && CURRENT_PERMS.music!==false));   /* 3.8: בכל סוגי המסכים */
   show("t-hl-outer", isBuilding && permOn('highlights'));   /* 3.10 */
@@ -4028,7 +4061,7 @@ window.addEventListener("load",function(){
   }
 });
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול לקוח · גרסה 3.20 · 27.11.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול לקוח · גרסה 3.21 · 02.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון/טופס פתוח במקום לצאת מהאפליקציה */
 (function(){

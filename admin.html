@@ -235,6 +235,7 @@ th.sc-sort .ar{font-size:10px;opacity:.85;margin-inline-start:4px;}
 .adimg-drop:hover,.adimg-drop.over{border-color:#8a6a12;background:#131a24}
 </style>
 <script src="nsf-zmsel.js?v=1.0-181026"></script>
+<script src="nsf-luachsel.js?v=1.0-021226"></script>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style id="polish">
 /* 4.21 · ליטוש צבעוני — אותן צבעים של קודם, רק יפה יותר */
@@ -817,6 +818,18 @@ input,select,textarea{border-radius:10px!important}
             <button type="button" onclick="zmSelDefault()" style="background:#21262d;border:1px solid #30363d;color:#ffcc00;border-radius:6px;padding:5px 12px;font:inherit;font-size:12px;cursor:pointer;">ברירת מחדל לסוג המסך</button>
             <button type="button" onclick="zmSelAll(true)" style="background:#21262d;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 12px;font:inherit;font-size:12px;cursor:pointer;">סמן הכל</button>
             <button type="button" onclick="zmSelAll(false)" style="background:#21262d;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 12px;font:inherit;font-size:12px;cursor:pointer;">נקה</button>
+          </div>
+        </div>
+        <div class="field" id="luachsel-field" style="margin-top:12px;display:none;">
+          <label>לוח אוטומטי — מה יוצג במסך בית הכנסת</label>
+          <div style="font-size:12px;color:#8b949e;margin:4px 0 8px;line-height:1.5;">
+            דף יומי, מולד, קידוש לבנה, הפטרה, ספירת העומר, תוספות בתפילה ועוד — מחושב לבד. "אין אומרים תחנון" כבוי כברירת מחדל (תלוי מנהג).
+          </div>
+          <div id="luachsel-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 10px;"></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" onclick="luSelDefault()" style="background:#21262d;border:1px solid #30363d;color:#ffcc00;border-radius:6px;padding:5px 12px;font:inherit;font-size:12px;cursor:pointer;">ברירת מחדל</button>
+            <button type="button" onclick="luSelAll(true)" style="background:#21262d;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 12px;font:inherit;font-size:12px;cursor:pointer;">סמן הכל</button>
+            <button type="button" onclick="luSelAll(false)" style="background:#21262d;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 12px;font:inherit;font-size:12px;cursor:pointer;">נקה</button>
           </div>
         </div>
 
@@ -3030,6 +3043,7 @@ function readDisplayConfig(){
     bg_images: _bgImgs.filter(function(u){return u && u.trim();}),
     bg_sec: parseInt((document.getElementById('edit-sc-bgsec')||{}).value,10)||10,
     zm_show: (_zmSel && _zmSel.length) ? _zmSel.slice() : null,
+    luach_show: (_luSel && _luSel.length) ? _luSel.slice() : null,
     zm: (function(){
       var la=document.getElementById('edit-sc-lat'), ln=document.getElementById('edit-sc-lng'),
           el=document.getElementById('edit-sc-elev');
@@ -3158,9 +3172,29 @@ function zmSelChanged(){
   markCustom();
 }
 function zmSelDefault(){ _zmSel=null; zmSelDraw(); markCustom(); }
+/* ---- 4.23: בחירת פריטי הלוח האוטומטי (display_config.luach_show) — רק למסך בית כנסת ראשי ---- */
+var _luSel=null;
+function luSelDraw(){
+  var grid=document.getElementById('luachsel-grid'), fld=document.getElementById('luachsel-field');
+  if(!grid||!window.NatiLuachSel) return;
+  if(fld) fld.style.display = (zmDefKey()==='main') ? '' : 'none';
+  var cur=_luSel || NatiLuachSel.def();
+  grid.innerHTML=NatiLuachSel.ALL.map(function(d){
+    return '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">'+
+      '<input type="checkbox" data-lk="'+d.k+'" onchange="luSelChanged()"'+(cur.indexOf(d.k)>-1?' checked':'')+'> '+d.l+'</label>';
+  }).join('');
+}
+function luSelChanged(){
+  _luSel=[].map.call(document.querySelectorAll('#luachsel-grid input[data-lk]:checked'),function(i){ return i.getAttribute('data-lk'); });
+  if(!_luSel.length) _luSel=['none'];
+  markCustom();
+}
+function luSelDefault(){ _luSel=null; luSelDraw(); markCustom(); }
+function luSelAll(v){ [].forEach.call(document.querySelectorAll('#luachsel-grid input[data-lk]'),function(i){ i.checked=v; }); luSelChanged(); }
 function zmSelAll(v){ [].forEach.call(document.querySelectorAll('#zmsel-grid input[data-zk]'),function(i){ i.checked=v; }); zmSelChanged(); }
 function purposeChanged(){
   try{ zmSelDraw(); }catch(e){}
+  try{ luSelDraw(); }catch(e){}
   var p=(document.getElementById('edit-sc-purpose')||{}).value||'main';
   var isBuilding = (p==='main');
   var isShul = !isBuilding;
@@ -3495,6 +3529,8 @@ function fillDisplayConfig(cfg){
   bgDraw();
   _zmSel = (Array.isArray(cfg.zm_show) && cfg.zm_show.length) ? cfg.zm_show.slice() : null;
   try{ zmSelDraw(); }catch(e){}
+  _luSel = (Array.isArray(cfg.luach_show) && cfg.luach_show.length) ? cfg.luach_show.slice() : null;
+  try{ luSelDraw(); }catch(e){}
   var _bs=document.getElementById('edit-sc-bgsec'); if(_bs) _bs.value = cfg.bg_sec || 10;
   var _as=document.getElementById('edit-sc-alertsec');
   if(_as){ _as.dataset.custom = cfg.alert_custom ? '1' : '';
@@ -4216,7 +4252,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.22 · 27.11.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.23 · 02.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){
