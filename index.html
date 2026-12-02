@@ -1164,7 +1164,7 @@ body.portrait #building-title .bt-orn.l{left:1vw}
 
 
 /* =====================================================================
-   נתי SAFE — התראות פיקוד העורף  ·  v2.0 · 15.10.26
+   נתי SAFE — התראות פיקוד העורף  ·  v2.1 · 02.12.26
    ---------------------------------------------------------------------
    תצוגה משלימה בלבד. אין להסתמך על המסך כאמצעי התרעה.
    המסך מציג חיווי חיבור גלוי — אם הקשר נופל, רואים את זה.
@@ -1243,6 +1243,7 @@ body.portrait #building-title .bt-orn.l{left:1vw}
             : (state.sbMsg || 'אין קשר');
     c.className = ok ? 'ok' : 'no';
     c.textContent = 'פיקוד העורף: ' + txt;
+    c.style.display = root.NSF_ALERTS_OFF ? 'none' : '';
   }
 
   /* ---------- צליל ----------
@@ -1364,6 +1365,7 @@ body.portrait #building-title .bt-orn.l{left:1vw}
 
   function handle(payload){
     if (!payload) return;
+    if (root.NSF_ALERTS_OFF) return;   /* 2.1: הלקוח ביטל התראות במסך הזה (אדמין) */
     var areas = payload.cities || payload.areas || [];
     var title = payload.title || payload.desc || 'ירי רקטות וטילים';
     var id = (payload.id || '') + '|' + areas.join(',');
@@ -2885,6 +2887,7 @@ function applyDisplayConfig(cfg){
   /* נשמר כדי לבנות מחדש כשרשימת המודעות בתשלום משתנה */
   CFG_LAST=cfg;
   DC=cfg;
+  window.NSF_ALERTS_OFF=!!(cfg&&cfg.alerts_off);   /* 12.28: ביטול התראות פיקוד העורף במסך (אדמין) */
   try{ applyBgImages(cfg); }catch(e){}
   window._zmSrc = (cfg && cfg.zmanim_source==="engine") ? "engine" : "hebcal";
   var _newOr = (cfg && cfg.orientation) || "auto";
@@ -5547,7 +5550,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.27 · 02.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.28 · 02.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו

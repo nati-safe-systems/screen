@@ -1,5 +1,5 @@
 /* =====================================================================
-   נתי SAFE — התראות פיקוד העורף  ·  v2.0 · 15.10.26
+   נתי SAFE — התראות פיקוד העורף  ·  v2.1 · 02.12.26
    ---------------------------------------------------------------------
    תצוגה משלימה בלבד. אין להסתמך על המסך כאמצעי התרעה.
    המסך מציג חיווי חיבור גלוי — אם הקשר נופל, רואים את זה.
@@ -78,6 +78,7 @@
             : (state.sbMsg || 'אין קשר');
     c.className = ok ? 'ok' : 'no';
     c.textContent = 'פיקוד העורף: ' + txt;
+    c.style.display = root.NSF_ALERTS_OFF ? 'none' : '';
   }
 
   /* ---------- צליל ----------
@@ -199,6 +200,7 @@
 
   function handle(payload){
     if (!payload) return;
+    if (root.NSF_ALERTS_OFF) return;   /* 2.1: הלקוח ביטל התראות במסך הזה (אדמין) */
     var areas = payload.cities || payload.areas || [];
     var title = payload.title || payload.desc || 'ירי רקטות וטילים';
     var id = (payload.id || '') + '|' + areas.join(',');

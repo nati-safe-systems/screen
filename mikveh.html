@@ -1406,7 +1406,7 @@ body.merkaz .zwrap .zc{border-radius:1.6vh !important}
 
 
 /* =====================================================================
-   נתי SAFE — התראות פיקוד העורף  ·  v2.0 · 15.10.26
+   נתי SAFE — התראות פיקוד העורף  ·  v2.1 · 02.12.26
    ---------------------------------------------------------------------
    תצוגה משלימה בלבד. אין להסתמך על המסך כאמצעי התרעה.
    המסך מציג חיווי חיבור גלוי — אם הקשר נופל, רואים את זה.
@@ -1485,6 +1485,7 @@ body.merkaz .zwrap .zc{border-radius:1.6vh !important}
             : (state.sbMsg || 'אין קשר');
     c.className = ok ? 'ok' : 'no';
     c.textContent = 'פיקוד העורף: ' + txt;
+    c.style.display = root.NSF_ALERTS_OFF ? 'none' : '';
   }
 
   /* ---------- צליל ----------
@@ -1607,6 +1608,7 @@ body.merkaz .zwrap .zc{border-radius:1.6vh !important}
 
   function handle(payload){
     if (!payload) return;
+    if (root.NSF_ALERTS_OFF) return;   /* 2.1: הלקוח ביטל התראות במסך הזה (אדמין) */
     var areas = payload.cities || payload.areas || [];
     var title = payload.title || payload.desc || 'ירי רקטות וטילים';
     var id = (payload.id || '') + '|' + areas.join(',');
@@ -2645,7 +2647,7 @@ function load(){
   else if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=site_id,display_config")
                        .then(function(r){
                          if(!r||!r[0])return null;
-                         try{ var dc=r[0].display_config; if(typeof dc==="string") dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; }
+                         try{ var dc=r[0].display_config; if(typeof dc==="string") dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; window.NSF_ALERTS_OFF=!!dc.alerts_off; }
                               NatiZmSel.setFrom(dc); var _zw0=document.getElementById("zwrap"); if(_zw0) _zw0.__h="";
                               if(dc){ var im=Array.isArray(dc.bg_images)?dc.bg_images:(dc.bg_url?[dc.bg_url]:[]);
                                       if(im.length) setBg(im, dc.bg_sec); } }catch(e){}
@@ -2977,7 +2979,7 @@ NatiGuard.check(function(){ load(); tick(); });
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot);
   else boot();
 })();
-</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מקווה · גרסה 3.14 · 03.11.26</div>
+</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מקווה · גרסה 3.15 · 02.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
