@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.6 · 02.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.7 · 03.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -21,6 +21,7 @@
 //     והבוט לא עונה יותר "אני לא מקבל קבצים". עיצוב ברכות ב-AI: "תכין ברכת
 //     שבת שלום יפה" → הבוט מעצב תמונה (Gemini), שולח לאישור, ואחרי "כן" מעלה למסך.
 //     סוד אופציונלי: GEMINI_IMAGE_MODEL (ברירת מחדל gemini-3-pro-image-preview)
+//   • 3.7: סוג יום חדש "weekday_fri" — ימי חול א׳-ו׳ (ברירת מחדל לשחרית)
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -194,7 +195,7 @@ async function upload(site: string, bytes: Uint8Array, mime: string) {
 
 /* ---------------- מילונים ---------------- */
 const PRAYERS: Record<string, string> = { selichot: "סליחות", shacharit: "שחרית", mussaf: "מוסף", mincha: "מנחה", arvit: "ערבית", maariv: "מעריב", other: "אחר" };
-const DAYT: Record<string, string> = { all: "כל הימים", weekday: "ימי חול א׳-ה׳", friday: "ערב שבת", shabbat: "שבת", erev_yomtov: "ערב יום טוב", yomtov: "יום טוב", chol_hamoed: "חול המועד" };
+const DAYT: Record<string, string> = { all: "כל הימים", weekday: "ימי חול א׳-ה׳", weekday_fri: "ימי חול א׳-ו׳", friday: "ערב שבת", shabbat: "שבת", erev_yomtov: "ערב יום טוב", yomtov: "יום טוב", chol_hamoed: "חול המועד" };
 const ZM: Record<string, string> = { alot: "עלות השחר", netz: "הנץ החמה", szks: "סוף זמן ק״ש", chatzot: "חצות היום", mincha_gedola: "מנחה גדולה", mincha_ketana: "מנחה קטנה", plag: "פלג המנחה", candle: "הדלקת נרות", shkia: "שקיעה", tzeit: "צאת הכוכבים", rt: "רבינו תם", chatzot_layla: "חצות הלילה" };
 const HMON = ["", "תשרי", "חשון", "כסלו", "טבת", "שבט", "אדר", "אדר ב׳", "ניסן", "אייר", "סיון", "תמוז", "אב", "אלול"];
 const DOW = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -518,7 +519,7 @@ ${who.isSuper ? `לימוד (מנהל-על בלבד):
 const SITE_RULES = `כללים לבית כנסת:
 - שינוי ליום מסוים → "once" (id, date, time). ביטול ליום → "skip_once". לכמה ימים — op לכל יום.
 - שינוי קבוע ("מעכשיו") → "set_time", או "set_rel" לזמן יחסי (zman + offset).
-- מניין חדש → "add". אם לא נאמר חדר ויש כמה — שאל. אם כבר יש מניין דומה — שאל אם להחליף או להוסיף.
+- מניין חדש → "add". אם לא נאמר חדר ויש כמה — שאל. day_type ברירת מחדל: שחרית weekday_fri (א׳-ו׳), מנחה/ערבית/מעריב weekday (א׳-ה׳) — אלא אם נאמר אחרת. אם כבר יש מניין דומה — שאל אם להחליף או להוסיף.
 - הודעה לציבור → "announce" (title, body, date_from, date_to; ברירת מחדל שבוע).
 - פרנס/לעילוי נשמת/לרפואת ליום → "add_sponsor" (name, category, dedication, date_from, date_to; ברירת מחדל היום).
 - הסרה → "remove_ann"/"remove_sponsor"/"remove_yahr" עם id. כמה מתאימים — שאל.
@@ -920,7 +921,7 @@ Deno.serve(async (req) => {
     const n = await runReminders().catch((e) => { console.error("cron", e); return -1; });
     return new Response(JSON.stringify({ sent: n }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
-  if (req.method === "GET") return new Response("nsf-wa 3.6 ok", { status: 200 });
+  if (req.method === "GET") return new Response("nsf-wa 3.7 ok", { status: 200 });
   if (req.method !== "POST") return new Response("", { status: 405 });
   const params = new URLSearchParams(await req.text());
   if (!(await validSig(req, params))) return new Response("bad sig", { status: 403 });
