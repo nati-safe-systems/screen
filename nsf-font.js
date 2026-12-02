@@ -1,6 +1,6 @@
 /* בס"ד
    =====================================================================
-   NatiFont v2.1 · 02.12.26 — גופני היוקרה של נתי SAFE לכל המסכים
+   NatiFont v2.2 · 02.12.26 — גופני היוקרה של נתי SAFE לכל המסכים
    (בית כנסת, בניינים, כניסה, קפה, מקווה, פרנסים)
    display_config.font = {disp:"bona|notoserif|suez", body:"notoserif|bona", rashi:true,
                           num:"playfair|bodoni|cormorant|dmserif|fraunces|cinzel"}
@@ -30,7 +30,7 @@
   function numFace(k){
     var st=document.getElementById("nsf-num-face");
     if(!st){ st=document.createElement("style"); st.id="nsf-num-face"; st.__nfSkip=1; (document.head||document.documentElement).appendChild(st); }
-    st.textContent=k?'@font-face{font-family:"NSF Num";src:url("fonts/nsf-num-'+k+'.woff") format("woff");unicode-range:U+0030-003A;font-weight:100 900;font-display:swap}':"";
+    st.textContent=k?'@font-face{font-family:"NSF Num";src:url("fonts/nsf-num-'+k+'.woff?v=2") format("woff");unicode-range:U+0030-003A;font-weight:100 900;font-display:swap}':"";
   }
   function rw(st){
     if(!st || st.tagName!=="STYLE" || st.__nfSkip) return;
