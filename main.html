@@ -4536,6 +4536,9 @@ function hc_mevMolad(info){
 '#hc .chips.c1 .ch .r{font-size:calc(21px*var(--k,1));margin:0;text-align:left}',
 '#hc .chips.c1 .ch.solo{justify-content:center}#hc .chips.c1 .ch.solo .r{display:none}',
 '#hc .ch.tx,#hc .ch.wide{flex-basis:100%}',
+'#hc .chips.c1 .ch.roll,#hc .ch.roll{display:block!important;text-align:center;padding:calc(12px*var(--k,1)) calc(16px*var(--k,1))!important}',
+'#hc .ch.roll .t{font-size:calc(32px*var(--k,1))!important;line-height:1.2}',
+'#hc .ch.roll .r{font-size:calc(23px*var(--k,1))!important;font-weight:800;white-space:normal!important;text-align:center!important;margin-top:calc(4px*var(--k,1))!important;line-height:1.3}',
 '#hc .ch.tx .t{font-size:calc(24px*var(--k,1));line-height:1.3;white-space:normal}',
 '#hc .ch.past{opacity:.38}',
 '#hc .ch.now{box-shadow:inset 0 0 0 2px var(--now)}#hc .ch.now .r{color:var(--now);font-weight:700}',
@@ -4591,6 +4594,7 @@ function hc_mevMolad(info){
 '#hc .ann .h{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:calc(38px*var(--a,1));line-height:1.2;margin-top:6px;color:var(--ink)}',
 '#hc.c-mahogany .ann .h,#hc.c-walnut .ann .h{color:#f6e8c8}',
 '#hc .ann .b{font-size:calc(28px*var(--a,1));color:var(--ink);font-weight:700;margin-top:10px;line-height:1.4}',
+'#hc .ann .emp{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:calc(30px*var(--a,1));color:var(--ink);opacity:.38;letter-spacing:1px}',
 '#hc .ann img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px}',
 '#hc .yh{width:100%;display:flex;flex-direction:column;gap:calc(6px*var(--a,1))}',
 '#hc .yr{display:flex;align-items:baseline;gap:12px;justify-content:center;font-size:calc(26px*var(--a,1));color:var(--ink)}',
@@ -4683,6 +4687,24 @@ function hc_mevMolad(info){
   }
   function roomOrder(id){ for(var i=0;i<ROOMS.length;i++) if(ROOMS[i].id===id) return (ROOMS[i].sort_order||0)*1000+i; return 99999; }
   function rowOf(x){ for(var i=0;i<MINS.length;i++) if(MINS[i].id===x.id) return MINS[i]; return {}; }
+  /* 4.53: מניין "ברצף" — כתוב במילים: "ברצף · בכל החדרים" / "משעה 16:00 עד 10 דק׳ אחרי השקיעה" */
+  var ZNM={alot:"עלות השחר",netz:"הנץ החמה",szks:"סוף זמן ק״ש",chatzot:"חצות היום",mincha_gedola:"מנחה גדולה",mincha_ketana:"מנחה קטנה",
+    plag:"פלג המנחה",candle:"הדלקת נרות",shkia:"השקיעה",tzeit:"צאת הכוכבים",rt:"רבנו תם",chatzot_layla:"חצות הלילה"};
+  function ancTxt(fixed,z,off,start){
+    if(z){
+      var n=ZNM[z]||z; off=Math.round(+off||0);
+      if(!off) return (start?"מ":"עד ")+n;
+      return (start?"מ־":"עד ")+Math.abs(off)+" דק׳ "+(off<0?"לפני ":"אחרי ")+n;
+    }
+    var t=String(fixed||"").slice(0,5);
+    return t?(start?"משעה ":"עד השעה ")+t:"";
+  }
+  function rollInfo(x){
+    var r=rowOf(x);
+    var room=roomName(x.room_id)||(x.room_id?"":"בכל החדרים");
+    var when=[ancTxt(r.interval_start,r.interval_start_zman,r.interval_start_offset,true),ancTxt(r.interval_end,r.interval_end_zman,r.interval_end_offset,false)].filter(Boolean).join(" ");
+    return {head:"ברצף"+(room?" · "+room:""), when:when};
+  }
   /* הקטנה עד שהתוכן נכנס — משתנה CSS בין 0.6 ל-1 */
   function fit(el,v){
     if(!el) return; var s=1; el.style.setProperty(v,1);
@@ -4743,7 +4765,8 @@ function hc_mevMolad(info){
     /* מניינים "ברצף" */
     Object.keys(roll).forEach(function(id){
       var a=roll[id], s=a[0], e=a[a.length-1], stp=s.step||0;
-      h+='<div class="ln'+(e.minutes<nowMin?' p':'')+'"><span>'+E(roomName(s.room_id)||s.label||"ברצף")+(stp?' · כל '+stp+' דק׳':'')+'</span><b>'+E(s.time)+' — '+E(e.time)+'</b></div>';
+      var ri=rollInfo(s);
+      h+='<div class="ln'+(e.minutes<nowMin?' p':'')+'"><span>'+E(ri.head)+'</span><b class="w">'+E(ri.when)+'</b></div>';
     });
     function cell(x){ var c=stOf(x,nowMin,nx); return '<span class="'+c+'">'+E(x.time)+'</span>'; }
     function lineFor(list){
@@ -4793,7 +4816,8 @@ function hc_mevMolad(info){
       if(x.rolling){
         if(rollDone[x.id]) return; rollDone[x.id]=1;
         var all=items.filter(function(y){ return y.rolling && y.id===x.id; }), s=all[0], e=all[all.length-1];
-        h+='<div class="ch tx wide'+(e.minutes<nowMin?' past':'')+'"><div class="t">'+(x.step?'כל '+x.step+' דק׳ · ':'')+E(s.time)+' — '+E(e.time)+'</div><div class="r">'+E(roomName(x.room_id)||x.label||"ברצף")+'</div></div>';
+        var ri=rollInfo(x), wEnd=(x.window&&x.window[1]!=null)?x.window[1]:e.minutes;
+        h+='<div class="ch tx wide roll'+(wEnd<nowMin?' past':'')+'"><div class="t">'+E(ri.head)+'</div><div class="r">'+E(ri.when)+'</div></div>';
         return;
       }
       var c=stOf(x,nowMin,nx), cls="ch"+(x.text?(String(x.time).length>12?" tx wide":" tx"):"");
@@ -4928,7 +4952,7 @@ function hc_mevMolad(info){
     var A=slidesAuto(), C=slidesCom();
     /* 4.35: שני החלונות תמיד מוצגים, גם כשאחד מהם ריק */
     if(!rot("h-an",A,ROT.an,"הלוח היומי")){ set("h-an-b","הלוח היומי"); set("h-ani",'<div class="h">ברוכים הבאים</div><div class="b">'+E(SITE?SITE.name:"")+'</div>'); set("h-dots",""); }
-    if(!rot("h-cm",C,ROT.cm,"לוח מודעות")){ set("h-cm-b","לוח מודעות"); set("h-cmi",""); set("h-cmdots",""); }   /* 4.41: אין הודעות — ריק */
+    if(!rot("h-cm",C,ROT.cm,"לוח מודעות")){ set("h-cm-b","לוח מודעות"); set("h-cmi",'<div class="emp">אין עדיין מודעות להצגה</div>'); set("h-cmdots",""); }   /* 4.53: אין מודעות — טקסט כבוי */
   }
 
   /* ---- זמני היום: עד 10 קוביות, הזמנים שעברו יוצאים ראשונים ---- */
@@ -5101,7 +5125,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.52 · 03.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.53 · 03.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
