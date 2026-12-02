@@ -2657,7 +2657,7 @@ function resolveSite(cb){
           localStorage.removeItem("nsf_purpose_"+SCREEN_ID);
           location.replace("index.html"+location.search.replace(/[?&]nsfr=1/,"").replace(/^&/,"?")); return null; } }catch(_e){}
         try{var dc=r[0].display_config; if(typeof dc==="string")dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; window.NSF_ALERTS_OFF=!!dc.alerts_off; }
-             NatiZmSel.setFrom(dc); try{ NatiLuachSel.setFrom(dc); }catch(_e){} try{ NatiFont.apply(dc.font||{}); }catch(_e){} try{ NatiShabbatMode.setFrom(dc); }catch(_e){} window.NSF_CLOCK=Object.assign({mode:"digital",face:"royal"},dc.clock||{},window.NSF_CLOCK_URL||{}); window.NSF_SH_NOTE=dc.sh_note||""; var _zl0=document.getElementById("zlist"); if(_zl0) _zl0.__lastHtml="";
+             NatiZmSel.setFrom(dc); try{ NatiLuachSel.setFrom(dc); }catch(_e){} try{ NatiFont.apply(dc.font||{}); }catch(_e){} try{ NatiShabbatMode.setFrom(dc); }catch(_e){} window.NSF_CLOCK=Object.assign({mode:"digital",face:"royal"},dc.clock||{},window.NSF_CLOCK_URL||{}); window.NSF_SH_NOTE=dc.sh_note||""; window.NSF_SEAL=!!dc.safe_seal; var _zl0=document.getElementById("zlist"); if(_zl0) _zl0.__lastHtml="";
             if(dc){var im=Array.isArray(dc.bg_images)?dc.bg_images:(dc.bg_url?[dc.bg_url]:[]);
                    if(im.length) setBg(im,dc.bg_sec);}}catch(e){}
         return r[0].site_id; });
@@ -4601,6 +4601,9 @@ function hc_mevMolad(info){
 '#hc .dots span{width:7px;height:7px;border-radius:50%;background:var(--hl)}#hc .dots span.on{width:20px;border-radius:4px;background:var(--gold)}',
 /* ---- זמני היום ---- */
 '#hc .zm{position:absolute;left:40px;right:40px;bottom:48px;height:118px;display:flex;gap:18px}',
+'#hc .z.seal{flex:1.45;margin:-8px 0;padding:8px 12px!important;flex-direction:row;align-items:center;justify-content:center;gap:10px;background:linear-gradient(180deg,#5a3a1c,#2e1c0b)!important;border:2px solid #d4ac5c;box-shadow:0 6px 16px rgba(40,22,6,.35),inset 0 1px 0 rgba(255,228,160,.35)!important;opacity:1!important}',
+'#hc .z.seal svg{width:38px;height:44px;flex:0 0 auto;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}',
+'#hc .z.seal .st{text-align:right;line-height:1.15;min-width:0}#hc .z.seal b{display:block;font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:26px;color:#f6dc92}#hc .z.seal span{display:block;font-size:15px;font-weight:700;color:#f3e3c0;line-height:1.2}',
 '#hc .z{flex:1;min-width:0;text-align:center;padding:13px 6px 12px;border-radius:10px;display:flex;flex-direction:column;justify-content:center;',
 '  background:linear-gradient(180deg,var(--pn1),var(--pn2));box-shadow:0 4px 12px rgba(90,60,25,.08),inset 0 0 0 1px var(--pnF),inset 0 0 0 4px var(--pn1),inset 0 0 0 5px var(--pnI)}',
 '#hc.c-mahogany .z{background:'+MAH_PN+' 0 0/100% 100% no-repeat,linear-gradient(180deg,var(--pn1),var(--pn2));box-shadow:0 8px 20px rgba(0,0,0,.45),0 0 0 1.5px var(--pnF),inset 0 0 0 6px rgba(0,0,0,0),inset 0 0 0 7px var(--pnI)}',
@@ -4681,7 +4684,7 @@ function hc_mevMolad(info){
   /* הקטנה עד שהתוכן נכנס — משתנה CSS בין 0.6 ל-1 */
   function fit(el,v){
     if(!el) return; var s=1; el.style.setProperty(v,1);
-    for(var n=0;n<22 && (el.scrollHeight>el.clientHeight+1 || el.scrollWidth>el.clientWidth+1) && s>0.42;n++){ s=Math.round((s-0.03)*100)/100; el.style.setProperty(v,s); }
+    for(var n=0;n<22 && el.scrollHeight>el.clientHeight+1 && s>0.42;n++){ s=Math.round((s-0.03)*100)/100; el.style.setProperty(v,s); }
   }
 
   var MORD={"תשרי":1,"חשון":2,"חשוון":2,"מרחשון":2,"מרחשוון":2,"כסלו":3,"כסליו":3,"טבת":4,"שבט":5,"אדר":6,"אדר א׳":6,"אדר א'":6,"אדר ב׳":7,"אדר ב'":7,"ניסן":8,"אייר":9,"סיון":10,"סיוון":10,"תמוז":11,"אב":12,"אלול":13};
@@ -4936,7 +4939,8 @@ function hc_mevMolad(info){
     if(dow===5 && wk && wk.Zf && wk.Zf.candleLighting!=null) t.push({l:"הדלקת נרות",v:wk.Zf.candleLighting,k:"candleLighting"});
     if(dow===6 && wk && wk.Zs && wk.Zs.tzeitHakochavim!=null) t.push({l:"צאת השבת",v:wk.Zs.tzeitHakochavim,k:"tzeitHakochavim"});
     t.sort(function(a,b){ return a.v-b.v; });
-    while(t.length>10 && t[0].v<nowMin) t.shift();
+    var ZMAX=10;   /* 4.49: חותמת "מסך מוגן" תופסת מקום אחד בשורה */
+    while(t.length>ZMAX && t[0].v<nowMin) t.shift();
     /* 4.39: זמנים חשובים — כתום בשעה האחרונה, אדום מהבהב ב-20 הדקות האחרונות */
     var IMP={szM:1,szG:1,tfM:1,tfG:1,chatzot:1,shkia:1};
     zl.forEach(function(x,i){ t.forEach(function(y){ if(y.v===x[1] && y.k===x[2]) y.imp=!!IMP[x[3]]; }); });
@@ -4948,6 +4952,10 @@ function hc_mevMolad(info){
       }
       return '<div class="z'+(x.v<nowMin?' past':'')+'"><div class="l">'+E(x.l)+'</div><div class="v">'+fmtM(x.v,x.k)+'</div></div>';
     }).join("");
+    if(window.NSF_SEAL){ var _parts=h.split('<div class="z'); var _first=_parts.shift(); var _mid=Math.ceil(_parts.length/2);
+      _parts=_parts.map(function(x){ return '<div class="z'+x; });
+      _parts.splice(_mid,0,'<div class="z seal"><svg viewBox="0 0 24 28" aria-hidden="true"><path d="M12 1 L22 5 V13 C22 20 17.5 25 12 27 C6.5 25 2 20 2 13 V5 Z" fill="url(#nsfSg)" stroke="#f6dc92" stroke-width="1.2"/><path d="M7.5 14 L10.8 17.3 L16.8 10.6" fill="none" stroke="#fff4da" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="nsfSg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4ac5c"/><stop offset="1" stop-color="#8a6420"/></linearGradient></defs></svg><div class="st"><b>מסך מוגן</b><span>חסום לגלישה באינטרנט</span></div></div>');
+      h=_first+_parts.join(''); }   /* 4.50: החותמת באמצע השורה */
     set("h-zm",h);
   }
 
@@ -4962,12 +4970,12 @@ function hc_mevMolad(info){
     return '<div class="hd1">'+(pre?'<span class="pre">'+E(pre)+'</span>':'')+'<span class="pk">'+E(prName(pk))+'</span>'+
       (room?'<i>◆</i><span class="rmn">'+E(room)+'</span>':'')+'</div>';
   }
-  function heroHtml(nx,cu,nowMin,tmFirst){
+  function heroHtml(nx,cu,nowMin,tmFirst,TMW){
     var h="";
     if(!nx && tmFirst){ /* אחרי המניין האחרון — המניין הראשון של מחר */
-      h=heroHead(tmFirst.pk,roomName(tmFirst.room_id)||tmFirst.label||"","מחר")+
+      h=heroHead(tmFirst.pk,roomName(tmFirst.room_id)||tmFirst.label||"",TMW||"מחר")+
         '<div class="tmr"><div class="tm'+(tmFirst.text?' tx':'')+'">'+E(tmFirst.time)+'</div>'+
-        (tmFirst.text?'<div class="ii">המניין הראשון מחר</div>':cdHtml((tmFirst.minutes+1440-nowMin)*60))+'</div>';
+        (tmFirst.text?'<div class="ii">המניין הראשון '+(TMW||"מחר")+'</div>':cdHtml((tmFirst.minutes+1440-nowMin)*60))+'</div>';
     }
     else if(!nx) h='<div class="empty">אין מניינים נוספים היום</div>';
     else{
@@ -5018,15 +5026,19 @@ function hc_mevMolad(info){
       }
     }
 
-    var list=merged(NatiMinyan.resolve(MINS,Z,now,{}));
-    if(nowMin>=300){
-      list=list.filter(function(x){ return !(x.pk==="arvit" && x.minutes<300); });
-      try{
-        var tm=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,12,0,0);
-        merged(NatiMinyan.resolve(MINS,zFor(tm),tm,{})).forEach(function(x){ if(x.pk==="arvit" && x.minutes<300){ x.minutes+=1440; list.push(x); } });
-        list.sort(function(a,b){ return a.minutes-b.minutes; });
-      }catch(e){}
-    }
+    /* 4.50: לילה = המשך היום. עד 05:00 בבוקר המסך עדיין "באתמול": ערבית של 00:00, 00:20, 01:00
+       ממשיכות בסדר אחרי 23:40 (לא קופצות להתחלה), ושחרית שאחריהן מוצגת כ"הבוקר". */
+    var realMin=nowMin, night=nowMin<300;
+    var base=night?new Date(now.getFullYear(),now.getMonth(),now.getDate()-1,12,0,0):now;
+    if(night) nowMin+=1440;
+    var list=merged(NatiMinyan.resolve(MINS,night?zFor(base):Z,base,{}));
+    list=list.filter(function(x){ return !(x.pk==="arvit" && x.minutes<300); });   /* אלה שייכות ללילה שלפני */
+    try{
+      var nb=new Date(base.getFullYear(),base.getMonth(),base.getDate()+1,12,0,0);
+      merged(NatiMinyan.resolve(MINS,zFor(nb),nb,{})).forEach(function(x){ if(x.pk==="arvit" && x.minutes<300){ x.minutes+=1440; list.push(x); } });
+      list.sort(function(a,b){ return a.minutes-b.minutes; });
+    }catch(e){}
+    var TMW=night?"הבוקר":"מחר";
     var nx=null, cu=null;
     for(var i=0;i<list.length;i++){ if(list[i].minutes>nowMin){ nx=list[i]; break; } }
     for(var j=list.length-1;j>=0;j--){ if(list[j].minutes<=nowMin){ if(nowMin-list[j].minutes<=30) cu=list[j]; break; } }
@@ -5034,7 +5046,7 @@ function hc_mevMolad(info){
     var TL=null;
     function tmList(){
       if(TL) return TL;
-      try{ var tm=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,12,0,0);
+      try{ var tm=new Date(base.getFullYear(),base.getMonth(),base.getDate()+1,12,0,0);
         TL=merged(NatiMinyan.resolve(MINS,zFor(tm),tm,{})); }catch(e){ TL=[]; }
       return TL;
     }
@@ -5042,7 +5054,7 @@ function hc_mevMolad(info){
     var isSh=function(x){ return x.pk==="shacharit"||x.pk==="selichot"||x.pk==="mussaf"; };
     var tmFirst=null;
     if(!nx){ var tl0=tmList().filter(function(x){ return !(x.pk==="arvit" && x.minutes<300); }); tmFirst=tl0[0]||null; }
-    if(set("h-nxi",heroHtml(nx,cu,nowMin,tmFirst))) fit(document.getElementById("h-nxi"),"--h");
+    if(set("h-nxi",heroHtml(nx,cu,nowMin,tmFirst,TMW))) fit(document.getElementById("h-nxi"),"--h");
     /* 4.44: גופנים נטענים אחרי הציור — מתאימים שוב את הגודל כל 5 שניות, כדי ששום שורה לא תיחתך */
     if(!window.__nsfRefit || Date.now()-window.__nsfRefit>5000){ window.__nsfRefit=Date.now();
       [["h-shi","--k"],["h-mmi","--k"],["h-sbi","--k"],["h-nxi","--h"],["h-ani","--a"],["h-cmi","--a"]].forEach(function(q){ fit(document.getElementById(q[0]),q[1]); }); }
@@ -5053,19 +5065,25 @@ function hc_mevMolad(info){
     var gNx=nx||tmFirst;
     var nxSh=gNx;
     var shNote=String((window.NSF_SH_NOTE||"")).trim();   /* 4.43: הערה מתחת לכותרת שחרית (מהאדמין) */
-    if(set("h-shi",(shNote?'<div class="shn">'+E(shNote)+'</div>':'')+(shTm?'<div class="tmw">מחר · יום '+E(NatiHebDate.DOW[(now.getDay()+1)%7])+'</div>':'')+block(shA,shTm?-1:nowMin,nxSh))) fit(document.getElementById("h-shi"),"--k");
-    set("h-sh-b",E(prName("shacharit"))+(shTm?" · מחר":""));
+    if(set("h-shi",(shNote?'<div class="shn">'+E(shNote)+'</div>':'')+(shTm?'<div class="tmw">'+TMW+' · יום '+E(NatiHebDate.DOW[(base.getDay()+1)%7])+'</div>':'')+block(shA,shTm?-1:nowMin,nxSh))) fit(document.getElementById("h-shi"),"--k");
+    set("h-sh-b",E(prName("shacharit"))+(shTm?" · "+TMW:""));
     var mi=list.filter(function(x){ return x.pk==="mincha"; }), ar=list.filter(function(x){ return x.pk==="arvit"; }), mmTm=false;
     if((mi.length||ar.length) && allPast(mi.concat(ar))){
       var t2=tmList(); mi=t2.filter(function(x){ return x.pk==="mincha"; }); ar=t2.filter(function(x){ return x.pk==="arvit" && x.minutes>=300; }); mmTm=true;
+      try{ /* והמשך הלילה ההוא — ערבית שאחרי חצות */
+        var n2=new Date(base.getFullYear(),base.getMonth(),base.getDate()+2,12,0,0);
+        merged(NatiMinyan.resolve(MINS,zFor(n2),n2,{})).forEach(function(x){ if(x.pk==="arvit" && x.minutes<300){ x.minutes+=1440; ar.push(x); } });
+      }catch(e){}
     }
     var nxMm=gNx, nmm=mmTm?-1:nowMin;
-    var mmH='<div class="sub">'+E(prName("mincha"))+(mmTm?" · מחר":"")+'</div>'+block(mi,nmm,nxMm,[3,8])+'<div class="sub m2">'+E(prName("arvit"))+(mmTm?" · מחר":"")+'</div>'+block(ar,nmm,nxMm,[3,8]);
+    var TMD=night?"היום":"מחר";
+    var mmH='<div class="sub">'+E(prName("mincha"))+(mmTm?" · "+TMD:"")+'</div>'+block(mi,nmm,nxMm,[3,8])+'<div class="sub m2">'+E(prName("arvit"))+(mmTm?" · "+TMD:"")+'</div>'+block(ar,nmm,nxMm,[3,8]);
     if(set("h-mmi",mmH)) fit(document.getElementById("h-mmi"),"--k");
     set("h-mm-b",E(prName("mincha"))+" · "+E(prName("arvit")));
 
     var wk=null; try{ wk=drawShabbat(now); }catch(e){}
     loadSpons(); loadYahr(); try{ weekYahr(now,Z); }catch(e){ YHW=[]; } drawAnn();
+    nowMin=realMin;
     try{ drawStrip(now,nowMin,wk); }catch(e){}
   }
 
@@ -5084,7 +5102,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.48 · 03.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.50 · 03.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים

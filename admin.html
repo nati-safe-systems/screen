@@ -993,6 +993,12 @@ input,select,textarea{border-radius:10px!important}
           </div>
 
           <div style="border-top:1px solid #21262d;margin-top:14px;padding-top:12px;">
+            <label style="display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:13px;cursor:pointer;">
+              <input type="checkbox" id="edit-sc-seal" onchange="markCustom()"> <b>🛡 חותמת "מסך מוגן · חסום לגלישה באינטרנט"</b>
+            </label>
+            <div style="font-size:12px;color:#8b949e;margin:0 0 6px;line-height:1.5;">מופיעה כקוביה מוזהבת בסוף שורת זמני היום (מסך בית כנסת, עיצוב היכל).</div>
+          </div>
+          <div style="border-top:1px solid #21262d;margin-top:14px;padding-top:12px;">
             <label style="color:#ff8f8f;font-weight:800;">התראות פיקוד העורף</label>
             <label style="display:flex;align-items:center;gap:8px;margin:8px 0 4px;font-size:13px;cursor:pointer;">
               <input type="checkbox" id="edit-sc-alertsoff" onchange="markCustom()"> <b>בטל התראות פיקוד העורף במסך הזה</b>
@@ -3099,6 +3105,7 @@ function readDisplayConfig(){
     /* true רק אם שינית את משך ההתראה בעצמך. אחרת מסך בית כנסת מציג 10 שניות */
     alert_custom: ((document.getElementById('edit-sc-alertsec')||{dataset:{}}).dataset.custom==='1'),
     alerts_off: !!(document.getElementById('edit-sc-alertsoff')||{}).checked,
+    safe_seal: !!(document.getElementById('edit-sc-seal')||{}).checked,
     sh_note: ((document.getElementById('edit-sc-shnote')||{}).value||'').trim(),
     /* 4.28: שעון מחוגים */
     clock: { mode: (document.getElementById('edit-sc-clkmode')||{}).value || 'digital', face: (document.getElementById('edit-sc-clkface')||{}).value || 'royal' },
@@ -3623,6 +3630,7 @@ function fillDisplayConfig(cfg){
     var n=document.getElementById('edit-sc-fnum'); if(n) n.value=f.num||''; })(cfg.font);
   var _bs=document.getElementById('edit-sc-bgsec'); if(_bs) _bs.value = cfg.bg_sec || 10;
   var _ao=document.getElementById('edit-sc-alertsoff'); if(_ao) _ao.checked=!!cfg.alerts_off;
+  var _sl=document.getElementById('edit-sc-seal'); if(_sl) _sl.checked=!!cfg.safe_seal;
   var _shn=document.getElementById('edit-sc-shnote'); if(_shn) _shn.value=cfg.sh_note||'';
   (function(c){ c=c||{}; var a=document.getElementById('edit-sc-clkmode'), b=document.getElementById('edit-sc-clkface');
     if(a) a.value=(c.mode==='analog'||c.mode==='both')?c.mode:'digital'; if(b) b.value=['skeleton','breguet','night'].indexOf(c.face)>-1?c.face:'royal'; })(cfg.clock);
@@ -4354,7 +4362,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.31 · 03.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.32 · 03.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){
