@@ -1,6 +1,6 @@
 /* בס"ד
    =====================================================================
-   נתי SAFE — בחירת פריטי הלוח האוטומטי במסך בית הכנסת · NatiLuachSel v1.0 · 02.12.26
+   נתי SAFE — בחירת פריטי הלוח האוטומטי במסך בית הכנסת · NatiLuachSel v1.1 · 03.12.26
    ---------------------------------------------------------------------
    כמו בחירת זמני היום: באדמין (ובפאנל הגבאי, בהרשאה "בחירת זמני היום")
    מסמנים לכל מסך אילו הודעות לוח אוטומטיות יוצגו — נשמר ב-
@@ -12,6 +12,12 @@
     {k:"daf",     l:"דף יומי בבלי"},
     {k:"yer",     l:"דף יומי ירושלמי"},
     {k:"mb",      l:"עמוד יומי במשנה ברורה"},
+    {k:"mishna",  l:"משנה יומית", v2:1},
+    {k:"rambam",  l:"רמב״ם יומי", v2:1},
+    {k:"cc",      l:"חפץ חיים יומי", v2:1},
+    {k:"kitzur",  l:"קיצור שו״ע יומי", off:1, v2:1},
+    {k:"nach",    l:"נ״ך יומי", off:1, v2:1},
+    {k:"psalms",  l:"תהלים יומי", off:1, v2:1},
     {k:"rc",      l:"ראש חודש"},
     {k:"mev",     l:"שבת מברכים ומולד"},
     {k:"kl",      l:"קידוש לבנה"},
@@ -33,8 +39,15 @@
     {k:"shabcd",  l:"ספירה לאחור לכניסת שבת"}
   ];
   function def(){ return ALL.filter(function(x){ return !x.off; }).map(function(x){ return x.k; }); }
-  function keys(){ var s=root.NSF_LUACH_SHOW; return (Array.isArray(s) && s.length) ? s.slice() : def(); }
+  /* 1.1: בחירה שנשמרה לפני שנוספו פריטים חדשים (בלי "_v2") — הפריטים החדשים מקבלים את ברירת המחדל שלהם */
+  function norm(s){
+    if(!(Array.isArray(s) && s.length)) return def();
+    var o=s.slice();
+    if(o.indexOf("_v2")<0) ALL.forEach(function(x){ if(x.v2 && !x.off && o.indexOf(x.k)<0) o.push(x.k); });
+    return o;
+  }
+  function keys(){ return norm(root.NSF_LUACH_SHOW); }
   function on(k){ return keys().indexOf(k)>-1; }
   function setFrom(dc){ try{ root.NSF_LUACH_SHOW=(dc && Array.isArray(dc.luach_show) && dc.luach_show.length) ? dc.luach_show.slice() : null; }catch(e){} }
-  root.NatiLuachSel={ALL:ALL, def:def, keys:keys, on:on, setFrom:setFrom, VERSION:"1.0"};
+  root.NatiLuachSel={ALL:ALL, def:def, keys:keys, norm:norm, on:on, setFrom:setFrom, VERSION:"1.1"};
 })(typeof window!=="undefined"?window:globalThis);

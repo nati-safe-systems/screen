@@ -309,7 +309,7 @@ input:focus,select:focus{border-color:#58a6ff;}
 }
 </style>
 <script src="nsf-zmsel.js?v=1.0-181026"></script>
-<script src="nsf-luachsel.js?v=1.0-021226"></script>
+<script src="nsf-luachsel.js?v=1.1-031226"></script>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700;900&family=Heebo:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style id="lux">
 /* =====================================================================
@@ -2987,7 +2987,7 @@ function tZmDefault(){ _tZm=null; tZmDraw(); }
 var _tLu=null;
 function tLuDraw(){
   var g=document.getElementById("t-lu-grid"); if(!g||!window.NatiLuachSel) return;
-  var cur=_tLu || NatiLuachSel.def();
+  var cur=NatiLuachSel.norm(_tLu);
   g.innerHTML=NatiLuachSel.ALL.map(function(d){
     return '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">'+
       '<input type="checkbox" data-lk="'+d.k+'"'+(cur.indexOf(d.k)>-1?' checked':'')+'> '+d.l+'</label>'; }).join("");
@@ -2996,7 +2996,7 @@ function tLuDefault(){ _tLu=null; tLuDraw(); }
 function tLuSave(){
   if(!(CURRENT_PERMS&&CURRENT_PERMS.zm_select)){ toast("אין הרשאה"); return; }
   var ks=[].map.call(document.querySelectorAll('#t-lu-grid input[data-lk]:checked'),function(i){ return i.getAttribute('data-lk'); });
-  var out=_tenantBaseDC(); out.luach_show=ks.length?ks:["none"];
+  var out=_tenantBaseDC(); out.luach_show=(ks.length?ks:["none"]).concat(["_v2"]);
   _tenantSaveDC(out).then(function(){ _tLu=out.luach_show; toast("הלוח עודכן ✓ — יופיע במסך תוך דקה"); })
     .catch(function(){ toast("השמירה נכשלה"); });
 }
@@ -4061,7 +4061,7 @@ window.addEventListener("load",function(){
   }
 });
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול לקוח · גרסה 3.21 · 02.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול לקוח · גרסה 3.22 · 03.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון/טופס פתוח במקום לצאת מהאפליקציה */
 (function(){

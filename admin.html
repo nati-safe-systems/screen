@@ -235,7 +235,7 @@ th.sc-sort .ar{font-size:10px;opacity:.85;margin-inline-start:4px;}
 .adimg-drop:hover,.adimg-drop.over{border-color:#8a6a12;background:#131a24}
 </style>
 <script src="nsf-zmsel.js?v=1.0-181026"></script>
-<script src="nsf-luachsel.js?v=1.0-021226"></script>
+<script src="nsf-luachsel.js?v=1.1-031226"></script>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style id="polish">
 /* 4.21 · ליטוש צבעוני — אותן צבעים של קודם, רק יפה יותר */
@@ -3264,7 +3264,7 @@ function luSelDraw(){
   var shf=document.getElementById('shm-field'); if(shf) shf.style.display = (zmDefKey()==='main') ? '' : 'none';
   var ckf=document.getElementById('clk-field'); if(ckf) ckf.style.display = (zmDefKey()==='main') ? '' : 'none';
   var snf=document.getElementById('shn-field'); if(snf) snf.style.display = (zmDefKey()==='main') ? '' : 'none'; try{ shmUi(); }catch(e){}   /* 4.26: גופן לכל סוגי המסכים */
-  var cur=_luSel || NatiLuachSel.def();
+  var cur=NatiLuachSel.norm(_luSel);
   grid.innerHTML=NatiLuachSel.ALL.map(function(d){
     return '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">'+
       '<input type="checkbox" data-lk="'+d.k+'" onchange="luSelChanged()"'+(cur.indexOf(d.k)>-1?' checked':'')+'> '+d.l+'</label>';
@@ -3273,6 +3273,7 @@ function luSelDraw(){
 function luSelChanged(){
   _luSel=[].map.call(document.querySelectorAll('#luachsel-grid input[data-lk]:checked'),function(i){ return i.getAttribute('data-lk'); });
   if(!_luSel.length) _luSel=['none'];
+  _luSel.push('_v2');
   markCustom();
 }
 function luSelDefault(){ _luSel=null; luSelDraw(); markCustom(); }
@@ -4353,7 +4354,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.30 · 02.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.31 · 03.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){
