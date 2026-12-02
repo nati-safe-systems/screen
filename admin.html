@@ -845,6 +845,10 @@ input,select,textarea{border-radius:10px!important}
             <select id="edit-sc-fbody" onchange="markCustom()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:7px 10px;font:inherit;font-size:13px;">
               <option value="">נקי — היבו</option><option value="notoserif">נוטו סריף</option><option value="bona">בונה נובה</option>
             </select>
+            <span style="font-size:13px;">מספרים:</span>
+            <select id="edit-sc-fnum" onchange="markCustom()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:7px 10px;font:inherit;font-size:13px;">
+              <option value="">כמו הכותרות</option><option value="playfair">A · פלייפייר (מומלץ)</option><option value="bodoni">B · בודוני</option><option value="cormorant">C · קורמורנט (עדין)</option><option value="dmserif">D · די-אם סריף</option><option value="fraunces">E · פראונס</option><option value="cinzel">F · צינזל</option>
+            </select>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-frashi" onchange="markCustom()"> כתב רש״י לשורות המשנה (בית כנסת)</label>
           </div>
         </div>
@@ -3110,7 +3114,8 @@ function readDisplayConfig(){
     zm_show: (_zmSel && _zmSel.length) ? _zmSel.slice() : null,
     luach_show: (_luSel && _luSel.length) ? _luSel.slice() : null,
     font: (function(){ var d=(document.getElementById('edit-sc-fdisp')||{}).value||'', b=(document.getElementById('edit-sc-fbody')||{}).value||'',
-      r=!!(document.getElementById('edit-sc-frashi')||{}).checked; return (d||b||r)?{disp:d,body:b,rashi:r}:null; })(),
+      r=!!(document.getElementById('edit-sc-frashi')||{}).checked, n=(document.getElementById('edit-sc-fnum')||{}).value||'';
+      return (d||b||r||n)?{disp:d,body:b,rashi:r,num:n}:null; })(),
     zm: (function(){
       var la=document.getElementById('edit-sc-lat'), ln=document.getElementById('edit-sc-lng'),
           el=document.getElementById('edit-sc-elev');
@@ -3607,7 +3612,8 @@ function fillDisplayConfig(cfg){
   _luSel = (Array.isArray(cfg.luach_show) && cfg.luach_show.length) ? cfg.luach_show.slice() : null;
   try{ luSelDraw(); }catch(e){}
   (function(f){ f=f||{}; var a=document.getElementById('edit-sc-fdisp'), b=document.getElementById('edit-sc-fbody'), c=document.getElementById('edit-sc-frashi');
-    if(a) a.value=f.disp||''; if(b) b.value=f.body||''; if(c) c.checked=!!f.rashi; })(cfg.font);
+    if(a) a.value=f.disp||''; if(b) b.value=f.body||''; if(c) c.checked=!!f.rashi;
+    var n=document.getElementById('edit-sc-fnum'); if(n) n.value=f.num||''; })(cfg.font);
   var _bs=document.getElementById('edit-sc-bgsec'); if(_bs) _bs.value = cfg.bg_sec || 10;
   var _ao=document.getElementById('edit-sc-alertsoff'); if(_ao) _ao.checked=!!cfg.alerts_off;
   (function(c){ c=c||{}; var a=document.getElementById('edit-sc-clkmode'), b=document.getElementById('edit-sc-clkface');
@@ -4340,7 +4346,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.28 · 02.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.29 · 02.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){
