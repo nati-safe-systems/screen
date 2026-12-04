@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.9 · 04.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.10 · 04.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -32,6 +32,9 @@
 //     תמונות שה-AI מתאר, כרטיס ליד לנתי + CRM), פתרון תקלות וקריאת שירות,
 //     פניות מהאתר מסומנות, סיכום יומי ב-20:00, "לידים" לנתי, בקשת ביקורת (?review=1).
 //     תשתית לתיאום ביקור — שדה בלבד, לא פעיל. דורש wa6.sql.
+//   • 3.10: יתרת Twilio — נתי כותב "יתרה" ומקבל יתרה + הוצאה החודש/היום;
+//     התראה אוטומטית כשהיתרה יורדת מתחת לסף (nsf_config wa_balance_alert, ברירת מחדל 10$),
+//     ושורת יתרה בסיכום היומי. משתמש באותם TWILIO_SID/TWILIO_TOKEN — בלי מפתח חדש.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -480,7 +483,9 @@ ${cur?.kind === "site" ? SITE_RULES : cur?.kind === "screen" ? SCREEN_RULES : ""
 - "מה התזכורות שלי?" → answer מהרשימה למטה. "תמחק תזכורת..." → reminder_remove (id מהרשימה).
 התזכורות הקיימות (מזהה | נמען | מתי | טקסט):
 ${(who.rems ?? []).map((x: Any) => `${x.id} | ${x.name || x.phone} | ${remWhen(x)} | ${clip(x.text, 80)}`).join("\n") || "אין"}
-${who.isSuper ? `לימוד (מנהל-על בלבד):
+${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתרה/עלויות/קרדיט — אמור לו לכתוב *יתרה* (אל תגיד שזה לא מחובר).
+לידים: אפשר לכתוב *לידים* / *לידים היום* / *לידים מהחודש*.
+` : ""}${who.isSuper ? `לימוד (מנהל-על בלבד):
 - "תלמד / תזכור / מעכשיו תענה ש..." → brain_add (title קצר, body ההנחיה המלאה, scope: all לכולם · synagogues לבתי כנסת · buildings לבניינים · public לפונים לא מוכרים · או מפתח יעד ספציפי).
 - "תשכח את..." → brain_remove (id מהרשימה למעלה).
 - "מה למדת?" → answer עם רשימת הידע.` : ""}
@@ -877,6 +882,34 @@ async function strangerQuota(phone: string) {
   if (n > 400) { if (n === 401) for (const s of SUPER) await send(s, "⚠️ נתבוט: עברנו 400 שיחות AI היום עם פונים לא מוכרים — עצרתי תשובות AI להיום. בדוק שאין ניצול.").catch(() => {}); return "budget"; }
   return "ok";
 }
+/* ---------------- 3.10: יתרת Twilio ---------------- */
+async function twGet(path: string) {
+  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TW_SID}${path}`, { headers: { Authorization: "Basic " + btoa(`${TW_SID}:${TW_TOKEN}`) } });
+  if (!r.ok) throw new Error("twilio " + r.status);
+  return await r.json();
+}
+async function twBalance() {
+  const b = await twGet("/Balance.json");
+  const usage = async (p: string) => { try { const j = await twGet(`/Usage/Records/${p}.json?Category=totalprice`); return Number(j.usage_records?.[0]?.price ?? 0); } catch { return NaN; } };
+  const [month, today] = await Promise.all([usage("ThisMonth"), usage("Today")]);
+  return { bal: Number(b.balance), cur: String(b.currency || "USD"), month, today };
+}
+const money = (n: number, c: string) => isFinite(n) ? (c === "USD" ? "$" : c + " ") + n.toFixed(2) : "—";
+async function balanceText() {
+  try {
+    const B = await twBalance(); const lim = Number(await cfgStr("wa_balance_alert", "10"));
+    return `💳 *יתרת Twilio:* ${money(B.bal, B.cur)}${B.bal < lim ? "  ⚠️ נמוכה" : ""}\n📊 הוצאה היום: ${money(B.today, B.cur)} · החודש: ${money(B.month, B.cur)}\n🔔 התראה כשיורדת מתחת ל-${money(lim, B.cur)}`;
+  } catch (e) { console.error("balance", e); return "לא הצלחתי למשוך את היתרה מ-Twilio כרגע 🙁 נסה שוב בעוד כמה דקות."; }
+}
+// התראת יתרה נמוכה — פעם ביום לכל היותר
+async function balanceWatch() {
+  const key = "wa_balwarn_" + iso(ilNow()); if (await cfgStr(key, "")) return;
+  const B = await twBalance(); const lim = Number(await cfgStr("wa_balance_alert", "10"));
+  if (!(B.bal < lim)) return;
+  await cfgSet(key, "1");
+  for (const s of SUPER) await say(s, `⚠️ *יתרת Twilio נמוכה:* ${money(B.bal, B.cur)} (סף: ${money(lim, B.cur)})\nכדאי לטעון: console.twilio.com → Billing`).catch(() => {});
+}
+
 /* ---------------- 3.9: לידים וקריאות שירות ---------------- */
 async function saveLead(phone: string, L: Any, sess: Any) {
   const row = { phone, name: L.name || null, city: L.city || null, kind: L.kind || "quote", topic: L.topic || null, details: L.details || null,
@@ -912,7 +945,8 @@ async function dailySummary() {
     leadsReport(1)]);
   const people = new Set(ins.map((x: Any) => x.phone)).size;
   const txt = `🌙 *סיכום יום — נתבוט*\n\n💬 ${ins.length} הודעות מ-${people} אנשים\n🗂️ ${ses.length} שיחות נסגרו · ${ses.reduce((a: number, x: Any) => a + (x.actions || 0), 0)} פעולות בוצעו\n👤 ${open.length ? open.length + " לקוחות מחכים לך אצל נציג: " + open.map((x: Any) => "+" + x.phone).join(", ") : "אין לקוחות שמחכים לנציג"}\n\n${leads}`;
-  for (const s of SUPER) await say(s, txt).catch(() => {});
+  const bal = await balanceText();
+  for (const s of SUPER) await say(s, txt + "\n\n" + bal).catch(() => {});
 }
 // אחרי שבת/חג: למי שכתב — "שבוע טוב, קיבלנו"
 async function afterHoly() {
@@ -1052,6 +1086,9 @@ async function handle(m: Any, profile: string) {
   }
 
   /* ===== 3.9: פקודות לנתי ===== */
+  if (who.isSuper && clean.length < 60 && /יתרה|יתרת|טוויליו|טויליו|twilio|balance|כמה (כסף|קרדיט)|קרדיט|עלויות/i.test(clean)) {
+    await say(phone, await balanceText()); return;
+  }
   if (who.isSuper && /^לידים( היום| מהשבוע| השבוע| מהחודש)?$/.test(clean)) {
     await say(phone, await leadsReport(/היום/.test(clean) ? 1 : /חודש/.test(clean) ? 30 : 7)); return;
   }
@@ -1252,6 +1289,7 @@ Deno.serve(async (req) => {
     const n = await runReminders().catch((e) => { console.error("cron", e); return -1; });
     const i = await runIdle().catch((e) => { console.error("idle", e); return -1; });
     await dailySummary().catch((e) => console.error("daily", e));
+    if (ilNow().getMinutes() < 10) await balanceWatch().catch((e) => console.error("balwatch", e));
     return new Response(JSON.stringify({ sent: n, idle: i, after: a }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
   // 3.9: בקשת ביקורת אחרי עבודה — ?review=1&phone=05...&name=... (עם x-cron-key, למשל מה-CRM)
@@ -1264,7 +1302,7 @@ Deno.serve(async (req) => {
     const how = await reach(ph, t, TPL_NOTICE, { "1": clip(t.replace(/\s*\n\s*/g, " "), 900) });
     return new Response(JSON.stringify({ ok: !!how, how }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
-  if (req.method === "GET") return new Response("nsf-wa 3.9 ok", { status: 200 });
+  if (req.method === "GET") return new Response("nsf-wa 3.10 ok", { status: 200 });
   if (req.method !== "POST") return new Response("", { status: 405 });
   const params = new URLSearchParams(await req.text());
   if (!(await validSig(req, params))) return new Response("bad sig", { status: 403 });
