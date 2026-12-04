@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.10 · 04.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.11 · 04.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -35,6 +35,8 @@
 //   • 3.10: יתרת Twilio — נתי כותב "יתרה" ומקבל יתרה + הוצאה החודש/היום;
 //     התראה אוטומטית כשהיתרה יורדת מתחת לסף (nsf_config wa_balance_alert, ברירת מחדל 10$),
 //     ושורת יתרה בסיכום היומי. משתמש באותם TWILIO_SID/TWILIO_TOKEN — בלי מפתח חדש.
+//   • 3.11: "פירוט" — על מה הלך הכסף: לפי סוג (הודעות, תבניות, מדיה...), לפי קבוצה
+//     (אתה / מורשים / לקוחות ופונים) ולפי איש קשר עם שם. "פירוט היום" / "פירוט השבוע" / "פירוט" (החודש).
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -483,7 +485,7 @@ ${cur?.kind === "site" ? SITE_RULES : cur?.kind === "screen" ? SCREEN_RULES : ""
 - "מה התזכורות שלי?" → answer מהרשימה למטה. "תמחק תזכורת..." → reminder_remove (id מהרשימה).
 התזכורות הקיימות (מזהה | נמען | מתי | טקסט):
 ${(who.rems ?? []).map((x: Any) => `${x.id} | ${x.name || x.phone} | ${remWhen(x)} | ${clip(x.text, 80)}`).join("\n") || "אין"}
-${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתרה/עלויות/קרדיט — אמור לו לכתוב *יתרה* (אל תגיד שזה לא מחובר).
+${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתרה/עלויות/קרדיט — אמור לו לכתוב *יתרה*; לפירוט לפי סוג ולפי איש קשר — *פירוט* / *פירוט היום* / *פירוט השבוע* (אל תגיד שזה לא מחובר).
 לידים: אפשר לכתוב *לידים* / *לידים היום* / *לידים מהחודש*.
 ` : ""}${who.isSuper ? `לימוד (מנהל-על בלבד):
 - "תלמד / תזכור / מעכשיו תענה ש..." → brain_add (title קצר, body ההנחיה המלאה, scope: all לכולם · synagogues לבתי כנסת · buildings לבניינים · public לפונים לא מוכרים · או מפתח יעד ספציפי).
@@ -898,8 +900,72 @@ const money = (n: number, c: string) => isFinite(n) ? (c === "USD" ? "$" : c + "
 async function balanceText() {
   try {
     const B = await twBalance(); const lim = Number(await cfgStr("wa_balance_alert", "10"));
-    return `💳 *יתרת Twilio:* ${money(B.bal, B.cur)}${B.bal < lim ? "  ⚠️ נמוכה" : ""}\n📊 הוצאה היום: ${money(B.today, B.cur)} · החודש: ${money(B.month, B.cur)}\n🔔 התראה כשיורדת מתחת ל-${money(lim, B.cur)}`;
+    return `💳 *יתרת Twilio:* ${money(B.bal, B.cur)}${B.bal < lim ? "  ⚠️ נמוכה" : ""}\n📊 הוצאה היום: ${money(B.today, B.cur)} · החודש: ${money(B.month, B.cur)}\n🔔 התראה כשיורדת מתחת ל-${money(lim, B.cur)}\n\nלפירוט על מה הלך הכסף כתוב *פירוט* (או *פירוט היום* / *פירוט השבוע*)`;
   } catch (e) { console.error("balance", e); return "לא הצלחתי למשוך את היתרה מ-Twilio כרגע 🙁 נסה שוב בעוד כמה דקות."; }
+}
+// 3.11: פירוט הוצאות
+async function spendReport(days: number | "month") {
+  const now = ilNow();
+  const from = days === "month" ? new Date(now.getFullYear(), now.getMonth(), 1) : new Date(now.getTime() - (days - 1) * 864e5);
+  const fromIso = iso(from);
+  const title = days === "month" ? "החודש" : days === 1 ? "היום" : `${days} ימים`;
+  // 1) לפי סוג — מרשומות השימוש של Twilio
+  const CAT: Any = { "wireless": "", "sms": "SMS", "mms": "MMS", "whatsapp": "וואטסאפ", "conversations": "שיחות וואטסאפ", "channels": "ערוצים", "phonenumbers": "מספרי טלפון", "calls": "שיחות קוליות", "lookups": "בדיקות מספר" };
+  let cats: Any[] = [];
+  try {
+    const j = await twGet(`/Usage/Records.json?StartDate=${fromIso}&EndDate=${iso(now)}&PageSize=1000`);
+    cats = (j.usage_records ?? []).filter((r: Any) => Number(r.price) > 0 && r.category !== "totalprice" && !/^(totalprice)$/.test(r.category));
+    // מסנן קטגוריות-על כפולות: משאיר רק את המפורטות ביותר
+    const names = new Set(cats.map((r: Any) => r.category));
+    cats = cats.filter((r: Any) => ![...names].some((n) => n !== r.category && String(n).startsWith(r.category + "-")));
+    cats.sort((a: Any, b: Any) => Number(b.price) - Number(a.price));
+  } catch (e) { console.error("usage", e); }
+  // 2) לפי איש קשר — מכל ההודעות בתקופה
+  const per: Record<string, { in: number; out: number; cost: number; unpriced: number }> = {};
+  let url = `/Messages.json?DateSent%3E=${fromIso}&PageSize=1000`, pages = 0, total = 0;
+  try {
+    while (url && pages < 8) {
+      const j = await twGet(url.replace(/^\/2010-04-01\/Accounts\/[^/]+/, ""));
+      for (const m of j.messages ?? []) {
+        const inbound = m.direction === "inbound";
+        const other = String(inbound ? m.from : m.to).replace(/\D/g, "");
+        if (!other) continue;
+        const x = per[other] ??= { in: 0, out: 0, cost: 0, unpriced: 0 };
+        inbound ? x.in++ : x.out++;
+        if (m.price == null) x.unpriced++; else { const c = Math.abs(Number(m.price)); x.cost += c; total += c; }
+      }
+      url = j.next_page_uri || ""; pages++;
+    }
+  } catch (e) { console.error("msgs", e); }
+  // שמות
+  const phones = Object.keys(per);
+  const users = phones.length ? await db(`wa_users?phone=in.(${phones.slice(0, 300).join(",")})&select=phone,name`).catch(() => []) : [];
+  const leads = phones.length ? await db(`wa_leads?phone=in.(${phones.slice(0, 300).join(",")})&select=phone,name`).catch(() => []) : [];
+  const nm: Record<string, string> = {}; for (const u of [...leads, ...users]) if (u.name) nm[u.phone] = u.name;
+  const auth = new Set(users.map((u: Any) => u.phone));
+  const grp = { me: { n: 0, m: 0, c: 0 }, auth: { n: 0, m: 0, c: 0 }, other: { n: 0, m: 0, c: 0 } };
+  for (const [ph, x] of Object.entries(per)) { const g = SUPER.includes(ph) ? grp.me : auth.has(ph) ? grp.auth : grp.other; g.n++; g.m += x.in + x.out; g.c += x.cost; }
+  const pct = (c: number) => total > 0 ? ` (${Math.round(c / total * 100)}%)` : "";
+  const top = Object.entries(per).sort((a, b) => b[1].cost - a[1].cost || (b[1].in + b[1].out) - (a[1].in + a[1].out)).slice(0, 15);
+  const unp = Object.values(per).reduce((a, x) => a + x.unpriced, 0);
+  const lines = [
+    `📊 *פירוט הוצאות Twilio — ${title}*`,
+    "",
+    "*לפי סוג:*",
+    cats.length ? cats.slice(0, 8).map((r: Any) => `• ${CAT[String(r.category).split("-")[0]] ? CAT[String(r.category).split("-")[0]] + " · " : ""}${r.description || r.category}: $${Number(r.price).toFixed(2)}${r.count ? ` (${r.count})` : ""}`).join("\n") : "• אין נתונים",
+    "",
+    "*לפי מי:*",
+    `• 👑 אתה: $${grp.me.c.toFixed(2)}${pct(grp.me.c)} · ${grp.me.m} הודעות`,
+    `• 🔑 מורשים (גבאים/ועדים): $${grp.auth.c.toFixed(2)}${pct(grp.auth.c)} · ${grp.auth.m} הודעות · ${grp.auth.n} אנשים`,
+    `• 👥 לקוחות ופונים: $${grp.other.c.toFixed(2)}${pct(grp.other.c)} · ${grp.other.m} הודעות · ${grp.other.n} אנשים`,
+    "",
+    "*הכי יקרים:*",
+    top.length ? top.map(([ph, x], i) => `${i + 1}. ${SUPER.includes(ph) ? "אתה" : nm[ph] ?? "0" + ph.replace(/^972/, "")}${!SUPER.includes(ph) && nm[ph] ? " · 0" + ph.replace(/^972/, "") : ""} — $${x.cost.toFixed(2)} · ↓${x.in} ↑${x.out}`).join("\n") : "אין הודעות",
+    "",
+    `סה״כ הודעות: $${total.toFixed(2)}${unp ? ` · ${unp} הודעות עוד לא תומחרו ע״י Twilio` : ""}`,
+    "↓ נכנסות · ↑ יוצאות. בוואטסאפ רוב העלות היא על הודעות יוצאות, במיוחד תבניות (תזכורות, הודעות אחרי 24 שעות).",
+  ];
+  return lines.join("\n");
 }
 // התראת יתרה נמוכה — פעם ביום לכל היותר
 async function balanceWatch() {
@@ -1086,6 +1152,10 @@ async function handle(m: Any, profile: string) {
   }
 
   /* ===== 3.9: פקודות לנתי ===== */
+  if (who.isSuper && /^פירוט( הוצאות| עלויות| יתרה)?( היום| מהשבוע| השבוע| החודש| מהחודש)?$/.test(clean)) {
+    await say(phone, "⏳ אוסף נתונים מ-Twilio...");
+    await say(phone, await spendReport(/היום/.test(clean) ? 1 : /שבוע/.test(clean) ? 7 : "month").catch((e) => { console.error(e); return "לא הצלחתי להביא פירוט מ-Twilio כרגע 🙁"; })); return;
+  }
   if (who.isSuper && clean.length < 60 && /יתרה|יתרת|טוויליו|טויליו|twilio|balance|כמה (כסף|קרדיט)|קרדיט|עלויות/i.test(clean)) {
     await say(phone, await balanceText()); return;
   }
@@ -1302,7 +1372,7 @@ Deno.serve(async (req) => {
     const how = await reach(ph, t, TPL_NOTICE, { "1": clip(t.replace(/\s*\n\s*/g, " "), 900) });
     return new Response(JSON.stringify({ ok: !!how, how }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
-  if (req.method === "GET") return new Response("nsf-wa 3.10 ok", { status: 200 });
+  if (req.method === "GET") return new Response("nsf-wa 3.11 ok", { status: 200 });
   if (req.method !== "POST") return new Response("", { status: 405 });
   const params = new URLSearchParams(await req.text());
   if (!(await validSig(req, params))) return new Response("bad sig", { status: 403 });
