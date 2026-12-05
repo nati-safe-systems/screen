@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.13 · 05.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.14 · 05.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -42,6 +42,8 @@
 //     "תוסיף את X למערכת" בלי שם מסך = איש קשר בלבד (wa_contacts): בלי הרשאה, בלי הודעה אליו.
 //     מורשה למסך רק כשהמסך נאמר במפורש בהודעה. דורש wa7.sql.
 //   • 3.13: "גרסה" — הבוט עונה איזו גרסה רצה, מתי עודכנה ומה חדש בה.
+//   • 3.14: כמה מספרים למנהל-על — כולם מנהלים, אבל ההתראות (לידים, פניות, נציג, סיכום יומי, יתרה)
+//     נשלחות רק למספר הראשון ב-WA_SUPER (או ל-WA_ALERT אם הוגדר).
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -53,8 +55,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.13", VER_DATE = "05.12.26";
+const VER = "3.14", VER_DATE = "05.12.26";
 const VER_NEW = [
+  "מספר מנהל-על נוסף לניהול בלבד — ההתראות מגיעות רק למספר הראשון",
   "\"גרסה\" — מראה איזו גרסה רצה ומתי עודכנה",
   "מנהל-על: בלי ברכה ותפריט, בלי \"האם אתה עדיין כאן\"",
   "המסך הנוכחי נשמר רק בתוך השיחה — שיחה חדשה מתחילה נקייה",
@@ -66,6 +69,8 @@ const AK = ENV("ANTHROPIC_API_KEY"), GK = ENV("GEMINI_API_KEY"), GM = ENV("GEMIN
 const TW_SID = ENV("TWILIO_SID"), TW_TOKEN = ENV("TWILIO_TOKEN"), WA_FROM = ENV("WA_FROM").replace(/[^\d+]/g, "");
 const TW_AUTH = "Basic " + btoa(TW_SID + ":" + TW_TOKEN);
 const SUPER = ENV("WA_SUPER").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
+/* 3.14: התראות — רק למספר הראשון (או WA_ALERT), שאר המספרים לניהול בלבד */
+const ALERT = (Deno.env.get("WA_ALERT") ?? "").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean).length ? (Deno.env.get("WA_ALERT") ?? "").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean) : SUPER.slice(0, 1);
 const SB_URL = ENV("SUPABASE_URL"), SB_KEY = ENV("SUPABASE_SERVICE_ROLE_KEY");
 const GIM = ENV("GEMINI_IMAGE_MODEL") || "gemini-3-pro-image-preview";
 const TPL_WELCOME = ENV("WA_TPL_WELCOME").trim(), TPL_NOTICE = ENV("WA_TPL_NOTICE").trim(), TPL_REMINDER = ENV("WA_TPL_REMINDER").trim();
@@ -881,7 +886,7 @@ ${hist ? "השיחה עד עכשיו:\n" + hist : ""}`;
     sess.lead_sent = true; sess.leadMode = false;
     await touchSess(phone, { lead_sent: true, leadMode: false });
     await saveLead(phone, res.lead, sess);
-  } else if (!hist) for (const s of SUPER) await send(s, `📥 פנייה חדשה בוואטסאפ${sess.src === "site" ? " · 🌐 מהאתר" : ""}\n${profile || ""} · +${phone}\n"${clip(text, 300)}"`).catch(() => {});
+  } else if (!hist) for (const s of ALERT) await send(s, `📥 פנייה חדשה בוואטסאפ${sess.src === "site" ? " · 🌐 מהאתר" : ""}\n${profile || ""} · +${phone}\n"${clip(text, 300)}"`).catch(() => {});
 }
 
 /* ---------------- 3.9: שבת וחג (בית שמש) ---------------- */
@@ -921,7 +926,7 @@ async function strangerQuota(phone: string) {
   const mine = await db(`wa_log?phone=eq.${enc(phone)}&dir=eq.in&created_at=gte.${since}&select=id&limit=40`).catch(() => []);
   if (mine.length > 30) return mine.length === 31 ? "warn" : "mute";
   const key = "wa_ai_" + iso(ilNow()); const n = Number(await cfgStr(key, "0")) + 1; await cfgSet(key, String(n));
-  if (n > 400) { if (n === 401) for (const s of SUPER) await send(s, "⚠️ נתבוט: עברנו 400 שיחות AI היום עם פונים לא מוכרים — עצרתי תשובות AI להיום. בדוק שאין ניצול.").catch(() => {}); return "budget"; }
+  if (n > 400) { if (n === 401) for (const s of ALERT) await send(s, "⚠️ נתבוט: עברנו 400 שיחות AI היום עם פונים לא מוכרים — עצרתי תשובות AI להיום. בדוק שאין ניצול.").catch(() => {}); return "budget"; }
   return "ok";
 }
 /* ---------------- 3.10: יתרת Twilio ---------------- */
@@ -1013,7 +1018,7 @@ async function balanceWatch() {
   const B = await twBalance(); const lim = Number(await cfgStr("wa_balance_alert", "10"));
   if (!(B.bal < lim)) return;
   await cfgSet(key, "1");
-  for (const s of SUPER) await say(s, `⚠️ *יתרת Twilio נמוכה:* ${money(B.bal, B.cur)} (סף: ${money(lim, B.cur)})\nכדאי לטעון: console.twilio.com → Billing`).catch(() => {});
+  for (const s of ALERT) await say(s, `⚠️ *יתרת Twilio נמוכה:* ${money(B.bal, B.cur)} (סף: ${money(lim, B.cur)})\nכדאי לטעון: console.twilio.com → Billing`).catch(() => {});
 }
 
 /* ---------------- 3.9: לידים וקריאות שירות ---------------- */
@@ -1023,7 +1028,7 @@ async function saveLead(phone: string, L: Any, sess: Any) {
   await db("wa_leads", "POST", row, { Prefer: "return=minimal" }).catch((e) => console.error("lead", e));
   const K: Any = { quote: "💼 ליד חדש — הצעת מחיר", service: "🛠️ קריאת שירות", info: "ℹ️ פנייה" };
   const card = `${K[row.kind] ?? K.quote}${row.source === "site" ? " · 🌐 מהאתר" : ""}\n\n👤 ${row.name ?? "—"} · +${phone}\n📍 ${row.city ?? "—"}\n🏷️ ${row.topic ?? "—"}${row.urgency ? "\n⏱️ " + row.urgency : ""}\n\n${row.details ?? ""}${row.callback_pref ? "\n\n📞 נוח לחזור: " + row.callback_pref : ""}${row.photos.length ? "\n\n📷 " + row.photos.length + " תמונות:\n" + row.photos.join("\n") : ""}`;
-  for (const s of SUPER) { const sids = await send(s, card + "\n\n↩️ *השב* על ההודעה כדי לענות ללקוח דרך הבוט"); for (const sid of sids) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {}); }
+  for (const s of ALERT) { const sids = await send(s, card + "\n\n↩️ *השב* על ההודעה כדי לענות ללקוח דרך הבוט"); for (const sid of sids) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {}); }
   // ל-CRM (אותה כתובת שטופס האתר שולח אליה)
   try {
     await fetch("https://powertech-crm.vercel.app/api/cron-messages?source=" + (row.source === "site" ? "site_bot" : "wa_bot"), {
@@ -1052,7 +1057,7 @@ async function dailySummary() {
   const people = new Set(ins.map((x: Any) => x.phone)).size;
   const txt = `🌙 *סיכום יום — נתבוט*\n\n💬 ${ins.length} הודעות מ-${people} אנשים\n🗂️ ${ses.length} שיחות נסגרו · ${ses.reduce((a: number, x: Any) => a + (x.actions || 0), 0)} פעולות בוצעו\n👤 ${open.length ? open.length + " לקוחות מחכים לך אצל נציג: " + open.map((x: Any) => "+" + x.phone).join(", ") : "אין לקוחות שמחכים לנציג"}\n\n${leads}`;
   const bal = await balanceText();
-  for (const s of SUPER) await say(s, txt + "\n\n" + bal).catch(() => {});
+  for (const s of ALERT) await say(s, txt + "\n\n" + bal).catch(() => {});
 }
 // אחרי שבת/חג: למי שכתב — "שבוע טוב, קיבלנו"
 async function afterHoly() {
@@ -1109,7 +1114,7 @@ async function touchSess(phone: string, patch: Any) {
 async function relayToAgent(phone: string, who: Any, profile: string, m: Any, txt: string, first = false) {
   const place = who.targets.map((t: Any) => t.name).filter(Boolean).slice(0, 3).join(" · ");
   const head = `${first ? "🔔 *לקוח מבקש נציג*\n" : "💬 "}${who.name || profile || "לקוח"} · +${phone}${place ? " · " + place : ""}`;
-  for (const s of SUPER) {
+  for (const s of ALERT) {
     let sids: string[] = [];
     if ((m.type === "image" || m.type === "document" || m.type === "audio") && m.media?.url) {
       try { const f = await media(m.media.url, m.media.mime); const u = await upload(phone, f.bytes, f.mime); await sendMedia(s, u, head + (txt ? "\n" + txt : "")); } catch { /* */ }
@@ -1131,7 +1136,7 @@ async function relayTarget(replyTo: string, clean: string) {
 async function endHandoff(phone: string, agentPhone: string | null, why: string) {
   await touchSess(phone, { handoff: false, menu: false, last_in: new Date().toISOString() });
   await say(phone, "🤖 חזרת לנתבוט. במה עוד אפשר לעזור? (כתוב *תפריט* לרשימת האפשרויות)");
-  for (const s of agentPhone ? [agentPhone] : SUPER) await say(s, `✔️ השיחה עם +${phone} חזרה לבוט (${why}).`);
+  for (const s of agentPhone ? [agentPhone] : ALERT) await say(s, `✔️ השיחה עם +${phone} חזרה לבוט (${why}).`);
 }
 async function closeSess(phone: string, sess: Any, reason: string, bye: boolean) {
   const st = (await db(`wa_state?phone=eq.${enc(phone)}&select=pending`).catch(() => []))[0];
@@ -1139,7 +1144,7 @@ async function closeSess(phone: string, sess: Any, reason: string, bye: boolean)
   if (st?.pending?.ops) canceled = true;
   await db("wa_state", "POST", { phone, sess: { open: false, closed_at: new Date().toISOString() }, pending: null, site_id: null, updated_at: new Date().toISOString() }, { Prefer: "resolution=merge-duplicates,return=minimal" });
   if (bye) await say(phone, (canceled ? "הפעולה שחיכתה לאישור בוטלה, שום דבר לא השתנה.\n" : "") + "תודה ולהתראות 🙂 בכל פעם שתצטרך — פשוט כתוב לי.");
-  if (sess.handoff) for (const s of SUPER) await say(s, `⏹ השיחה עם +${phone} נסגרה (${reason}).`).catch(() => {});
+  if (sess.handoff) for (const s of ALERT) await say(s, `⏹ השיחה עם +${phone} נסגרה (${reason}).`).catch(() => {});
   await db("wa_sessions", "POST", { phone, started_at: sess.started ?? null, closed_at: new Date().toISOString(), reason, msgs: sess.n ?? 0, actions: sess.acts ?? 0, handoff: !!sess.handoff, canceled_pending: canceled }, { Prefer: "return=minimal" }).catch(() => {});
 }
 // כל דקה (cron): "האם אתה עדיין כאן?" וסגירה
