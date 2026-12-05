@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.23 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.24 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -63,6 +63,8 @@
 //   • 3.22: תיקון "פעולה לא תקינה" — שם הפעולה מתנקה (switch.turn_on → turn_on), התחום נלקח מהמכשיר;
 //     במכשירים רבים — קודם מה שאפשר להפעיל, החיישנים בסוף.
 //   • 3.23: "בדיקת בית" מפרטת כמה מכל סוג (אורות, מתגים, מזגנים, חיישנים...).
+//   • 3.24: שליטה בבית למספרים נוספים (לא מנהלי-על): "שליטה בבית ל 05..." / "הסר שליטה בבית 05..." /
+//     "מי שולט בבית". נשמר ב-nsf_config (ha_users). מי שמורשה לבית בלבד — רואה רק את הבית, לא מסכים.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -74,8 +76,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.23", VER_DATE = "06.12.26";
+const VER = "3.24", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "שליטה בבית למספרים נוספים: \"שליטה בבית ל 05...\"",
   "\"בדיקת בית\" — פירוט המכשירים לפי סוג",
   "תוקן: \"פעולה לא תקינה\" בהפעלת מכשירים בבית",
   "\"בדיקת בית\" — בדיקת החיבור ל-Home Assistant",
@@ -533,7 +536,7 @@ async function chatHistory(phone: string, current: string, from?: string) {
 /* ---------------- הסוכן ---------------- */
 async function agent(text: string, who: Any, file: { url: string; kind: string } | null, hist: string) {
   who.lastText = text;
-  if (who.isSuper && HA_URL && HA_TOKEN && who.ha === undefined) { try { who.ha = await haStates(); } catch (e) { who.ha = null; who.haErr = String((e as Error).message ?? e); } }
+  if (who.haUser && HA_URL && HA_TOKEN && who.ha === undefined) { try { who.ha = await haStates(); } catch (e) { who.ha = null; who.haErr = String((e as Error).message ?? e); } }
   const now = ilNow(), today = iso(now), days: string[] = [];
   for (let i = 0; i < 9; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); days.push(`${iso(d)} = יום ${DOW[d.getDay()]}${i === 0 ? " (היום)" : i === 1 ? " (מחר)" : ""}`); }
   const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
@@ -609,7 +612,7 @@ ${who.isSuper ? `- חשוב: wa_add *רק* כשנתי אמר במפורש באי
 - נמען: ברירת מחדל — השולח עצמו (בלי phone). ${who.isSuper ? "אתה מנהל-על: מותר גם לאחר — phone + name." : "מותר רק לעצמו. אם מבקשים לאחר — הסבר שרק מנהל-על יכול."}
 - שני זמנים שונים (שלישי 22:00 ורביעי 07:30) → שני reminder_add.
 - "מה התזכורות שלי?" → answer מהרשימה למטה. "תמחק תזכורת..." → reminder_remove (id מהרשימה).
-${who.isSuper ? (who.ha ? `הבית החכם של נתי (Home Assistant) — מחובר. אתה *כן* שולט בו:
+${who.haUser ? (who.ha ? `הבית החכם של נתי (Home Assistant) — מחובר. אתה *כן* שולט בו${who.isSuper ? "" : " (השולח מורשה לבית בלבד — בלי מסכים; אם שואל על מסכים, הסבר בנימוס שזה לא בהרשאה שלו)"}:
 - פעולה → ha_call (entity_id מהרשימה בדיוק, service = רק שם הפעולה כמו turn_on — בלי הנקודה והתחום, data אם צריך). למשל light.turn_on {brightness_pct}, light/switch.turn_off, climate.set_temperature {temperature}, climate.set_hvac_mode {hvac_mode: cool/heat/off}, climate.turn_off, cover.open_cover / close_cover / set_cover_position {position}, media_player.media_pause / volume_set {volume_level 0-1}, scene.turn_on, script.turn_on, vacuum.start / return_to_base, lock.lock / lock.unlock, alarm_control_panel.alarm_arm_away / alarm_disarm.
 - "כבה הכל בסלון" → כמה ha_call. שם לא ברור → question עם האפשרויות. אל תמציא entity_id.
 - "מה המצב בבית / האם המזגן דולק / כמה מעלות" → answer מהרשימה (בלי ops).
@@ -733,7 +736,7 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
   const ids = C ? new Set([...C.rows, ...C.anns, ...C.spons, ...C.yahr].map((x: Any) => String(x.id))) : new Set();
   const rids = C ? new Set(C.rooms.map((r: Any) => String(r.id))) : new Set();
   const ops = (res.ops ?? []).filter((o: Any) => {
-    if (HA_OPS.includes(o.op)) return who.isSuper && !!HA_URL && (who.ha ?? []).some((x: Any) => x.id === o.entity_id) && !!o.service;
+    if (HA_OPS.includes(o.op)) return who.haUser && !!HA_URL && (who.ha ?? []).some((x: Any) => x.id === o.entity_id) && !!o.service;
     if (MSG_OPS.includes(o.op)) return !!o.phone && !!String(o.text ?? "").trim();
     if (o.op === "reminder_remove") return (who.rems ?? []).some((x: Any) => String(x.id) === String(o.id));
     if (o.op === "reminder_add") {
@@ -943,7 +946,10 @@ async function whoIs(phone: string, profile: string) {
     org = us.find((u: Any) => u.org)?.org || "";
   }
   const rems = await db(`wa_reminders?active=eq.true${isSuper ? "" : `&phone=eq.${enc(phone)}`}&select=*&order=id`).catch(() => []);
-  return { phone, isSuper, targets, name: profile, org, cur: "", rems } as Any;
+  const haList = (await cfgStr("ha_users", "")).split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
+  const haUser = isSuper || haList.includes(phone);
+  if (haUser && !isSuper && !profile) { const ct = await db(`wa_contacts?phone=eq.${enc(phone)}&select=name`).catch(() => []); profile = ct[0]?.name || ""; }
+  return { phone, isSuper, haUser, targets, name: profile, org, cur: "", rems } as Any;
 }
 
 /* ---------------- פונה לא מוכר — נציג העסק ---------------- */
@@ -1405,6 +1411,26 @@ async function handle(m: Any, profile: string) {
   const shm = clean.match(/^שיחה\s+(?:עם\s+)?\+?([\d\- ]{9,15})$/);
   if (who.isSuper && shm) { await say(phone, await threadText(normPhone(shm[1].replace(/\D/g, "")))); return; }
 
+  /* ===== 3.24: מי שולט בבית ===== */
+  if (who.isSuper && /^(?:תן|תוסיף|הוסף|לתת)?\s*שליטה (?:מלאה )?בבית\s+(?:ל|גם ל)?/.test(clean)) {
+    const add = [...clean.matchAll(/0?5\d[\d\- ]{7,9}|9725\d{8}/g)].map((x) => normPhone(x[0].replace(/\D/g, ""))).filter((x) => /^9725\d{8}$/.test(x));
+    if (!add.length) { await say(phone, "לא מצאתי מספר. למשל: *שליטה בבית ל 0527171290*"); return; }
+    const cur = (await cfgStr("ha_users", "")).split(",").filter(Boolean);
+    await cfgSet("ha_users", [...new Set([...cur, ...add])].join(","));
+    await say(phone, `🏠 נוספה שליטה מלאה בבית ל:\n${add.map((x) => "• 0" + x.replace(/^972/, "") + (SUPER.includes(x) ? " (כבר מנהל-על)" : "")).join("\n")}\nמנעולים ואזעקה — עדיין רק אחרי "כן".`);
+    return;
+  }
+  if (who.isSuper && /^(?:הסר|תסיר|תוריד|בטל) שליטה בבית/.test(clean)) {
+    const rm = [...clean.matchAll(/0?5\d[\d\- ]{7,9}|9725\d{8}/g)].map((x) => normPhone(x[0].replace(/\D/g, "")));
+    const cur = (await cfgStr("ha_users", "")).split(",").filter(Boolean).filter((x) => !rm.includes(x));
+    await cfgSet("ha_users", cur.join(",") || " ");
+    await say(phone, `🏠 הוסרה שליטה בבית: ${rm.map((x) => "0" + x.replace(/^972/, "")).join(", ")}`); return;
+  }
+  if (who.isSuper && /^מי שולט בבית\??$/.test(clean)) {
+    const cur = (await cfgStr("ha_users", "")).split(",").map((x) => x.trim()).filter(Boolean);
+    await say(phone, `🏠 *שליטה בבית:*\n${[...SUPER.map((x) => "• 0" + x.replace(/^972/, "") + " (מנהל-על)"), ...cur.filter((x) => !SUPER.includes(x)).map((x) => "• 0" + x.replace(/^972/, ""))].join("\n")}`); return;
+  }
+
   /* ===== 3.21: בדיקת בית ===== */
   if (who.isSuper && /^(בדיקת בית|בדוק בית|בית בדיקה|ha|בדיקת ha)$/i.test(clean)) {
     const L: string[] = ["🏠 *בדיקת חיבור ל-Home Assistant*", ""];
@@ -1460,7 +1486,7 @@ async function handle(m: Any, profile: string) {
   if (txt) sess.lang = isEn(txt) ? "en" : (/[\u0590-\u05FF]/.test(txt) ? "he" : (sess.lang ?? "he"));
   const EN = sess.lang === "en";
   if (/^🌐|הגעתי מהאתר|from the website/i.test(txt)) sess.src = "site";
-  if (!who.targets.length && !who.isSuper) {
+  if (!who.targets.length && !who.haUser) {
     const q = await strangerQuota(phone);
     if (q === "warn") { await say(phone, EN ? "Too many messages in a short time — I'll be back with you in a few minutes 🙏" : "התקבלו הרבה הודעות ברצף — אחזור אליך בעוד כמה דקות 🙏"); return; }
     if (q === "mute") return;
@@ -1495,10 +1521,10 @@ async function handle(m: Any, profile: string) {
     return;
   }
   // 3.12: מנהל-על — בלי ברכה ובלי תפריט. ממשיכים לעבוד (תפריט רק אם כותב "תפריט")
-  if (who.isSuper && !(sessOpen && pick) && !/^(תפריט|menu)$/i.test(clean)) {
+  if ((who.isSuper || (who.haUser && !who.targets.length)) && !(sessOpen && pick) && !/^(תפריט|menu)$/i.test(clean)) {
     sess.menu = false; await putSess();
     if (!sessOpen && st.pending?.ops) await saveState({ pending: null });
-    if (greetOnly) { await say(phone, "כן נתי 🙂 במה נמשיך?"); return; }
+    if (greetOnly) { await say(phone, who.isSuper ? "כן נתי 🙂 במה נמשיך?" : `היי${who.name ? " " + who.name : ""} 🙂 מה לעשות בבית?`); return; }
   } else if (!sessOpen) {
     sess.menu = true; await putSess();
     if (st.pending?.ops) await saveState({ pending: null });
@@ -1543,7 +1569,7 @@ async function handle(m: Any, profile: string) {
   if (pick?.k === "quote") text = EN ? "I'd like a price quote" : "אני רוצה הצעת מחיר";
   if (pick?.k === "service") text = EN ? "I have a problem with a system, I need service" : "יש לי תקלה במערכת, אני צריך שירות";
   const hist = await chatHistory(phone, m.text?.body || m.type, sess.started);
-  if (!who.targets.length || sess.leadMode) { await stranger(phone, profile, text, hist, sess); return; }
+  if ((!who.targets.length && !who.haUser) || sess.leadMode) { await stranger(phone, profile, text, hist, sess); return; }
 
   // אישור / ביטול של שינויים שמחכים
   const yes = /^(כן|כן כן|אשר|מאשר|אישור|בסדר|סגור|ok|אוקי|👍)$/i.test(clean);
@@ -1571,7 +1597,7 @@ async function handle(m: Any, profile: string) {
       done.push(...await adminDone(adm, who));
       for (const o of msgs) done.push(await notify(o, who));
       for (const o of rems) done.push(await applyReminder(o, who));
-      for (const o of has) { if (!who.isSuper) continue; try { await haStates(); done.push(await haCall(o)); } catch (e) { done.push("❌ " + String((e as Error).message ?? e)); } }
+      for (const o of has) { if (!who.haUser) continue; try { await haStates(); done.push(await haCall(o)); } catch (e) { done.push("❌ " + String((e as Error).message ?? e)); } }
       await say(phone, "✅ *בוצע*\n\n" + done.join("\n\n"));
       sess.acts = (sess.acts || 0) + done.length; await putSess();
     } catch (e) { await say(phone, "❌ לא בוצע: " + String((e as Error).message ?? e)); }
