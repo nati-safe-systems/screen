@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.15 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.16 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -47,6 +47,8 @@
 //   • 3.15: תיקון "נתקע" — חיתוך טקסט שבר אימוג'י באמצע וה-AI דחה את הבקשה; עכשיו חיתוך בטוח,
 //     ניסיון חוזר, ואם בכל זאת נכשל — הודעה כנה ללקוח + התראה לנתי עם השגיאה.
 //     צפייה בכל השיחות: דף chats.html (עם קוד גישה) + "שיחות" / "שיחה 050..." בוואטסאפ. דורש wa8.sql.
+//   • 3.16: "מקליד..." — שלוש הנקודות בוואטסאפ בזמן שהבוט מכין תשובה (Twilio Typing Indicator).
+//     מתחדש כל 20 שניות בעבודה ארוכה. גם מסמן את ההודעה כנקראה (וי כחול).
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -58,8 +60,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.15", VER_DATE = "06.12.26";
+const VER = "3.16", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "\"מקליד...\" — רואים שלוש נקודות בזמן שהבוט מכין תשובה",
   "תוקן: הבוט \"נתקע\" וחזר על ברכה — עכשיו עונה מקצועית, ואם יש תקלה נתי מקבל התראה",
   "צפייה בכל השיחות: \"שיחות\" / \"שיחה 050...\" כאן, ודף שיחות מלא באתר",
   "מספר מנהל-על נוסף לניהול בלבד — ההתראות מגיעות רק למספר הראשון",
@@ -154,6 +157,22 @@ async function reach(phone: string, text: string, tpl: string, vars: Record<stri
   if (tpl && (await sendTpl(phone, tpl, vars))) { await logMsg(null, phone, null, "out", text); return "tpl"; }
   return "";
 }
+/* 3.16: "מקליד..." — Twilio Typing Indicator (מוצג עד 25 שניות או עד שהתשובה נשלחת) */
+let TYPING_SID = "", TYPING_AT = 0;
+async function typing(sid?: string) {
+  sid = sid || TYPING_SID; if (!/^(SM|MM)[0-9a-f]{32}$/i.test(sid)) return;
+  TYPING_SID = sid; TYPING_AT = Date.now();
+  try {
+    const r = await fetch("https://messaging.twilio.com/v2/Indicators/Typing.json", {
+      method: "POST", headers: { Authorization: "Basic " + btoa(`${TW_SID}:${TW_TOKEN}`), "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ messageId: sid, channel: "whatsapp" }),
+    });
+    if (!r.ok) console.error("typing", r.status, await r.text().catch(() => ""));
+  } catch (e) { console.error("typing", e); }
+}
+/* מחדש את ה"מקליד" אם עברו 20 שניות — לעבודות ארוכות (AI, תמלול, עיצוב) */
+async function stillTyping() { if (TYPING_SID && Date.now() - TYPING_AT > 20e3) await typing(); }
+
 async function say(to: string, text: string, site?: string) {
   await send(to, clip(text, 6000));
   await logMsg(null, to, site ?? null, "out", text);
@@ -548,6 +567,7 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
         }, required: ["op"] } },
       } },
     };
+    await stillTyping();
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: MODEL, max_tokens: 3000, system, tools: [tool], tool_choice: { type: "auto" }, messages: [{ role: "user", content: text || "(ללא טקסט)" }] }),
@@ -884,6 +904,7 @@ ${hist ? "השיחה עד עכשיו:\n" + hist : ""}`;
   let j: Any = null, err = "";
   for (let k = 0; k < 2; k++) {
     try {
+      await stillTyping();
       const r = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify({ model: MODEL, max_tokens: 1200, system, tools: [tool], tool_choice: { type: "tool", name: "reply" }, messages: [{ role: "user", content }] }),
@@ -1242,6 +1263,7 @@ async function runIdle() {
 
 /* ---------------- טיפול בהודעה ---------------- */
 async function handle(m: Any, profile: string) {
+  TYPING_SID = ""; TYPING_AT = 0;
   const phone = String(m.from);
   if (!(await logMsg(m.id, phone, null, "in", m.text?.body || m.type))) return; // כבר טופל
   const who = await whoIs(phone, profile);
@@ -1361,6 +1383,8 @@ async function handle(m: Any, profile: string) {
     sess.menu = true; await putSess(); await say(phone, menuText(menu, EN)); return;
   } else { await putSess(); }
 
+  // 3.16: "מקליד..." — מכאן הבוט עובד על תשובה
+  if (!(sessOpen && S0.handoff)) await typing(m.id);
   // תוכן ההודעה (קול → טקסט, קובץ → אחסון)
   let text = txt, file: { url: string; kind: string } | null = null;
   try {
