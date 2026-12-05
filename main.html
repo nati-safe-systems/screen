@@ -3717,7 +3717,7 @@ setInterval(mkNextMinyan, 20000);
 <script>/* בדיקה: ?clock=analog|both|digital&face=royal|skeleton|breguet|night */
 (function(){ var q=location.search, m=(q.match(/[?&]clock=([a-z]+)/)||[])[1], f=(q.match(/[?&]face=([a-z]+)/)||[])[1], o={};
   if(m) o.mode=m; if(f) o.face=f; window.NSF_CLOCK_URL=o; window.NSF_CLOCK=Object.assign({mode:"digital",face:"royal"},o); })();</script>
-<script src="haftara.js?v=1.2-051226"></script>
+<script src="haftara.js?v=1.3-051226"></script>
 <script src="nsf-luachsel.js?v=1.1-031226"></script>
 <script>
 /* =====================================================================
@@ -3919,6 +3919,41 @@ function hc_mevMolad(info){
     return HC;
   }
 
+  /* 4.58: לימוד יומי בעברית ברורה — "קלט:א-ד" → "סימן קל״ט, סעיפים א׳–ד׳", "119:1-119:96" → "פרק קי״ט, פסוקים א׳–צ״ו" */
+  function heNum(t){
+    t=String(t==null?"":t).trim();
+    var L;
+    if(/^\d+$/.test(t)){
+      var n=+t, o="", H=["","ק","ר","ש","ת"], T=["","י","כ","ל","מ","נ","ס","ע","פ","צ"], U=["","א","ב","ג","ד","ה","ו","ז","ח","ט"];
+      while(n>=400){ o+="ת"; n-=400; }
+      if(n>=100){ o+=H[Math.floor(n/100)]; n%=100; }
+      if(n===15) o+="טו"; else if(n===16) o+="טז"; else { o+=T[Math.floor(n/10)]+U[n%10]; }
+      L=o;
+    } else if(/^[א-ת״"'׳]+$/.test(t)) L=t.replace(/[״"'׳]/g,"");
+    else return t;
+    return L.length===1 ? L+"׳" : L.slice(0,-1)+"״"+L.slice(-1);
+  }
+  function learnPretty(kind,s){
+    s=String(s||"").trim();
+    var LB={kitzur:["סימן","סעיף","סעיפים","סימנים"],psalms:["פרק","פסוק","פסוקים","פרקים"],mishna:["פרק","משנה","משניות","פרקים"],nach:["פרק","פסוק","פסוקים","פרקים"]}[kind];
+    if(!LB) return s.replace(/(\d+)/g,function(m){ return heNum(m); });
+    var N="[\\dא-ת״\"'׳]+";
+    var x2=s.match(/^(.+?)\s+(\d+):(\d+)\s*[-–]\s*(\D+?)\s+(\d+):(\d+)$/);   /* משנה שעוברת מסכת: "ברכות 9:5-פאה 1:1" */
+    if(x2) return x2[1]+" "+heNum(x2[2])+":"+heNum(x2[3])+" – "+x2[4]+" "+heNum(x2[5])+":"+heNum(x2[6]);
+    var m=s.match(new RegExp("^(.*?)\\s*("+N+"):("+N+")(?:\\s*[-–]\\s*(?:("+N+"):)?("+N+"))?$"));
+    if(m){
+      var pre=m[1]?m[1].trim()+" ":"", a=m[2], b=m[3], c=m[4], d=m[5];
+      if(!d) return pre+LB[0]+" "+heNum(a)+", "+LB[1]+" "+heNum(b);
+      if(c && c!==a) return pre+LB[3]+" "+heNum(a)+":"+heNum(b)+" – "+heNum(c)+":"+heNum(d);
+      return pre+LB[0]+" "+heNum(a)+", "+LB[2]+" "+heNum(b)+"–"+heNum(d);
+    }
+    var r=s.match(new RegExp("^(.*?)\\s*(\\d+)\\s*[-–]\\s*(\\d+)$"));
+    if(r) return (r[1]?r[1].trim()+" ":"")+LB[3]+" "+heNum(r[2])+"–"+heNum(r[3]);
+    var one=s.match(/^(.*?)\s*(\d+)$/);
+    if(one) return (one[1]?one[1].trim()+" ":"")+LB[0]+" "+heNum(one[2]);
+    return s;
+  }
+
   /* ---------------- ספירת העומר — נוסח מלא ---------------- */
   var UN=["","אחד","שנים","שלשה","ארבעה","חמשה","ששה","שבעה","שמונה","תשעה"];
   var TN=["","עשרה","עשרים","שלשים","ארבעים"];
@@ -4078,8 +4113,8 @@ function hc_mevMolad(info){
     }
     if(L.length) outAll.push({s:"daf",k:"הלימוד היומי",h:L[0],t:L.slice(1).join("\n"),big:true});
     /* 4.48: לימוד יומי נוסף — בשקופית שנייה */
-    [["mishna","משנה יומית"],["rambam","רמב״ם יומי"],["cc","חפץ חיים יומי"],["kitzur","קיצור שו״ע יומי"],["nach","נ״ך יומי"],["psalms","תהלים יומי"]].forEach(function(q){
-      if(hc[q[0]] && ON(q[0])) L2.push(q[1]+": "+hc[q[0]]);
+    [["mishna","משנה יומית"],["rambam","רמב״ם יומי"],["cc","חפץ חיים יומי"],["kitzur","קיצור שולחן ערוך יומי"],["nach","נ״ך יומי"],["psalms","תהלים יומי"]].forEach(function(q){
+      if(hc[q[0]] && ON(q[0])) L2.push(q[1]+": "+learnPretty(q[0],hc[q[0]]));
     });
     if(L2.length) outAll.push({s:"daf",k:"הלימוד היומי",h:L2[0],t:L2.slice(1).join("\n"),big:true});
 
@@ -5105,7 +5140,8 @@ function hc_mevMolad(info){
     if(set("h-shi",(shNote?'<div class="shn">'+E(shNote)+'</div>':'')+(shTm?'<div class="tmw">'+TMW+' · יום '+E(NatiHebDate.DOW[(base.getDay()+1)%7])+'</div>':'')+block(shA,shTm?-1:nowMin,nxSh))) fit(document.getElementById("h-shi"),"--k");
     set("h-sh-b",E(prName("shacharit"))+(shTm?" · "+TMW:""));
     var mi=list.filter(function(x){ return x.pk==="mincha"; }), ar=list.filter(function(x){ return x.pk==="arvit"; }), mmTm=false;
-    if((mi.length||ar.length) && allPast(mi.concat(ar))){
+    /* 4.58: אין היום מנחה/מעריב (למשל בשבת, כשמוגדרים רק לימות החול) או שכולם עברו — מציגים את של מחר */
+    if(!(mi.length||ar.length) || allPast(mi.concat(ar))){
       var t2=tmList(); mi=t2.filter(function(x){ return x.pk==="mincha"; }); ar=t2.filter(function(x){ return x.pk==="arvit"; }); mmTm=true;
     }
     var nxMm=gNx, nmm=mmTm?-1:nowMin;
@@ -5140,7 +5176,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.57 · 05.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.58 · 05.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים

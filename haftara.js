@@ -1,5 +1,5 @@
 /* =====================================================================
-   נתי SAFE — הפטרות  ·  v1.2 · 05.12.26 (מה מפטירים · מנהגים נוספים · פינחס בבין המצרים · זיהוי שבת מיוחדת לפי תאריך)
+   נתי SAFE — הפטרות  ·  v1.3 · 05.12.26 (מה מפטירים · מנהגים נוספים · פינחס בבין המצרים · שבת מיוחדת לפי תאריך · שבע דנחמתא דוחות ר״ח · שמות פרשה בכל כתיב)
    ---------------------------------------------------------------------
    ההפטרה אינה מגיעה מנתוני הפרשה שהשרת מחזיר, ולכן היא בנויה כאן
    כטבלה מקומית — נוסח אשכנז ונוסח ספרד בנפרד.
@@ -147,12 +147,20 @@
   }
 
   /** מנקה "פרשת", גרשיים וסימני חיבור, כדי שההתאמה תעבוד תמיד */
+  var ALIAS = { 'בחוקותי':'בחקתי', 'בהעלותך':'בהעלתך', 'כי תבא':'כי תבוא', 'פנחס':'פינחס', 'תצווה':'תצוה',
+                'אחרי':'אחרי מות', 'לך־לך':'לך לך', 'חיי שרה':'חיי שרה', 'קורח':'קרח', 'חוקת':'חקת',
+                'בחוקתי':'בחקתי', 'מטות־מסעי':'מטות־מסעי', 'נצבים־וילך':'נצבים־וילך' };
   function normalize(name){
-    return String(name || '')
-      .replace(/^פרשת\s+/, '')
+    var n = String(name || '')
+      .replace(/[\u0591-\u05C7]/g, '')            /* ניקוד וטעמים */
+      .replace(/^(שבת\s+)?פרשת\s+/, '')
       .replace(/[\u05F3'`]/g, '')
+      .replace(/\s*[,]\s*/g, '־')
       .replace(/\s*[-־–—]\s*/g, '־')
       .trim();
+    n = n.split('־').map(function(x){ return ALIAS[x] || x; }).join('־');
+    if (n === 'אחרי מות־קדושים' || n === 'אחרי־קדושים') n = 'אחרי מות־קדושים';
+    return ALIAS[n] || n;
   }
 
   function alts(key, idx, main){
@@ -189,6 +197,9 @@
       else if (p.day === 30 || p.day === 1) sp = 'rosh_chodesh';
       else { var su = hp(noon(sat, 1)); if (su.day === 30 || su.day === 1) sp = 'machar_chodesh'; }
     }
+    /* שבע דנחמתא (ואתחנן–נצבים) ותלתא דפורענותא לא נדחות מפני ראש חודש / מחר חודש */
+    if ((sp === 'rosh_chodesh' || sp === 'machar_chodesh') &&
+        /^(ואתחנן|עקב|ראה|שופטים|כי תצא|כי תבוא|נצבים|נצבים־וילך|דברים|מטות|מסעי|מטות־מסעי)$/.test(normalize(parasha))) sp = null;
     /* פינחס שחל אחרי י״ז בתמוז — "דברי ירמיהו" */
     if (!sp && normalize(parasha) === 'פינחס' && ((p.m === 11 && p.day >= 17) || p.m === 12)) sp = 'pinchas3w';
     return sp;
@@ -225,5 +236,5 @@
     return null;
   }
 
-  root.NatiHaftara = { get: get, forDate: forDate, specialFor: specialFor, altLine: altLine, normalize: normalize, opening: opening, TABLE: P, SPECIAL: SPECIAL, ALT: ALT, OPEN: OPEN, VERSION: '1.2' };
+  root.NatiHaftara = { get: get, forDate: forDate, specialFor: specialFor, altLine: altLine, normalize: normalize, opening: opening, TABLE: P, SPECIAL: SPECIAL, ALT: ALT, OPEN: OPEN, VERSION: '1.3' };
 })(typeof window !== 'undefined' ? window : globalThis);
