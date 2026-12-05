@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.18 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.19 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -54,6 +54,8 @@
 //     + "ענה 050... טקסט" — תשובה ללקוח בלי צורך ב"השב" על ההודעה.
 //   • 3.18: ברגע שנתי עונה ללקוח — השיחה עוברת אליו: כל מה שהלקוח כותב מגיע לנתי, הבוט שותק,
 //     עד שנתי כותב "סיום" (או "סיום 050..." כשיש כמה שיחות פתוחות) או אחרי שעתיים בלי הודעות.
+//   • 3.19: בלי מכסת הודעות ללקוח — מדברים כמה שרוצים. נשארה רק הגנה מהצפה אוטומטית
+//     (יותר מ-15 הודעות בדקה מאותו מספר = השהיה של 10 דקות + התראה לנתי), ובלי עצירה יומית כללית.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -65,8 +67,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.18", VER_DATE = "06.12.26";
+const VER = "3.19", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "בוטלה מכסת ההודעות היומית ללקוחות — מדברים כמה שרוצים",
   "כשנתי עונה ללקוח — השיחה עוברת אליו עד \"סיום\", והבוט לא מתערב",
   "תוקן סופית: הבוט ענה בברכה במקום תשובה לפונים חדשים — המודל לא תמך בצורת הבקשה",
   "\"ענה 050... טקסט\" — עונים ללקוח דרך הבוט גם בלי \"השב\"",
@@ -974,13 +977,19 @@ async function agentHours() {
   const [a, b] = rng.split("-").map((x) => { const [h, mm] = x.split(":").map(Number); return h * 60 + mm; });
   return { open: m >= a && m < b, text: `א׳–ה׳ ${wk.replace("-", "–")}, שישי ${fr.replace("-", "–")}` };
 }
-// מכסה לפונה לא מוכר: עד 30 הודעות ביום; ומכסה כללית לקריאות AI של פונים לא מוכרים: 400 ביום
+/* 3.19: אין מכסה ללקוחות. רק הגנה מהצפה (בוט/סקריפט ששולח עשרות הודעות בדקה) */
 async function strangerQuota(phone: string) {
-  const since = new Date(Date.now() - 24 * 3600e3).toISOString();
-  const mine = await db(`wa_log?phone=eq.${enc(phone)}&dir=eq.in&created_at=gte.${since}&select=id&limit=40`).catch(() => []);
-  if (mine.length > 30) return mine.length === 31 ? "warn" : "mute";
-  const key = "wa_ai_" + iso(ilNow()); const n = Number(await cfgStr(key, "0")) + 1; await cfgSet(key, String(n));
-  if (n > 400) { if (n === 401) for (const s of ALERT) await send(s, "⚠️ נתבוט: עברנו 400 שיחות AI היום עם פונים לא מוכרים — עצרתי תשובות AI להיום. בדוק שאין ניצול.").catch(() => {}); return "budget"; }
+  const since = new Date(Date.now() - 60e3).toISOString();
+  const burst = await db(`wa_log?phone=eq.${enc(phone)}&dir=eq.in&created_at=gte.${since}&select=id&limit=20`).catch(() => []);
+  if (burst.length > 15) {
+    const key = "wa_flood_" + phone; const until = Number(await cfgStr(key, "0"));
+    if (Date.now() < until) return "mute";
+    await cfgSet(key, String(Date.now() + 10 * 60e3));
+    for (const s of ALERT) await send(s, `⚠️ נתבוט: המספר +${phone} שלח יותר מ-15 הודעות בדקה — השהיתי תשובות אליו ל-10 דקות (נראה כמו הצפה אוטומטית).`).catch(() => {});
+    return "warn";
+  }
+  const key = "wa_ai_" + iso(ilNow()); const n = Number(await cfgStr(key, "0")) + 1; await cfgSet(key, String(n));   // רק לספירה, בלי עצירה
+  if (n === 1000) for (const s of ALERT) await send(s, "ℹ️ נתבוט: היום כבר 1,000 תשובות AI לפונים לא מוכרים. הבוט ממשיך לעבוד — רק לידיעה.").catch(() => {});
   return "ok";
 }
 /* ---------------- 3.15: צפייה בשיחות ---------------- */
@@ -1359,7 +1368,7 @@ async function handle(m: Any, profile: string) {
   if (/^🌐|הגעתי מהאתר|from the website/i.test(txt)) sess.src = "site";
   if (!who.targets.length && !who.isSuper) {
     const q = await strangerQuota(phone);
-    if (q === "warn") { await say(phone, EN ? "You've reached today's message limit. Please call 052-7171280 or write again tomorrow 🙏" : "הגעת למכסת ההודעות להיום 🙏 אפשר להתקשר ל-052-7171280 או לכתוב שוב מחר."); return; }
+    if (q === "warn") { await say(phone, EN ? "Too many messages in a short time — I'll be back with you in a few minutes 🙏" : "התקבלו הרבה הודעות ברצף — אחזור אליך בעוד כמה דקות 🙏"); return; }
     if (q === "mute") return;
     if (q === "budget") { await say(phone, EN ? "Thanks! Nati will get back to you soon. 052-7171280" : "תודה! נתי יחזור אליך בהקדם. אפשר גם להתקשר: 052-7171280"); await relayToAgent(phone, who, profile, m, txt); return; }
   }
