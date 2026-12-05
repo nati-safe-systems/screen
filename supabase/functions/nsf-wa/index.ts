@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.16 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.17 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -49,6 +49,9 @@
 //     צפייה בכל השיחות: דף chats.html (עם קוד גישה) + "שיחות" / "שיחה 050..." בוואטסאפ. דורש wa8.sql.
 //   • 3.16: "מקליד..." — שלוש הנקודות בוואטסאפ בזמן שהבוט מכין תשובה (Twilio Typing Indicator).
 //     מתחדש כל 20 שניות בעבודה ארוכה. גם מסמן את ההודעה כנקראה (וי כחול).
+//   • 3.17: הסיבה האמיתית ל"נתקע" — המודל לא תומך בחיוב כלי (tool_choice "tool"). עכשיו "auto",
+//     והנחיה ברורה להשתמש בכלי reply; אם המודל עונה בטקסט רגיל — זו התשובה.
+//     + "ענה 050... טקסט" — תשובה ללקוח בלי צורך ב"השב" על ההודעה.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -60,8 +63,10 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.16", VER_DATE = "06.12.26";
+const VER = "3.17", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "תוקן סופית: הבוט ענה בברכה במקום תשובה לפונים חדשים — המודל לא תמך בצורת הבקשה",
+  "\"ענה 050... טקסט\" — עונים ללקוח דרך הבוט גם בלי \"השב\"",
   "\"מקליד...\" — רואים שלוש נקודות בזמן שהבוט מכין תשובה",
   "תוקן: הבוט \"נתקע\" וחזר על ברכה — עכשיו עונה מקצועית, ואם יש תקלה נתי מקבל התראה",
   "צפייה בכל השיחות: \"שיחות\" / \"שיחה 050...\" כאן, ודף שיחות מלא באתר",
@@ -888,6 +893,7 @@ ${EN ? "The user writes in English — answer in English." : "ענה בעברי�
    אסור להמליץ לפתוח לוח חשמל, לנתק חיווט או כל דבר מסוכן. אם לא עזר — אסוף שם, עיר, מה המערכת, מה קורה, כמה דחוף — ופתח קריאה.
 3) *שאלות כלליות* — ענה מהידע. בעניין מחיר: "המחיר תלוי בהיקף — נשמח לתת הצעה מסודרת" והצע להתחיל שאלון.
 ${sess.src === "site" ? "הפונה הגיע מהאתר natisafe.co.il." : ""}
+ענה *תמיד* דרך הכלי reply (answer = מה שנשלח ללקוח).
 כשיש מספיק פרטים (לפחות שם, עיר, תחום ותיאור) — החזר lead עם ready=true, וב-answer תודה קצרה ש"נתי יחזור אליך בהקדם".
 ${img ? "הפונה צירף תמונה — תאר בקצרה מה רואים (ציוד, מצב, מיקום) והוסף ל-details." : ""}
 ${know.length ? "ידע מהעסק:\n" + know.map((k: Any) => `• ${k.title}: ${k.body}`).join("\n") : ""}
@@ -907,7 +913,7 @@ ${hist ? "השיחה עד עכשיו:\n" + hist : ""}`;
       await stillTyping();
       const r = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: MODEL, max_tokens: 1200, system, tools: [tool], tool_choice: { type: "tool", name: "reply" }, messages: [{ role: "user", content }] }),
+        body: JSON.stringify({ model: MODEL, max_tokens: 1200, system, tools: [tool], tool_choice: { type: "auto" }, messages: [{ role: "user", content }] }),
       });
       j = await r.json().catch(() => ({}));
       if (r.ok) { err = ""; break; }
@@ -916,13 +922,14 @@ ${hist ? "השיחה עד עכשיו:\n" + hist : ""}`;
     await new Promise((x) => setTimeout(x, 1500));
   }
   const res = (j?.content ?? []).find((c: Any) => c.type === "tool_use")?.input ?? { answer: (j?.content ?? []).filter((c: Any) => c.type === "text").map((c: Any) => c.text).join("\n") };
-  const ans = String(res.answer ?? "").trim();
+  const txtAns = (j?.content ?? []).filter((c: Any) => c.type === "text").map((c: Any) => c.text).join("\n").trim();
+  const ans = String(res.answer ?? "").trim() || txtAns;
   if (!ans) {
     if (!err) err = "תשובה ריקה מה-AI";
     console.error("stranger AI", err);
     await cfgSet("wa_last_err", `${new Date().toISOString()} · +${phone} · ${clip(err, 400)}`);
     await say(phone, EN ? "Sorry, I had a small technical hiccup 🙏 I passed your message to Nati and he'll get back to you shortly. You can also call 052-7171280." : "סליחה, הייתה לי תקלה טכנית קטנה 🙏 העברתי את ההודעה שלך לנתי והוא יחזור אליך בהקדם. אפשר גם להתקשר: 052-7171280.");
-    for (const s of ALERT) await send(s, `⚠️ נתבוט לא הצליח לענות ל-+${phone}\nהלקוח כתב: "${clip(text, 300)}"\nשגיאה: ${clip(err, 300)}\n\n↩️ אפשר לענות לו ישירות — *השב* על ההודעה הזאת`).then(async (sids: Any) => { for (const sid of sids ?? []) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {}); }).catch(() => {});
+    for (const s of ALERT) await send(s, `⚠️ נתבוט לא הצליח לענות ל-+${phone}\nהלקוח כתב: "${clip(text, 300)}"\nשגיאה: ${clip(err, 300)}\n\n↩️ לענות לו: החלק את ההודעה הזאת ימינה (או לחיצה ארוכה ← השב), או כתוב: *ענה ${"0" + phone.replace(/^972/, "")} התשובה שלך*`).then(async (sids: Any) => { for (const sid of sids ?? []) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {}); }).catch(() => {});
     return;
   }
   await say(phone, ans);
@@ -1121,7 +1128,7 @@ async function saveLead(phone: string, L: Any, sess: Any) {
   await db("wa_leads", "POST", row, { Prefer: "return=minimal" }).catch((e) => console.error("lead", e));
   const K: Any = { quote: "💼 ליד חדש — הצעת מחיר", service: "🛠️ קריאת שירות", info: "ℹ️ פנייה" };
   const card = `${K[row.kind] ?? K.quote}${row.source === "site" ? " · 🌐 מהאתר" : ""}\n\n👤 ${row.name ?? "—"} · +${phone}\n📍 ${row.city ?? "—"}\n🏷️ ${row.topic ?? "—"}${row.urgency ? "\n⏱️ " + row.urgency : ""}\n\n${row.details ?? ""}${row.callback_pref ? "\n\n📞 נוח לחזור: " + row.callback_pref : ""}${row.photos.length ? "\n\n📷 " + row.photos.length + " תמונות:\n" + row.photos.join("\n") : ""}`;
-  for (const s of ALERT) { const sids = await send(s, card + "\n\n↩️ *השב* על ההודעה כדי לענות ללקוח דרך הבוט"); for (const sid of sids) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {}); }
+  for (const s of ALERT) { const sids = await send(s, card + `\n\n↩️ לענות ללקוח: החלק את ההודעה ימינה (השב), או כתוב *ענה 0${phone.replace(/^972/, "")} התשובה*`); for (const sid of sids) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {}); }
   // ל-CRM (אותה כתובת שטופס האתר שולח אליה)
   try {
     await fetch("https://powertech-crm.vercel.app/api/cron-messages?source=" + (row.source === "site" ? "site_bot" : "wa_bot"), {
@@ -1212,7 +1219,7 @@ async function relayToAgent(phone: string, who: Any, profile: string, m: Any, tx
     if ((m.type === "image" || m.type === "document" || m.type === "audio") && m.media?.url) {
       try { const f = await media(m.media.url, m.media.mime); const u = await upload(phone, f.bytes, f.mime); await sendMedia(s, u, head + (txt ? "\n" + txt : "")); } catch { /* */ }
       sids = await send(s, head + "\n(קובץ למעלה) — השב על ההודעה הזאת כדי לענות");
-    } else sids = await send(s, head + "\n\n" + (txt || "(ללא טקסט)") + (first ? "\n\n↩️ כדי לענות: *השב* על ההודעה הזאת. *סיום* = החזרה לבוט." : ""));
+    } else sids = await send(s, head + "\n\n" + (txt || "(ללא טקסט)") + (first ? `\n\n↩️ לענות: החלק את ההודעה ימינה (השב), או כתוב *ענה 0${phone.replace(/^972/, "")} התשובה*. *סיום* = החזרה לבוט.` : ""));
     for (const sid of sids) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {});
     await logMsg(null, s, null, "out", head + " " + clip(txt, 300));
   }
@@ -1278,10 +1285,13 @@ async function handle(m: Any, profile: string) {
 
   /* ===== 3.8: נתי עונה ללקוח שהועבר לנציג — "השב" על ההודעה המועברת ===== */
   if (who.isSuper) {
-    const rel = await relayTarget(m.replyTo, clean);
+    /* 3.17: "ענה 0501234567 טקסט" — בלי צורך ב"השב" */
+    const am = txt.match(/^ענה\s+(?:ל-?)?\+?([\d\- ]{9,16}?)\s*[:\-–]?\s+([\s\S]+)$/);
+    const rel = am ? normPhone(am[1].replace(/\D/g, "")) : await relayTarget(m.replyTo, clean);
+    if (am) { m.type = "text"; }
     if (rel) {
       if (/^(סיום|סיים|החזר לבוט|החזר|סגור שיחה)$/.test(clean)) { await endHandoff(rel, phone, "נתי סיים"); return; }
-      let body = txt;
+      let body = am ? am[2].trim() : txt;
       if (m.type === "image" || m.type === "document") {
         try { const f = await media(m.media.url, m.media.mime); const u = await upload(phone, f.bytes, f.mime);
           await sendMedia(rel, u, "👤 *נתי:* " + (txt || "")); await touchSess(rel, {}); await say(phone, "↪️ נשלח ל-+" + rel); return; } catch { /* */ }
