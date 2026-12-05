@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.14 · 05.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.15 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -44,6 +44,9 @@
 //   • 3.13: "גרסה" — הבוט עונה איזו גרסה רצה, מתי עודכנה ומה חדש בה.
 //   • 3.14: כמה מספרים למנהל-על — כולם מנהלים, אבל ההתראות (לידים, פניות, נציג, סיכום יומי, יתרה)
 //     נשלחות רק למספר הראשון ב-WA_SUPER (או ל-WA_ALERT אם הוגדר).
+//   • 3.15: תיקון "נתקע" — חיתוך טקסט שבר אימוג'י באמצע וה-AI דחה את הבקשה; עכשיו חיתוך בטוח,
+//     ניסיון חוזר, ואם בכל זאת נכשל — הודעה כנה ללקוח + התראה לנתי עם השגיאה.
+//     צפייה בכל השיחות: דף chats.html (עם קוד גישה) + "שיחות" / "שיחה 050..." בוואטסאפ. דורש wa8.sql.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -55,8 +58,10 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.14", VER_DATE = "05.12.26";
+const VER = "3.15", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "תוקן: הבוט \"נתקע\" וחזר על ברכה — עכשיו עונה מקצועית, ואם יש תקלה נתי מקבל התראה",
+  "צפייה בכל השיחות: \"שיחות\" / \"שיחה 050...\" כאן, ודף שיחות מלא באתר",
   "מספר מנהל-על נוסף לניהול בלבד — ההתראות מגיעות רק למספר הראשון",
   "\"גרסה\" — מראה איזו גרסה רצה ומתי עודכנה",
   "מנהל-על: בלי ברכה ותפריט, בלי \"האם אתה עדיין כאן\"",
@@ -93,7 +98,8 @@ const rpc = (fn: string, args: unknown) => db("rpc/" + fn, "POST", args);
 const enc = encodeURIComponent;
 
 /* ---------------- וואטסאפ (Twilio) ---------------- */
-const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+/* 3.15: חיתוך בטוח — לא שובר אימוג'י באמצע (תו שבור גרם ל-AI לדחות את כל הבקשה) */
+const clip = (s: string, n: number) => { const a = Array.from(String(s ?? "")); return a.length > n ? a.slice(0, n - 1).join("") + "…" : a.join(""); };
 // Twilio מגביל הודעת וואטסאפ ל-1600 תווים — הודעה ארוכה נשלחת בכמה חלקים
 function chunks(t: string, n = 1500) {
   const out: string[] = []; let rest = t;
@@ -874,14 +880,31 @@ ${hist ? "השיחה עד עכשיו:\n" + hist : ""}`;
   const content: Any[] = [];
   if (img) content.push({ type: "image", source: { type: "base64", media_type: img.mime, data: b64(img.bytes) } });
   content.push({ type: "text", text: text || "(ללא טקסט)" });
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: MODEL, max_tokens: 1200, system, tools: [tool], tool_choice: { type: "tool", name: "reply" }, messages: [{ role: "user", content }] }),
-  });
-  const j = await r.json();
-  const res = (j.content ?? []).find((c: Any) => c.type === "tool_use")?.input ?? { answer: (j.content ?? []).filter((c: Any) => c.type === "text").map((c: Any) => c.text).join("\n") };
+  /* 3.15: ניסיון חוזר, ושגיאה לא נבלעת בשקט */
+  let j: Any = null, err = "";
+  for (let k = 0; k < 2; k++) {
+    try {
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: JSON.stringify({ model: MODEL, max_tokens: 1200, system, tools: [tool], tool_choice: { type: "tool", name: "reply" }, messages: [{ role: "user", content }] }),
+      });
+      j = await r.json().catch(() => ({}));
+      if (r.ok) { err = ""; break; }
+      err = `${r.status} ${j?.error?.type ?? ""} ${j?.error?.message ?? ""}`.trim();
+    } catch (e) { err = String(e); }
+    await new Promise((x) => setTimeout(x, 1500));
+  }
+  const res = (j?.content ?? []).find((c: Any) => c.type === "tool_use")?.input ?? { answer: (j?.content ?? []).filter((c: Any) => c.type === "text").map((c: Any) => c.text).join("\n") };
   const ans = String(res.answer ?? "").trim();
-  await say(phone, ans || (EN ? "Hi 🙂 this is Natbot. How can I help? You can also call 052-7171280" : "שלום 🙂 כאן נתבוט · העוזר החכם של נתי Safe מערכות. במה אפשר לעזור? אפשר גם להתקשר: 052-7171280"));
+  if (!ans) {
+    if (!err) err = "תשובה ריקה מה-AI";
+    console.error("stranger AI", err);
+    await cfgSet("wa_last_err", `${new Date().toISOString()} · +${phone} · ${clip(err, 400)}`);
+    await say(phone, EN ? "Sorry, I had a small technical hiccup 🙏 I passed your message to Nati and he'll get back to you shortly. You can also call 052-7171280." : "סליחה, הייתה לי תקלה טכנית קטנה 🙏 העברתי את ההודעה שלך לנתי והוא יחזור אליך בהקדם. אפשר גם להתקשר: 052-7171280.");
+    for (const s of ALERT) await send(s, `⚠️ נתבוט לא הצליח לענות ל-+${phone}\nהלקוח כתב: "${clip(text, 300)}"\nשגיאה: ${clip(err, 300)}\n\n↩️ אפשר לענות לו ישירות — *השב* על ההודעה הזאת`).then(async (sids: Any) => { for (const sid of sids ?? []) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {}); }).catch(() => {});
+    return;
+  }
+  await say(phone, ans);
   if (res.lead?.ready && !sess.lead_sent) {
     sess.lead_sent = true; sess.leadMode = false;
     await touchSess(phone, { lead_sent: true, leadMode: false });
@@ -929,6 +952,55 @@ async function strangerQuota(phone: string) {
   if (n > 400) { if (n === 401) for (const s of ALERT) await send(s, "⚠️ נתבוט: עברנו 400 שיחות AI היום עם פונים לא מוכרים — עצרתי תשובות AI להיום. בדוק שאין ניצול.").catch(() => {}); return "budget"; }
   return "ok";
 }
+/* ---------------- 3.15: צפייה בשיחות ---------------- */
+async function chatNames(phones: string[]) {
+  const nm: Record<string, { name: string; kind: string }> = {};
+  if (!phones.length) return nm;
+  const list = phones.slice(0, 300).map(enc).join(",");
+  const [us, ct, ld] = await Promise.all([
+    db(`wa_users?phone=in.(${list})&select=phone,name`).catch(() => []),
+    db(`wa_contacts?phone=in.(${list})&select=phone,name`).catch(() => []),
+    db(`wa_leads?phone=in.(${list})&select=phone,name&order=id.desc`).catch(() => [])]);
+  for (const x of ld) if (x.name && !nm[x.phone]) nm[x.phone] = { name: x.name, kind: "ליד" };
+  for (const x of ct) nm[x.phone] = { name: x.name || nm[x.phone]?.name || "", kind: "איש קשר" };
+  for (const x of us) nm[x.phone] = { name: x.name || nm[x.phone]?.name || "", kind: "מורשה" };
+  for (const p of phones) if (SUPER.includes(p)) nm[p] = { name: "נתי", kind: "מנהל-על" };
+  return nm;
+}
+async function chatsList(days = 30) {
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  const rows = await db(`wa_log?created_at=gte.${since}&select=phone,dir,body,created_at&order=id.desc&limit=5000`).catch(() => []);
+  const by: Record<string, Any> = {};
+  for (const r of rows) {
+    const x = by[r.phone] ??= { phone: r.phone, last_at: r.created_at, last_body: r.body, last_dir: r.dir, n_in: 0, n_out: 0 };
+    r.dir === "in" ? x.n_in++ : x.n_out++;
+  }
+  const list = Object.values(by).filter((x: Any) => x.n_in > 0);
+  const nm = await chatNames(list.map((x: Any) => x.phone));
+  const st = await db(`wa_state?sess->>handoff=eq.true&select=phone`).catch(() => []);
+  const ho = new Set(st.map((x: Any) => x.phone));
+  for (const x of list as Any[]) { x.name = nm[x.phone]?.name || ""; x.kind = nm[x.phone]?.kind || "פונה חדש"; x.handoff = ho.has(x.phone); }
+  return list;
+}
+async function chatThread(phone: string, limit = 400) {
+  const rows = await db(`wa_log?phone=eq.${enc(phone)}&select=dir,body,created_at&order=id.desc&limit=${limit}`).catch(() => []);
+  return rows.reverse();
+}
+const hm = (iso: string) => new Date(iso).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+async function chatsText() {
+  const list = (await chatsList(2)).slice(0, 15);
+  if (!list.length) return "אין שיחות ביומיים האחרונים.";
+  return `💬 *שיחות אחרונות* (${list.length})\n\n` + list.map((x: Any) =>
+    `${x.handoff ? "🔴 " : ""}*${x.name || "0" + String(x.phone).replace(/^972/, "")}* · ${x.kind} · ${hm(x.last_at)}\n${x.last_dir === "in" ? "← " : "→ "}${clip(String(x.last_body ?? ""), 70)}`).join("\n\n") +
+    "\n\nלשיחה מלאה: *שיחה 050...*\nכל השיחות: nati-safe-systems.github.io/screen/chats.html";
+}
+async function threadText(phone: string) {
+  const rows = (await chatThread(phone, 25));
+  if (!rows.length) return "אין הודעות עם המספר הזה.";
+  const nm = (await chatNames([phone]))[phone];
+  return `💬 *${nm?.name || "+" + phone}* — ${rows.length} הודעות אחרונות\n\n` + rows.map((r: Any) => `${r.dir === "in" ? "👤" : "🤖"} ${hm(r.created_at)}\n${clip(String(r.body ?? ""), 300)}`).join("\n\n");
+}
+
 /* ---------------- 3.10: יתרת Twilio ---------------- */
 async function twGet(path: string) {
   const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TW_SID}${path}`, { headers: { Authorization: "Basic " + btoa(`${TW_SID}:${TW_TOKEN}`) } });
@@ -1199,6 +1271,11 @@ async function handle(m: Any, profile: string) {
     }
   }
 
+  /* ===== 3.15: שיחות ===== */
+  if (who.isSuper && /^(שיחות|שיחות היום|כל השיחות)$/.test(clean)) { await say(phone, await chatsText()); return; }
+  const shm = clean.match(/^שיחה\s+(?:עם\s+)?\+?([\d\- ]{9,15})$/);
+  if (who.isSuper && shm) { await say(phone, await threadText(normPhone(shm[1].replace(/\D/g, "")))); return; }
+
   /* ===== 3.13: גרסה ===== */
   if (who.isSuper && /^(גרסה|גירסה|גרסא|איזו גרסה|מה הגרסה|version|ver)\??$/i.test(clean)) {
     const fmt = (d: Date) => d.toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -1404,6 +1481,22 @@ function fromTwilio(p: URLSearchParams) {
 const EMPTY = () => new Response("<Response></Response>", { status: 200, headers: { "Content-Type": "text/xml" } });
 
 Deno.serve(async (req) => {
+  /* 3.15: דף השיחות — ?chats=list / ?chats=thread&phone=...  (קוד גישה: nsf_config chats_key) */
+  const chq = new URL(req.url).searchParams.get("chats");
+  if (chq) {
+    const key = new URL(req.url).searchParams.get("key") ?? "";
+    const real = await cfgStr("chats_key", "");
+    if (!real || key !== real) return new Response(JSON.stringify({ ok: false, err: "קוד גישה שגוי" }), { status: 403, headers: CORS });
+    try {
+      if (chq === "thread") {
+        const ph = normPhone(new URL(req.url).searchParams.get("phone") ?? "");
+        const nm = (await chatNames([ph]))[ph] ?? null;
+        return new Response(JSON.stringify({ ok: true, phone: ph, who: nm, rows: await chatThread(ph) }), { status: 200, headers: CORS });
+      }
+      const days = Math.min(365, Math.max(1, Number(new URL(req.url).searchParams.get("days") ?? 30) || 30));
+      return new Response(JSON.stringify({ ok: true, list: await chatsList(days), err: await cfgStr("wa_last_err", "") }), { status: 200, headers: CORS });
+    } catch (e) { return new Response(JSON.stringify({ ok: false, err: String(e) }), { status: 200, headers: CORS }); }
+  }
   const lq = new URL(req.url).searchParams.get("luach");
   if (lq !== null) {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(lq) ? lq : iso(ilNow());
