@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.17 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.18 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -52,6 +52,8 @@
 //   • 3.17: הסיבה האמיתית ל"נתקע" — המודל לא תומך בחיוב כלי (tool_choice "tool"). עכשיו "auto",
 //     והנחיה ברורה להשתמש בכלי reply; אם המודל עונה בטקסט רגיל — זו התשובה.
 //     + "ענה 050... טקסט" — תשובה ללקוח בלי צורך ב"השב" על ההודעה.
+//   • 3.18: ברגע שנתי עונה ללקוח — השיחה עוברת אליו: כל מה שהלקוח כותב מגיע לנתי, הבוט שותק,
+//     עד שנתי כותב "סיום" (או "סיום 050..." כשיש כמה שיחות פתוחות) או אחרי שעתיים בלי הודעות.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -63,8 +65,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.17", VER_DATE = "06.12.26";
+const VER = "3.18", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "כשנתי עונה ללקוח — השיחה עוברת אליו עד \"סיום\", והבוט לא מתערב",
   "תוקן סופית: הבוט ענה בברכה במקום תשובה לפונים חדשים — המודל לא תמך בצורת הבקשה",
   "\"ענה 050... טקסט\" — עונים ללקוח דרך הבוט גם בלי \"השב\"",
   "\"מקליד...\" — רואים שלוש נקודות בזמן שהבוט מכין תשובה",
@@ -1227,6 +1230,8 @@ async function relayToAgent(phone: string, who: Any, profile: string, m: Any, tx
 // לאיזה לקוח נתי עונה: לפי ההודעה שעליה השיב; בלי "השב" — רק "סיום" כשיש בדיוק לקוח אחד אצל נציג
 async function relayTarget(replyTo: string, clean: string) {
   if (replyTo) { const r = await db(`wa_relay?sid=eq.${enc(replyTo)}&select=phone`).catch(() => []); if (r[0]?.phone) return String(r[0].phone); }
+  const ep = clean.match(/^(?:סיום|סיים|החזר לבוט|החזר|סגור שיחה)\s+(?:עם\s+)?\+?([\d\- ]{9,16})$/);
+  if (ep) return normPhone(ep[1].replace(/\D/g, ""));
   if (/^(סיום|סיים|החזר לבוט)$/.test(clean)) {
     const open = await db(`wa_state?sess->>handoff=eq.true&select=phone`).catch(() => []);
     if (open.length === 1) return String(open[0].phone);
@@ -1256,7 +1261,9 @@ async function runIdle() {
     const S = r.sess ?? {}; const last = new Date(S.last_in ?? 0).getTime(); if (!last) continue;
     /* 3.12: מנהל-על — בלי "האם אתה עדיין כאן"; השיחה נסגרת בשקט אחרי שעה בלי הודעות (והיעד מתאפס) */
     if (SUPER.includes(r.phone)) { if (Date.now() - last >= 60 * 60e3) { await closeSess(r.phone, S, "מנהל-על · שעה בלי הודעות", false); n++; } continue; }
-    const mult = S.handoff ? 4 : 1;                     // שיחה אצל נציג — סבלנות ארוכה יותר
+    /* 3.18: שיחה אצל נתי — הבוט לא שואל כלום; נסגרת בשקט אחרי שעתיים בלי הודעות משני הצדדים */
+    if (S.handoff) { const act = Math.max(last, new Date(S.agent_last ?? 0).getTime()); if (Date.now() - act >= 120 * 60e3) { await closeSess(r.phone, S, "שעתיים בלי הודעות", false); n++; } continue; }
+    const mult = 1;
     if (!S.asked_at && Date.now() - last >= idle * mult * 60e3) {
       await touchSess(r.phone, { asked_at: new Date().toISOString() });
       await say(r.phone, "האם אתה עדיין כאן? האם אתה עדיין צריך את עזרתי? 🙂\n(השב *כן* להמשך או *לא* לסיום)");
@@ -1289,16 +1296,26 @@ async function handle(m: Any, profile: string) {
     const am = txt.match(/^ענה\s+(?:ל-?)?\+?([\d\- ]{9,16}?)\s*[:\-–]?\s+([\s\S]+)$/);
     const rel = am ? normPhone(am[1].replace(/\D/g, "")) : await relayTarget(m.replyTo, clean);
     if (am) { m.type = "text"; }
+    if (!rel && /^(סיום|סיים|החזר לבוט)$/.test(clean)) {
+      const open = await db(`wa_state?sess->>handoff=eq.true&select=phone`).catch(() => []);
+      await say(phone, open.length ? `יש ${open.length} שיחות פתוחות אצלך. איזו לסיים?\n${open.map((x: Any) => `• *סיום 0${String(x.phone).replace(/^972/, "")}*`).join("\n")}` : "אין כרגע שיחות פתוחות אצלך — כל הלקוחות אצל הבוט.");
+      return;
+    }
     if (rel) {
-      if (/^(סיום|סיים|החזר לבוט|החזר|סגור שיחה)$/.test(clean)) { await endHandoff(rel, phone, "נתי סיים"); return; }
+      if (/^(סיום|סיים|החזר לבוט|החזר|סגור שיחה)(\s+(עם\s+)?\+?[\d\- ]{9,16})?$/.test(clean)) { await endHandoff(rel, phone, "נתי סיים"); return; }
+      /* 3.18: נתי ענה — השיחה עוברת אליו עד "סיום" */
+      const cst = (await db(`wa_state?phone=eq.${enc(rel)}&select=sess`).catch(() => []))[0]?.sess ?? {};
+      const wasHo = !!(cst.open && cst.handoff);
+      await touchSess(rel, { open: true, handoff: true, handoff_at: cst.handoff_at || new Date().toISOString(), started: cst.open ? cst.started : new Date().toISOString(), menu: false, asked_at: null, agent_last: new Date().toISOString() });
+      const hoNote = wasHo ? "" : `\n🔒 השיחה עם 0${rel.replace(/^972/, "")} עברה אליך — כל מה שהוא כותב יגיע אליך, והבוט לא יענה לו. לסיום כתוב *סיום*${(await db(`wa_state?sess->>handoff=eq.true&select=phone`).catch(() => [])).length > 1 ? ` ${"0" + rel.replace(/^972/, "")}` : ""}.`;
       let body = am ? am[2].trim() : txt;
       if (m.type === "image" || m.type === "document") {
         try { const f = await media(m.media.url, m.media.mime); const u = await upload(phone, f.bytes, f.mime);
-          await sendMedia(rel, u, "👤 *נתי:* " + (txt || "")); await touchSess(rel, {}); await say(phone, "↪️ נשלח ל-+" + rel); return; } catch { /* */ }
+          await sendMedia(rel, u, "👤 *נתי:* " + (txt || "")); await say(phone, "↪️ נשלח ל-+" + rel + hoNote); return; } catch { /* */ }
       }
       if (!body) return;
       const how = await reach(rel, "👤 *נתי:*\n" + body, TPL_NOTICE, { "1": clip(body.replace(/\s*\n\s*/g, " "), 900) });
-      await say(phone, how ? "↪️ נשלח ל-+" + rel : "⚠️ לא נשלח — הלקוח מחוץ לחלון 24 שעות ואין תבנית.");
+      await say(phone, how ? "↪️ נשלח ל-+" + rel + hoNote : "⚠️ לא נשלח — הלקוח מחוץ לחלון 24 שעות ואין תבנית.");
       return;
     }
   }
