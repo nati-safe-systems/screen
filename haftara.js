@@ -1,5 +1,5 @@
 /* =====================================================================
-   נתי SAFE — הפטרות  ·  v1.0
+   נתי SAFE — הפטרות  ·  v1.2 · 05.12.26 (מה מפטירים · מנהגים נוספים · פינחס בבין המצרים · זיהוי שבת מיוחדת לפי תאריך)
    ---------------------------------------------------------------------
    ההפטרה אינה מגיעה מנתוני הפרשה שהשרת מחזיר, ולכן היא בנויה כאן
    כטבלה מקומית — נוסח אשכנז ונוסח ספרד בנפרד.
@@ -91,15 +91,60 @@
     hagadol:        ['מלאכי ג, ד — כד',          'מלאכי ג, ד — כד'],
     shuva:          ['הושע יד, ב — י; יואל ב, טו — כז', 'הושע יד, ב — י; מיכה ז, יח — כ'],
     chanuka1:       ['זכריה ב, יד — ד, ז',       'זכריה ב, יד — ד, ז'],
-    chanuka2:       ['מלכים א ז, מ — נ',         'מלכים א ז, מ — נ']
+    chanuka2:       ['מלכים א ז, מ — נ',         'מלכים א ז, מ — נ'],
+    pinchas3w:      ['ירמיהו א, א — ב, ג',       'ירמיהו א, א — ב, ג']
+  };
+
+  /* ---------- 1.2: מנהגים נוספים — "בקצת קהילות נוהגים..." ----------
+     לפי נוסח: [אשכנז, ספרד]. כל ערך: רשימת {text, open?} */
+  var ALT = {
+    'וישלח':          [[{text:'עובדיה א, א — כא'}], []],
+    'אחרי מות':       [[{text:'יחזקאל כב, א — טז'}], []],
+    'קדושים':         [[{text:'יחזקאל כב, א — טז'}], []],
+    'אחרי מות־קדושים':[[{text:'יחזקאל כב, א — טז'}], []],
+    'shuva':          [[{text:'הושע יד, ב — י; יואל ב, טו — כז; מיכה ז, יח — כ', open:'שובה ישראל · ומוסיפים "מי אל כמוך"'}], []]
   };
 
   var LABEL = {
     rosh_chodesh:'שבת ראש חודש', machar_chodesh:'מחר חודש',
     shekalim:'פרשת שקלים', zachor:'פרשת זכור', para:'פרשת פרה',
     hachodesh:'פרשת החודש', hagadol:'שבת הגדול', shuva:'שבת שובה',
-    chanuka1:'שבת חנוכה', chanuka2:'שבת חנוכה (שנייה)'
+    chanuka1:'שבת חנוכה', chanuka2:'שבת חנוכה (שנייה)', pinchas3w:'בין המצרים'
   };
+
+
+  /* ---------- 1.1: מילות הפתיחה — "מה מפטירים" — לפי פסוק ההתחלה ---------- */
+  var OPEN = {
+    'ישעיהו מב, ה':'כה אמר האל ה׳', 'ישעיהו נד, א':'רני עקרה', 'ישעיהו מ, כז':'למה תאמר יעקב',
+    'מלכים ב ד, א':'ואשה אחת מנשי בני הנביאים', 'מלכים א א, א':'והמלך דוד זקן', 'מלאכי א, א':'משא דבר ה׳',
+    'הושע יב, יג':'ויברח יעקב', 'הושע יא, ז':'ועמי תלואים', 'עובדיה א, א':'חזון עובדיה',
+    'עמוס ב, ו':'כה אמר ה׳ על שלשה פשעי ישראל', 'מלכים א ג, טו':'ויקץ שלמה', 'יחזקאל לז, טו':'ויהי דבר ה׳ אלי לאמר · ואתה בן אדם קח לך עץ אחד',
+    'מלכים א ב, א':'ויקרבו ימי דוד', 'ישעיהו כז, ו':'הבאים ישרש יעקב', 'ירמיהו א, א':'דברי ירמיהו',
+    'יחזקאל כח, כה':'כה אמר ה׳ אלקים בקבצי את בית ישראל', 'ירמיהו מו, יג':'הדבר אשר דבר ה׳ אל ירמיהו הנביא',
+    'שופטים ד, ד':'ודבורה אשה נביאה', 'שופטים ה, א':'ותשר דבורה', 'ישעיהו ו, א':'בשנת מות המלך עזיהו',
+    'ירמיהו לד, ח':'הדבר אשר היה אל ירמיהו', 'מלכים א ה, כו':'וה׳ נתן חכמה לשלמה', 'יחזקאל מג, י':'אתה בן אדם הגד את בית ישראל',
+    'מלכים א יח, א':'ויהי ימים רבים', 'מלכים א יח, כ':'וישלח אחאב', 'מלכים א ז, מ':'ויעש חירום',
+    'מלכים א ז, יג':'וישלח המלך שלמה', 'מלכים א ז, נא':'ותשלם כל המלאכה', 'ישעיהו מג, כא':'עם זו יצרתי לי',
+    'ירמיהו ז, כא':'עולותיכם ספו על זבחיכם', 'שמואל ב ו, א':'ויסף עוד דוד', 'מלכים ב ד, מב':'ואיש בא מבעל שלשה',
+    'מלכים ב ז, ג':'וארבעה אנשים היו מצורעים', 'עמוס ט, ז':'הלוא כבני כשיים', 'יחזקאל כב, א':'התשפט התשפט את עיר הדמים',
+    'יחזקאל כ, ב':'התשפט אתם', 'יחזקאל מד, טו':'והכהנים הלוים', 'ירמיהו לב, ו':'ויאמר ירמיהו',
+    'ירמיהו טז, יט':'ה׳ עזי ומעזי', 'הושע ב, א':'והיה מספר בני ישראל', 'שופטים יג, ב':'ויהי איש אחד מצרעה',
+    'זכריה ב, יד':'רני ושמחי', 'יהושע ב, א':'וישלח יהושע', 'שמואל א יא, יד':'ויאמר שמואל אל העם',
+    'שופטים יא, א':'ויפתח הגלעדי', 'מיכה ה, ו':'והיה שארית יעקב', 'מלכים א יח, מו':'ויד ה׳ היתה אל אליהו',
+    'ירמיהו ב, ד':'שמעו דבר ה׳', 'ישעיהו א, א':'חזון ישעיהו', 'ישעיהו מ, א':'נחמו נחמו עמי',
+    'ישעיהו מט, יד':'ותאמר ציון', 'ישעיהו נד, יא':'עניה סוערה', 'ישעיהו נא, יב':'אנכי אנכי הוא מנחמכם',
+    'ישעיהו ס, א':'קומי אורי', 'ישעיהו סא, י':'שוש אשיש', 'ישעיהו נה, ו':'דרשו ה׳ בהמצאו',
+    'הושע יד, ב':'שובה ישראל', 'שמואל ב כב, א':'וידבר דוד', 'יהושע א, א':'ויהי אחרי מות משה',
+    'ישעיהו סו, א':'השמים כסאי', 'שמואל א כ, יח':'מחר חודש', 'מלכים ב יב, א':'בן שבע שנים יהואש',
+    'מלכים ב יא, יז':'ויכרת יהוידע את הברית', 'שמואל א טו, א':'ויאמר שמואל אל שאול · פקדתי',
+    'יחזקאל לו, טז':'בית ישראל יושבים על אדמתם', 'יחזקאל מה, טז':'כל העם הארץ', 'יחזקאל מה, יח':'כה אמר ה׳ אלקים בראשון באחד לחודש',
+    'מלאכי ג, ד':'וערבה לה׳'
+  };
+  /** מילות הפתיחה לפי הפסוק הראשון של ההפטרה */
+  function opening(src){
+    var first = String(src || '').split(/\s*[—;]\s*/)[0].trim();
+    return OPEN[first] || null;
+  }
 
   /** מנקה "פרשת", גרשיים וסימני חיבור, כדי שההתאמה תעבוד תמיד */
   function normalize(name){
@@ -108,6 +153,54 @@
       .replace(/[\u05F3'`]/g, '')
       .replace(/\s*[-־–—]\s*/g, '־')
       .trim();
+  }
+
+  function alts(key, idx, main){
+    var a = (ALT[key] && ALT[key][idx]) || [];
+    return a.filter(function(x){ return x.text !== main; })
+            .map(function(x){ return { text: x.text, open: x.open || opening(x.text) || x.text }; });
+  }
+  /** שורת "מנהגים נוספים" לתצוגה */
+  function altLine(r){
+    if (!r || !r.alt || !r.alt.length) return '';
+    return 'בקצת קהילות נוהגים לומר:\n' + r.alt.map(function(x){ return x.open + ' (' + x.text + ')'; }).join('\n');
+  }
+
+  /* ---------- 1.2: איזו שבת מיוחדת — לפי תאריך (לכל המסכים) ----------
+     parts(date) → {month:"כסלו", day:25}  (שם החודש בעברית) */
+  var MO = {"תשרי":1,"חשון":2,"חשוון":2,"מרחשון":2,"מרחשוון":2,"כסלו":3,"כסליו":3,"טבת":4,"שבט":5,"אדר":6,
+            "אדר א׳":6,"אדר א'":6,"אדר א":6,"אדר ב׳":7,"אדר ב'":7,"אדר ב":7,"ניסן":8,"אייר":9,"סיון":10,"סיוון":10,"תמוז":11,"אב":12,"אלול":13};
+  function noon(d, a){ return new Date(d.getFullYear(), d.getMonth(), d.getDate() + (a || 0), 12, 0, 0); }
+  function specialFor(sat, partsFn, parasha){
+    function hp(d){ var p = partsFn(d) || {}; var nm = String(p.month || '').trim(); return { name: nm, m: MO[nm] || 0, day: +p.day || 0 }; }
+    function findDay(from, days, test){ for (var i = 0; i < days; i++){ var d = noon(from, i); if (test(hp(d))) return d; } return null; }
+    function isAdarMain(q){ return (q.m === 6 && q.name === 'אדר') || q.m === 7; }
+    function chan(d){ var q = hp(d); if (q.m === 3 && q.day >= 25) return q.day - 24;
+      if (q.m === 4){ var k = hp(noon(d, -q.day)); var n = (k.day - 24) + q.day; return n <= 8 ? n : 0; } return 0; }
+    var p = hp(sat), sp = null, ch = chan(sat);
+    if (ch) sp = (ch === 8 && chan(noon(sat, -7)) === 1) ? 'chanuka2' : 'chanuka1';
+    else if (p.m === 1 && p.day >= 3 && p.day <= 9) sp = 'shuva';
+    else {
+      if (findDay(sat, 7, function(q){ return isAdarMain(q) && q.day === 1; })) sp = 'shekalim';
+      else if (findDay(noon(sat, 1), 6, function(q){ return isAdarMain(q) && q.day === 14; })) sp = 'zachor';
+      else if (findDay(sat, 7, function(q){ return q.m === 8 && q.day === 1; })) sp = 'hachodesh';
+      else if (findDay(noon(sat, 7), 7, function(q){ return q.m === 8 && q.day === 1; })) sp = 'para';
+      else if (findDay(noon(sat, 1), 7, function(q){ return q.m === 8 && q.day === 15; })) sp = 'hagadol';
+      else if (p.day === 30 || p.day === 1) sp = 'rosh_chodesh';
+      else { var su = hp(noon(sat, 1)); if (su.day === 30 || su.day === 1) sp = 'machar_chodesh'; }
+    }
+    /* פינחס שחל אחרי י״ז בתמוז — "דברי ירמיהו" */
+    if (!sp && normalize(parasha) === 'פינחס' && ((p.m === 11 && p.day >= 17) || p.m === 12)) sp = 'pinchas3w';
+    return sp;
+  }
+  /** הכול בקריאה אחת: ההפטרה לשבת נתונה */
+  function forDate(sat, parasha, nusach, partsFn){
+    var sp = null; try { sp = partsFn ? specialFor(sat, partsFn, parasha) : null; } catch (e) {}
+    var o = { nusach: nusach };
+    var r = get(parasha, sp ? { nusach: nusach, special: sp } : o);
+    if (!r && sp) r = get('', { nusach: nusach, special: sp });
+    if (r) r.line2 = altLine(r);
+    return r;
   }
 
   /**
@@ -120,17 +213,17 @@
     var idx = (opts.nusach === 'sefard') ? 1 : 0;
 
     if (opts.special && SPECIAL[opts.special]) {
-      return { text: SPECIAL[opts.special][idx], source: LABEL[opts.special] };
+      var t0 = SPECIAL[opts.special][idx]; return { text: t0, open: opening(t0), source: LABEL[opts.special], alt: alts(opts.special, idx, t0) };
     }
     var key = normalize(parasha);
-    if (P[key]) return { text: P[key][idx], source: null };
+    if (P[key]) return { text: P[key][idx], open: opening(P[key][idx]), source: null, alt: alts(key, idx, P[key][idx]) };
 
     /* פרשה כפולה שנכתבה בסדר הפוך או עם מפריד אחר */
     for (var k in P) {
-      if (normalize(k) === key) return { text: P[k][idx], source: null };
+      if (normalize(k) === key) return { text: P[k][idx], open: opening(P[k][idx]), source: null, alt: alts(k, idx, P[k][idx]) };
     }
     return null;
   }
 
-  root.NatiHaftara = { get: get, normalize: normalize, TABLE: P, SPECIAL: SPECIAL };
+  root.NatiHaftara = { get: get, forDate: forDate, specialFor: specialFor, altLine: altLine, normalize: normalize, opening: opening, TABLE: P, SPECIAL: SPECIAL, ALT: ALT, OPEN: OPEN, VERSION: '1.2' };
 })(typeof window !== 'undefined' ? window : globalThis);

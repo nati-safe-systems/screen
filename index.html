@@ -82,6 +82,11 @@ body,html{height:100vh;width:100vw;overflow:hidden;background:#000;display:flex;
 .sho-clock .sc-sec{font-size:0.45em;color:#ffd36b;margin-right:0.15em;vertical-align:0.55em;letter-spacing:1px;text-shadow:0 0 18px rgba(255,200,90,0.5);}
 .sho-clock .sc-date{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:2.5vw;color:#ffcc00;margin-top:0.4vh;letter-spacing:1px;text-shadow:0 3px 16px rgba(0,0,0,0.8);}
 .sho-clock .sc-chag{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:1.7vw;color:#ffe0a0;margin-top:0.4vh;letter-spacing:2px;text-shadow:0 0 14px rgba(255,200,90,0.4),0 3px 12px rgba(0,0,0,0.8);}
+.sho-haft{margin:-2.2vh 0 2.6vh;text-align:center;color:#ffe9b8;text-shadow:0 3px 14px rgba(0,0,0,.85);line-height:1.25;max-width:80vw}
+.sho-haft .hk{font-size:1.25vw;letter-spacing:3px;opacity:.85}
+.sho-haft .ho{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:2.3vw}
+.sho-haft .hs{font-size:1.15vw;opacity:.8;margin-top:.3vh}
+.sho-haft .ha{font-size:1vw;opacity:.7;margin-top:.4vh;text-wrap:balance}
 .sho-parasha{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:3.4vw;color:#ffe9b8;letter-spacing:3px;margin:-1.5vh 0 3vh;text-shadow:0 0 22px rgba(255,200,90,0.35),0 4px 18px rgba(0,0,0,0.85);}
 .sho-greeting{font-size:10vw;font-family:"Frank Ruhl Libre",serif;font-weight:900;color:#ffcc00;text-shadow:0 0 50px rgba(255,190,70,0.4),0 8px 40px rgba(0,0,0,0.85);margin-bottom:3vh;line-height:1;margin-top:11vh;}
 .sho-card{background:rgba(6,10,22,0.62);border:2px solid rgba(255,204,0,0.85);border-radius:26px;padding:3vh 5vw;backdrop-filter:blur(14px);min-width:40vw;box-shadow:0 20px 70px rgba(0,0,0,0.6),inset 0 0 40px rgba(255,204,0,0.06);}
@@ -883,6 +888,7 @@ body.ads-bottom .ad-slide video.ad-vid{width:auto;height:17vh;max-width:60%;obje
 <script src="nsf-zmsel.js?v=1.0-181026"></script>
 <script src="nsf-music.js?v=1.6-211026"></script>
 <script src="nsf-highlight.js?v=1.1-231026"></script>
+<script src="haftara.js?v=1.2-051226"></script>
 <style id="arch-title">
 /* ===== כותרת הבניין — "שלט קשתי מוזהב" · 12.23 =====
    במקום פס בורדו מרובע לכל הרוחב: שלט יין כהה שיורד מראש המסך,
@@ -979,6 +985,7 @@ body.portrait #building-title .bt-orn.l{left:1vw}
   </div>
   <div class="sho-greeting" id="sho-greeting">שבת שלום</div>
   <div class="sho-parasha" id="sho-parasha" style="display:none;"></div>
+  <div class="sho-haft" id="sho-haft" style="display:none;"></div>
   <div class="sho-card">
     <div class="sho-card-title" id="sho-card-title">זמני שבת קודש</div>
     <div class="sho-row"><span id="sho-lbl-in">כניסת שבת</span><span class="sho-val" id="sho-in">--:--</span></div>
@@ -2107,6 +2114,7 @@ function parseDisplayConfig(raw){
     news:    c.news   !==undefined?!!c.news   :false,
     ads:     c.ads    !==undefined?!!c.ads    :false,
     rss_url: c.rss_url||"",
+    show_haft: c.show_haft||"",
     news_sources: Array.isArray(c.news_sources)?c.news_sources:[],
     ads_list:Array.isArray(c.ads_list)?c.ads_list:null,
     protected: c.protected,
@@ -4976,6 +4984,20 @@ function upd(){
     }
     if(_parTxt){ _parEl.textContent=_parTxt; _parEl.style.display="block"; }
     else{ _parEl.style.display="none"; }
+    /* 12.32: הפטרה — רק אם הופעלה באדמין (display_config.show_haft, ברירת מחדל כבוי) */
+    var esc=function(x){ return String(x==null?"":x).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); };
+    var _hfEl=document.getElementById("sho-haft"), _hfOn=window.DC&&DC.show_haft, _hf=null;
+    if(_hfEl){
+      if(_hfOn && isSh && !isCh && window.NatiHaftara){
+        try{ var _n0=new Date(), _sat=new Date(_n0.getFullYear(),_n0.getMonth(),_n0.getDate()+((6-_n0.getDay()+7)%7),12,0,0);
+             _hf=NatiHaftara.forDate(_sat,gwp()||"",DC.show_haft==="sefard"?"sefard":"ashkenaz",function(d){ return ghd(d); }); }catch(e){ _hf=null; }
+      }
+      if(_hf){
+        _sH(_hfEl,'<div class="hk">הפטרה'+(_hf.source?' · '+esc(_hf.source):'')+'</div><div class="ho">'+esc(_hf.open||_hf.text)+'</div>'+
+          (_hf.open?'<div class="hs">'+esc(_hf.text)+'</div>':'')+(_hf.line2?'<div class="ha">'+esc(_hf.line2).replace(/\n/g,"<br>")+'</div>':''));
+        _hfEl.style.display="block";
+      } else _hfEl.style.display="none";
+    }
     _sT("sho-card-title",isSh?"זמני שבת קודש":"זמני החג");
     _sT("sho-lbl-in",isSh?"כניסת שבת":"כניסת החג");
     _sT("sho-lbl-out",isSh?"צאת שבת":"צאת החג");
@@ -5558,7 +5580,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.31 · 02.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.32 · 05.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו

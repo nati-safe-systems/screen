@@ -3369,6 +3369,7 @@ setInterval(mkNextMinyan, 20000);
 '#rl .ann .k{font-size:calc(26px*var(--as,1));color:var(--dim);font-weight:600}',
 '#rl .ann .h{font-size:calc(58px*var(--as,1));font-weight:900;line-height:1.12;color:var(--ink);margin:8px 0}',
 '#rl .ann .b{font-size:calc(36px*var(--as,1));font-weight:700;color:var(--hi);line-height:1.25}',
+'#rl .ann .b.sm{font-size:calc(25px*var(--as,1));font-weight:500;line-height:1.4}',
 '#rl .ann img{max-width:100%;max-height:100%;object-fit:contain;margin:auto;border-radius:6px}',
 '#rl .ann .dots{display:flex;gap:10px;justify-content:center;margin-top:12px;min-height:12px}',
 '#rl .ann .dots span{width:12px;height:12px;border-radius:50%;background:var(--fr3);border:1px solid var(--fr1)}',
@@ -3571,8 +3572,8 @@ setInterval(mkNextMinyan, 20000);
     var a=[];
     /* 4.29: הלוח האוטומטי (לימוד יומי, מברכים, קידוש לבנה, הפטרה...) — ראשון בסבב */
     var nn=[]; try{ nn=(window.NatiAutoNotes && Z)?NatiAutoNotes.get(new Date(),Z):[]; }catch(e){}
-    nn.forEach(function(n){ if(n.big && n.glow) a.push({b:n.k,h:n.h,t:n.t,g:1}); });
-    nn.forEach(function(n){ if(n.big && !n.glow) a.push({b:n.k,h:n.h,t:n.t}); });
+    nn.forEach(function(n){ if(n.big && n.glow) a.push({b:n.k,h:n.h,t:n.t,g:1,sm:n.sm}); });
+    nn.forEach(function(n){ if(n.big && !n.glow) a.push({b:n.k,h:n.h,t:n.t,sm:n.sm}); });
     (ANN||[]).forEach(function(x){
       if(x.image_url) a.push({b:"הודעות",img:normImg(x.image_url)});
       else a.push({b:"הודעות",h:x.title||"",t:x.body||""});
@@ -3599,7 +3600,7 @@ setInterval(mkNextMinyan, 20000);
     set("rl-annf-b",E(s.b));
     var h = s.img ? '<img src="'+E(s.img)+'" alt="">'
       : (s.k?'<div class="k">'+E(s.k)+'</div>':'')+'<div class="h'+(s.g?' nsf-glow':'')+'">'+E(s.h).replace(/\n/g,"<br>")+'</div>'+
-        (s.t?'<div class="b">'+E(s.t).replace(/\n/g,"<br>")+'</div>':'');
+        (s.t?'<div class="b'+(s.sm?' sm':'')+'">'+E(s.t).replace(/\n/g,"<br>")+'</div>':'');
     if(set("rl-ann",h)) fit(document.getElementById("rl-ann"),"--as");
     set("rl-dots", a.length>1 ? a.map(function(_,i){ return '<span'+(i===slideI?' class="on"':'')+'></span>'; }).join("") : "");
   }
@@ -3716,7 +3717,7 @@ setInterval(mkNextMinyan, 20000);
 <script>/* בדיקה: ?clock=analog|both|digital&face=royal|skeleton|breguet|night */
 (function(){ var q=location.search, m=(q.match(/[?&]clock=([a-z]+)/)||[])[1], f=(q.match(/[?&]face=([a-z]+)/)||[])[1], o={};
   if(m) o.mode=m; if(f) o.face=f; window.NSF_CLOCK_URL=o; window.NSF_CLOCK=Object.assign({mode:"digital",face:"royal"},o); })();</script>
-<script src="haftara.js?v=1.0-021226"></script>
+<script src="haftara.js?v=1.2-051226"></script>
 <script src="nsf-luachsel.js?v=1.1-031226"></script>
 <script>
 /* =====================================================================
@@ -3975,12 +3976,12 @@ function hc_mevMolad(info){
   /* ---------------- הפטרה — לשבת הקרובה ---------------- */
   function haftaraFor(sat){
     if(!window.NatiHaftara) return null;
-    var sp=specialOf(sat);
     var par=(typeof PARASHA==="string")?PARASHA:"";
     try{
-      var r=NatiHaftara.get(par,{nusach:sefard()?"sefard":"ashkenaz",special:sp||undefined});
-      if(!r && sp) r=NatiHaftara.get("",{nusach:sefard()?"sefard":"ashkenaz",special:sp});
-      return r?{text:r.text,source:r.source,par:par}:null;
+      /* 4.57: מקור אחד לכל המסכים — haftara.js (שבת מיוחדת, פינחס בבין המצרים, מנהגים נוספים) */
+      var r=NatiHaftara.forDate?NatiHaftara.forDate(sat,par,sefard()?"sefard":"ashkenaz",function(d){ return NatiHebDate.parts(d); }):null;
+      if(!r){ var sp=specialOf(sat); r=NatiHaftara.get(par,{nusach:sefard()?"sefard":"ashkenaz",special:sp||undefined}); if(!r && sp) r=NatiHaftara.get("",{nusach:sefard()?"sefard":"ashkenaz",special:sp}); }
+      return r?{text:r.text,open:r.open||"",source:r.source,par:par,line2:r.line2||""}:null;
     }catch(e){ return null; }
   }
   /* 4.36: איזו שבת מיוחדת זו (לשבת נתונה) */
@@ -4121,7 +4122,7 @@ function hc_mevMolad(info){
     /* ---- הפטרה — מיום שישי עד מוצאי שבת, לפי נוסח בית הכנסת ---- */
     if(w===5 || (w===6 && !(afterTzeit && now.getHours()>=21))){
       var H=haftaraFor(w===5?tom:today);
-      if(H && H.text) out.push({s:"haft",k:"הפטרה",h:H.text,t:[H.source||"",H.par||""].filter(Boolean).join(" · "),big:true});
+      if(H && H.text) out.push({s:"haft",k:"הפטרה"+(H.source?" · "+H.source:""),h:H.open||H.text,t:(H.open?H.text:"")+(H.open&&H.par?" · ":"")+(H.par||"")+(H.line2?"\n"+H.line2:""),big:true,sm:1});
     }
 
     /* ---- ספירת העומר — נוסח מלא לפי נוסח בית הכנסת ---- */
@@ -4594,6 +4595,7 @@ function hc_mevMolad(info){
 '#hc .ann .h{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:calc(38px*var(--a,1));line-height:1.2;margin-top:6px;color:var(--ink)}',
 '#hc.c-mahogany .ann .h,#hc.c-walnut .ann .h{color:#f6e8c8}',
 '#hc .ann .b{font-size:calc(28px*var(--a,1));color:var(--ink);font-weight:700;margin-top:10px;line-height:1.4}',
+'#hc .ann .b.sm{font-size:calc(20px*var(--a,1));font-weight:500;margin-top:12px;line-height:1.45}',
 '#hc .ann .emp{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:calc(30px*var(--a,1));color:var(--ink);opacity:.38;letter-spacing:1px}',
 '#hc .ann img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px}',
 '#hc .yh{width:100%;display:flex;flex-direction:column;gap:calc(6px*var(--a,1))}',
@@ -4864,7 +4866,18 @@ function hc_mevMolad(info){
     });
     if(Zs && Zs.tzeitHakochavim!=null) h+='<div class="ln"><span>צאת השבת</span><b>'+fmtM(Zs.tzeitHakochavim,"tzeitHakochavim")+'</b></div>';
     if(Zs && Zs.tzeitRT!=null) h+='<div class="ln"><span>רבנו תם</span><b>'+fmtM(Zs.tzeitRT,"tzeitRT")+'</b></div>';
-    if(set("h-sbi",h)) fit(document.getElementById("h-sbi"),"--k");
+    /* 4.55: אם רשימות המניינים לא נכנסות בגודל קריא — רק הזמנים (המניינים מופיעים ממילא בחלונות הגדולים) */
+    var hT='', hd0=h.indexOf('<div class="ln">');
+    hT=h.slice(0,hd0<0?0:hd0);
+    if(Zf && Zf.candleLighting!=null) hT+='<div class="ln"><span>הדלקת נרות</span><b>'+fmtM(Zf.candleLighting,"candleLighting")+'</b></div>';
+    if(Zs && Zs.tzeitHakochavim!=null) hT+='<div class="ln"><span>צאת השבת</span><b>'+fmtM(Zs.tzeitHakochavim,"tzeitHakochavim")+'</b></div>';
+    if(Zs && Zs.tzeitRT!=null) hT+='<div class="ln"><span>רבנו תם</span><b>'+fmtM(Zs.tzeitRT,"tzeitRT")+'</b></div>';
+    var sbEl=document.getElementById("h-sbi");
+    if(sbEl && sbEl.__full!==h){
+      sbEl.__full=h; set("h-sbi",h); fit(sbEl,"--k");
+      var kk=parseFloat(sbEl.style.getPropertyValue("--k")||"1");
+      if(kk<0.8 && h!==hT){ sbEl.__h=null; set("h-sbi",hT); fit(sbEl,"--k"); }
+    }
     var par=(typeof PARASHA==="string"&&PARASHA)?PARASHA:"";
     set("h-sb-b",par?("שבת "+E(par)):"שבת קודש");
     return {Zf:Zf,Zs:Zs};
@@ -4918,8 +4931,8 @@ function hc_mevMolad(info){
   /* 4.33: שני לוחות נפרדים — הלוח היומי (אוטומטי) והלוח של הקהילה (הודעות, אזכרות, פרנסים) */
   function slidesAuto(){
     var a=[];
-    NOTES.forEach(function(n){ if(n.big && n.glow) a.push({b:n.k,k:"",h:n.h,t:n.t,g:1}); });
-    NOTES.forEach(function(n){ if(n.big && !n.glow) a.push({b:n.k,k:"",h:n.h,t:n.t}); });
+    NOTES.forEach(function(n){ if(n.big && n.glow) a.push({b:n.k,k:"",h:n.h,t:n.t,g:1,sm:n.sm}); });
+    NOTES.forEach(function(n){ if(n.big && !n.glow) a.push({b:n.k,k:"",h:n.h,t:n.t,sm:n.sm}); });
     return a;
   }
   function slidesCom(){
@@ -4933,7 +4946,7 @@ function hc_mevMolad(info){
   var ROT={an:{i:0,at:0,key:""},cm:{i:0,at:0,key:""}};
   function slideHtml(s){
     return s.yahr?'<div class="yh">'+s.yahr.map(function(x){ return '<div class="yr'+(x.i===0?' td':'')+'"><span class="cn">🕯️</span><b>'+yLabel(x.y)+'</b><i>'+yWhen(x)+'</i>'+(x.y.note?'<small>'+E(x.y.note)+'</small>':'')+'</div>'; }).join("")+'</div>':
-          s.img?'<img src="'+E(s.img)+'" alt="">':(s.k?'<div class="k">'+E(s.k)+'</div>':'')+'<div class="h'+(s.g?' nsf-glow':'')+'">'+E(s.h).replace(/\n/g,"<br>")+'</div>'+(s.t?'<div class="b">'+E(s.t).replace(/\n/g,"<br>")+'</div>':'');
+          s.img?'<img src="'+E(s.img)+'" alt="">':(s.k?'<div class="k">'+E(s.k)+'</div>':'')+'<div class="h'+(s.g?' nsf-glow':'')+'">'+E(s.h).replace(/\n/g,"<br>")+'</div>'+(s.t?'<div class="b'+(s.sm?' sm':'')+'">'+E(s.t).replace(/\n/g,"<br>")+'</div>':'');
   }
   function rot(id,a,st,title){
     var key=a.map(function(s){ return (s.b||"")+"|"+(s.img||""); }).join("~");
@@ -5127,7 +5140,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.54 · 03.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.57 · 05.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
@@ -5475,6 +5488,7 @@ body.merkaz #nsf-slide.nsf-al::after{
     '#nsm.m-building .st{background:linear-gradient(180deg,#0b1330 0%,#132048 35%,#3a2a5c 62%,#7a4a52 82%,#c98a4e 100%)}',
     '#nsm.m-building .st:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 92%,rgba(255,177,90,.45),transparent 60%)}',
     '#nsm .bw{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}',
+    '#nsm .bw .blg{position:absolute;top:44px;right:60px;width:230px;max-height:280px;object-fit:contain;filter:drop-shadow(0 8px 24px rgba(0,0,0,.6))}',
     '#nsm .bw .bt{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:120px;color:#ffe9b0;direction:ltr;line-height:1;text-shadow:0 0 30px rgba(255,200,90,.45)}',
     '#nsm .bw .bdt{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:44px;color:#ffcc00;margin-top:6px}',
     '#nsm .bw .bg{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:180px;color:#ffcc00;line-height:1;margin-top:40px;text-shadow:0 0 50px rgba(255,190,70,.4),0 8px 40px rgba(0,0,0,.85)}',
@@ -5496,6 +5510,7 @@ body.merkaz #nsf-slide.nsf-al::after{
     var endLbl=(T.yt&&!T.sh)?"צאת החג":"צאת השבת";
     if(CFG.mode==="building"){
       return '<div class="st"><div class="bw">'+
+        ((window.SITE&&SITE.logo_url)?'<img class="blg" src="'+E(SITE.logo_url)+'" alt="">':'')+
         '<div class="bt" id="nsm-ck"></div><div class="bdt">'+E(hebDate(day))+'</div>'+
         '<div class="bg">'+E(T.greet)+'</div><div class="bp">'+E(T.sub)+'</div>'+
         (T.names.length?'<div class="bn">'+E(T.names.join(" · "))+'</div>':'')+
