@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.20 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.21 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -59,6 +59,7 @@
 //   • 3.20: הבית החכם של נתי (Home Assistant) — מנהל-על בלבד. "תדליק את האור בסלון", "מזגן 23",
 //     "מה המצב בבית?". מנעולים ואזעקה — רק אחרי אישור "כן"; כל השאר מיד.
 //     דורש סודות ב-Supabase: HA_URL (למשל https://xxx.duckdns.org:8123) ו-HA_TOKEN (Long-lived token).
+//   • 3.21: "בדיקת בית" — בדיקה מדויקת של החיבור ל-Home Assistant (בלי AI): האם הסודות נקלטו, ומה HA עונה.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -70,8 +71,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.20", VER_DATE = "06.12.26";
+const VER = "3.21", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "\"בדיקת בית\" — בדיקת החיבור ל-Home Assistant",
   "שליטה בבית החכם (Home Assistant) מהוואטסאפ — למנהל-על בלבד",
   "בוטלה מכסת ההודעות היומית ללקוחות — מדברים כמה שרוצים",
   "כשנתי עונה ללקוח — השיחה עוברת אליו עד \"סיום\", והבוט לא מתערב",
@@ -1392,6 +1394,26 @@ async function handle(m: Any, profile: string) {
   if (who.isSuper && /^(שיחות|שיחות היום|כל השיחות)$/.test(clean)) { await say(phone, await chatsText()); return; }
   const shm = clean.match(/^שיחה\s+(?:עם\s+)?\+?([\d\- ]{9,15})$/);
   if (who.isSuper && shm) { await say(phone, await threadText(normPhone(shm[1].replace(/\D/g, "")))); return; }
+
+  /* ===== 3.21: בדיקת בית ===== */
+  if (who.isSuper && /^(בדיקת בית|בדוק בית|בית בדיקה|ha|בדיקת ha)$/i.test(clean)) {
+    const L: string[] = ["🏠 *בדיקת חיבור ל-Home Assistant*", ""];
+    const envNames = (() => { try { return Object.keys(Deno.env.toObject()); } catch { return [] as string[]; } })().filter((k) => /^\s*HA/i.test(k) || /home|assist/i.test(k));
+    L.push(HA_URL ? `✅ HA_URL נקלט: ${HA_URL.replace(/^(https?:\/\/[^/]+).*$/, "$1")}` : "❌ HA_URL לא נקלט");
+    L.push(HA_TOKEN ? `✅ HA_TOKEN נקלט (${HA_TOKEN.length} תווים)` : "❌ HA_TOKEN לא נקלט");
+    if (envNames.some((k) => k !== "HA_URL" && k !== "HA_TOKEN")) L.push(`⚠️ נמצאו סודות בשם אחר: ${envNames.filter((k) => k !== "HA_URL" && k !== "HA_TOKEN").join(", ")} — השם צריך להיות בדיוק HA_URL / HA_TOKEN`);
+    if (HA_URL && !/^https?:\/\/[^/]+$/.test(HA_URL)) L.push("⚠️ בכתובת יש משהו אחרי הפורט (נתיב) — צריך רק https://שם.duckdns.org:8123");
+    if (HA_URL && HA_TOKEN) {
+      const t0 = Date.now();
+      try {
+        const r = await haFetch("/api/");
+        const b = await r.text().catch(() => "");
+        if (r.ok) { L.push(`✅ HA עונה (${Date.now() - t0}ms)`); HA_CACHE.at = 0; const st = await haStates().catch(() => null); L.push(st ? `✅ נמצאו ${st.length} מכשירים` : "⚠️ לא הצלחתי לקרוא מכשירים"); }
+        else L.push(r.status === 401 ? "❌ HA דחה את הטוקן (401) — צור טוקן חדש והדבק שוב" : `❌ HA ענה ${r.status}: ${clip(b, 120)}`);
+      } catch (e) { L.push(`❌ אין גישה לכתובת: ${clip(String((e as Error).message ?? e), 150)}\n(בדוק שהכתובת נפתחת מהסלולר בלי WiFi, ושהפורט פתוח בראוטר)`); }
+    } else L.push("", "אחרי שמוסיפים סודות ב-Supabase צריך לעשות Deploy מחדש לבוט.");
+    await say(phone, L.join("\n")); return;
+  }
 
   /* ===== 3.13: גרסה ===== */
   if (who.isSuper && /^(גרסה|גירסה|גרסא|איזו גרסה|מה הגרסה|version|ver)\??$/i.test(clean)) {
