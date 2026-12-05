@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.19 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.20 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -56,6 +56,9 @@
 //     עד שנתי כותב "סיום" (או "סיום 050..." כשיש כמה שיחות פתוחות) או אחרי שעתיים בלי הודעות.
 //   • 3.19: בלי מכסת הודעות ללקוח — מדברים כמה שרוצים. נשארה רק הגנה מהצפה אוטומטית
 //     (יותר מ-15 הודעות בדקה מאותו מספר = השהיה של 10 דקות + התראה לנתי), ובלי עצירה יומית כללית.
+//   • 3.20: הבית החכם של נתי (Home Assistant) — מנהל-על בלבד. "תדליק את האור בסלון", "מזגן 23",
+//     "מה המצב בבית?". מנעולים ואזעקה — רק אחרי אישור "כן"; כל השאר מיד.
+//     דורש סודות ב-Supabase: HA_URL (למשל https://xxx.duckdns.org:8123) ו-HA_TOKEN (Long-lived token).
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -67,8 +70,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.19", VER_DATE = "06.12.26";
+const VER = "3.20", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "שליטה בבית החכם (Home Assistant) מהוואטסאפ — למנהל-על בלבד",
   "בוטלה מכסת ההודעות היומית ללקוחות — מדברים כמה שרוצים",
   "כשנתי עונה ללקוח — השיחה עוברת אליו עד \"סיום\", והבוט לא מתערב",
   "תוקן סופית: הבוט ענה בברכה במקום תשובה לפונים חדשים — המודל לא תמך בצורת הבקשה",
@@ -322,6 +326,48 @@ const SCR_OPS = ["scr_message", "scr_clear", "scr_schedule", "scr_unschedule"];
 const ADM_OPS = ["wa_add", "wa_remove", "brain_add", "brain_remove", "contact_add", "contact_remove"];
 const MSG_OPS = ["notify"];
 const REM_OPS = ["reminder_add", "reminder_remove"];
+/* 3.20: Home Assistant */
+const HA_OPS = ["ha_call"];
+const HA_URL = (Deno.env.get("HA_URL") ?? "").replace(/\/+$/, ""), HA_TOKEN = Deno.env.get("HA_TOKEN") ?? "";
+const HA_DOMAINS = ["light", "switch", "climate", "cover", "fan", "media_player", "lock", "alarm_control_panel", "scene", "script", "vacuum", "input_boolean", "button", "sensor", "binary_sensor", "camera"];
+const HA_CONFIRM = ["lock", "alarm_control_panel"];   // מנעולים ואזעקה — רק אחרי "כן"
+let HA_CACHE: { at: number; list: Any[] } = { at: 0, list: [] };
+async function haFetch(path: string, init: Any = {}) {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), 9000);
+  try { return await fetch(HA_URL + path, { ...init, signal: c.signal, headers: { Authorization: "Bearer " + HA_TOKEN, "Content-Type": "application/json", ...(init.headers ?? {}) } }); }
+  finally { clearTimeout(t); }
+}
+async function haStates() {
+  if (!HA_URL || !HA_TOKEN) return null;
+  if (Date.now() - HA_CACHE.at < 20e3) return HA_CACHE.list;
+  const r = await haFetch("/api/states"); if (!r.ok) throw new Error("Home Assistant " + r.status);
+  const all = await r.json();
+  const list = all.filter((x: Any) => HA_DOMAINS.includes(String(x.entity_id).split(".")[0]))
+    .filter((x: Any) => !/^sensor\./.test(x.entity_id) || /temperature|humidity|battery|power|energy/.test(String(x.attributes?.device_class ?? "")))
+    .map((x: Any) => ({ id: x.entity_id, name: x.attributes?.friendly_name ?? x.entity_id, state: x.state,
+      extra: [x.attributes?.current_temperature != null ? "חדר " + x.attributes.current_temperature + "°" : "", x.attributes?.temperature != null ? "יעד " + x.attributes.temperature + "°" : "",
+        x.attributes?.brightness != null ? "בהירות " + Math.round(x.attributes.brightness / 2.55) + "%" : "", x.attributes?.unit_of_measurement ? x.attributes.unit_of_measurement : ""].filter(Boolean).join(" ") }));
+  HA_CACHE = { at: Date.now(), list }; return list;
+}
+async function haCall(o: Any) {
+  const [dom] = String(o.entity_id).split(".");
+  const domain = o.domain || dom, service = String(o.service || "");
+  if (!/^[a-z_]+$/.test(domain) || !/^[a-z_]+$/.test(service)) throw new Error("פעולה לא תקינה");
+  const body = { entity_id: o.entity_id, ...(o.data && typeof o.data === "object" ? o.data : {}) };
+  const r = await haFetch(`/api/services/${domain}/${service}`, { method: "POST", body: JSON.stringify(body) });
+  if (!r.ok) throw new Error("Home Assistant " + r.status + " " + clip(await r.text().catch(() => ""), 120));
+  HA_CACHE.at = 0;
+  const nm = HA_CACHE.list.find((x: Any) => x.id === o.entity_id)?.name ?? o.entity_id;
+  return `🏠 ${haVerb(domain, service, o.data)}: *${nm}*`;
+}
+function haVerb(d: string, s: string, data: Any) {
+  const t = data?.temperature != null ? ` ל-${data.temperature}°` : data?.brightness_pct != null ? ` ל-${data.brightness_pct}%` : data?.position != null ? ` ל-${data.position}%` : "";
+  const M: Any = { turn_on: "הופעל", turn_off: "כובה", toggle: "הוחלף מצב", open_cover: "נפתח", close_cover: "נסגר", stop_cover: "נעצר", set_cover_position: "הוזז",
+    set_temperature: "טמפרטורה הוגדרה", set_hvac_mode: "מצב הוגדר" + (data?.hvac_mode ? " (" + data.hvac_mode + ")" : ""), lock: "ננעל", unlock: "נפתח (מנעול)",
+    alarm_arm_away: "אזעקה דרוכה (מלא)", alarm_arm_home: "אזעקה דרוכה (בבית)", alarm_disarm: "אזעקה נוטרלה", media_play: "מנגן", media_pause: "הושהה", media_stop: "נעצר",
+    volume_set: "עוצמה הוגדרה", start: "התחיל", return_to_base: "חוזר לעגינה", press: "נלחץ" };
+  return (M[s] ?? `${d}.${s}`) + t;
+}
 
 /* ---------------- הקשר לבית הכנסת ---------------- */
 async function context(site: string) {
@@ -475,6 +521,7 @@ async function chatHistory(phone: string, current: string, from?: string) {
 /* ---------------- הסוכן ---------------- */
 async function agent(text: string, who: Any, file: { url: string; kind: string } | null, hist: string) {
   who.lastText = text;
+  if (who.isSuper && HA_URL && HA_TOKEN && who.ha === undefined) { try { who.ha = await haStates(); } catch (e) { who.ha = null; who.haErr = String((e as Error).message ?? e); } }
   const now = ilNow(), today = iso(now), days: string[] = [];
   for (let i = 0; i < 9; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); days.push(`${iso(d)} = יום ${DOW[d.getDay()]}${i === 0 ? " (היום)" : i === 1 ? " (מחר)" : ""}`); }
   const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
@@ -550,7 +597,16 @@ ${who.isSuper ? `- חשוב: wa_add *רק* כשנתי אמר במפורש באי
 - נמען: ברירת מחדל — השולח עצמו (בלי phone). ${who.isSuper ? "אתה מנהל-על: מותר גם לאחר — phone + name." : "מותר רק לעצמו. אם מבקשים לאחר — הסבר שרק מנהל-על יכול."}
 - שני זמנים שונים (שלישי 22:00 ורביעי 07:30) → שני reminder_add.
 - "מה התזכורות שלי?" → answer מהרשימה למטה. "תמחק תזכורת..." → reminder_remove (id מהרשימה).
-התזכורות הקיימות (מזהה | נמען | מתי | טקסט):
+${who.isSuper ? (who.ha ? `הבית החכם של נתי (Home Assistant) — מחובר. אתה *כן* שולט בו:
+- פעולה → ha_call (entity_id מהרשימה, service, data אם צריך). למשל light.turn_on {brightness_pct}, light/switch.turn_off, climate.set_temperature {temperature}, climate.set_hvac_mode {hvac_mode: cool/heat/off}, climate.turn_off, cover.open_cover / close_cover / set_cover_position {position}, media_player.media_pause / volume_set {volume_level 0-1}, scene.turn_on, script.turn_on, vacuum.start / return_to_base, lock.lock / lock.unlock, alarm_control_panel.alarm_arm_away / alarm_disarm.
+- "כבה הכל בסלון" → כמה ha_call. שם לא ברור → question עם האפשרויות. אל תמציא entity_id.
+- "מה המצב בבית / האם המזגן דולק / כמה מעלות" → answer מהרשימה (בלי ops).
+- אישור: מנעולים ואזעקה רק אחרי "כן" (המערכת דואגת). כל השאר מתבצע מיד — כתוב answer קצר.
+המכשירים (entity_id | שם | מצב):
+${who.ha.slice(0, 250).map((x: Any) => `${x.id} | ${x.name} | ${x.state}${x.extra ? " · " + x.extra : ""}`).join("\n")}
+` : who.haErr ? `הבית החכם (Home Assistant) מוגדר אבל לא עונה כרגע (${who.haErr}). אם נתי מבקש פעולה בבית — אמור לו שהבית לא זמין כרגע ושיבדוק שהמיני PC וה-HA פועלים.
+` : `הבית החכם (Home Assistant) עדיין לא מחובר לבוט. אם נתי מבקש לשלוט בבית — הסבר שצריך להוסיף ב-Supabase שני סודות: HA_URL ו-HA_TOKEN (פעם אחת), ואז זה יעבוד.
+`) : ""}התזכורות הקיימות (מזהה | נמען | מתי | טקסט):
 ${(who.rems ?? []).map((x: Any) => `${x.id} | ${x.name || x.phone} | ${remWhen(x)} | ${clip(x.text, 80)}`).join("\n") || "אין"}
 ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתרה/עלויות/קרדיט — אמור לו לכתוב *יתרה*; לפירוט לפי סוג ולפי איש קשר — *פירוט* / *פירוט היום* / *פירוט השבוע* (אל תגיד שזה לא מחובר).
 לידים: אפשר לכתוב *לידים* / *לידים היום* / *לידים מהחודש*.
@@ -565,7 +621,8 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
       input_schema: { type: "object", properties: {
         switch_to: { type: "string" }, answer: { type: "string" }, question: { type: "string" },
         ops: { type: "array", items: { type: "object", properties: {
-          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS, ...MSG_OPS, ...REM_OPS, "design"] },
+          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS, ...MSG_OPS, ...REM_OPS, ...HA_OPS, "design"] },
+          domain: { type: "string" }, service: { type: "string" }, entity_id: { type: "string" }, data: { type: "object" },
           id: { type: "string" }, date: { type: "string" }, time: { type: "string" }, zman: { type: "string", enum: Object.keys(ZM) }, offset: { type: "integer" },
           text: { type: "string" }, prayer: { type: "string", enum: Object.keys(PRAYERS) }, room_id: { type: "string" }, day_type: { type: "string", enum: Object.keys(DAYT) },
           label: { type: "string" }, date_from: { type: "string" }, date_to: { type: "string" }, title: { type: "string" }, body: { type: "string" },
@@ -664,6 +721,7 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
   const ids = C ? new Set([...C.rows, ...C.anns, ...C.spons, ...C.yahr].map((x: Any) => String(x.id))) : new Set();
   const rids = C ? new Set(C.rooms.map((r: Any) => String(r.id))) : new Set();
   const ops = (res.ops ?? []).filter((o: Any) => {
+    if (HA_OPS.includes(o.op)) return who.isSuper && !!HA_URL && (who.ha ?? []).some((x: Any) => x.id === o.entity_id) && !!o.service;
     if (MSG_OPS.includes(o.op)) return !!o.phone && !!String(o.text ?? "").trim();
     if (o.op === "reminder_remove") return (who.rems ?? []).some((x: Any) => String(x.id) === String(o.id));
     if (o.op === "reminder_add") {
@@ -709,6 +767,7 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
 }
 
 function describeAdmin(o: Any, who: Any) {
+  if (o.op === "ha_call") { const nm = (who.ha ?? []).find((x: Any) => x.id === o.entity_id)?.name ?? o.entity_id; return `🏠 ${haVerb(String(o.entity_id).split(".")[0], o.service, o.data)} — *${nm}*`; }
   const t = who.targets.find((x: Any) => x.key === o.target);
   if (o.op === "contact_add") return `📇 שמירה באנשי הקשר: *${o.name ?? ""}* ${o.phone}${o.note ? " · " + o.note : ""}\n(בלי הרשאה למסכים, ובלי לשלוח לו הודעה)`;
   if (o.op === "contact_remove") return `📇 מחיקה מאנשי הקשר: ${o.name ?? ""} ${o.phone}`;
@@ -1463,7 +1522,8 @@ async function handle(m: Any, profile: string) {
       const adm = P.ops.filter((o: Any) => ADM_OPS.includes(o.op));
       const msgs = P.ops.filter((o: Any) => MSG_OPS.includes(o.op));
       const rems = P.ops.filter((o: Any) => REM_OPS.includes(o.op));
-      const rest = P.ops.filter((o: Any) => !ADM_OPS.includes(o.op) && !MSG_OPS.includes(o.op) && !REM_OPS.includes(o.op));
+      const has = P.ops.filter((o: Any) => HA_OPS.includes(o.op));
+      const rest = P.ops.filter((o: Any) => !ADM_OPS.includes(o.op) && !MSG_OPS.includes(o.op) && !REM_OPS.includes(o.op) && !HA_OPS.includes(o.op));
       const done: string[] = [];
       if (rest.length) {
         const [kind, id] = String(P.target).split(":");
@@ -1476,6 +1536,7 @@ async function handle(m: Any, profile: string) {
       done.push(...await adminDone(adm, who));
       for (const o of msgs) done.push(await notify(o, who));
       for (const o of rems) done.push(await applyReminder(o, who));
+      for (const o of has) { if (!who.isSuper) continue; try { await haStates(); done.push(await haCall(o)); } catch (e) { done.push("❌ " + String((e as Error).message ?? e)); } }
       await say(phone, "✅ *בוצע*\n\n" + done.join("\n\n"));
       sess.acts = (sess.acts || 0) + done.length; await putSess();
     } catch (e) { await say(phone, "❌ לא בוצע: " + String((e as Error).message ?? e)); }
@@ -1489,6 +1550,15 @@ async function handle(m: Any, profile: string) {
     if (r.question && sess.menu) { sess.menu = false; await putSess(); }   /* שאלה עם מספרים — לא לבלבל עם התפריט */
     if (r.file) file = r.file;
     if (r.preview) await sendMedia(phone, r.preview, "🎨 העיצוב מוכן" + (r.ops.length ? " — אם הוא מוצא חן בעיניך, אשר בהודעה הבאה." : ""));
+    /* 3.20: בית חכם — פעולות רגילות מתבצעות מיד; מנעולים/אזעקה נשארים לאישור */
+    const haNow = r.ops.filter((o: Any) => HA_OPS.includes(o.op) && !HA_CONFIRM.includes(String(o.entity_id).split(".")[0]));
+    if (haNow.length) {
+      r.ops = r.ops.filter((o: Any) => !haNow.includes(o));
+      const res: string[] = [];
+      for (const o of haNow) { try { res.push(await haCall(o)); } catch (e) { res.push("❌ " + String((e as Error).message ?? e)); } }
+      if (!r.ops.length) { await say(phone, [r.answer, res.join("\n"), r.question ? "❓ " + r.question : ""].filter(Boolean).join("\n\n")); sess.acts = (sess.acts || 0) + haNow.length; await putSess(); return; }
+      await say(phone, res.join("\n"));
+    }
     if (!r.ops.length) {
       // הקובץ (שנשלח או שעוצב) נשמר להודעה הבאה — למשל אחרי "לאיזה מסך?"
       await saveState({ site_id: key || st.site_id || null, pending: file && (r.question || r.preview) ? { file } : null, pending_at: new Date().toISOString() });
@@ -1497,8 +1567,8 @@ async function handle(m: Any, profile: string) {
       return;
     }
     await saveState({ site_id: key, pending: { ops: r.ops, target: key, file }, pending_at: new Date().toISOString() });
-    const lines = r.ops.map((o: Any) => (ADM_OPS.includes(o.op) || MSG_OPS.includes(o.op) || REM_OPS.includes(o.op)) ? describeAdmin(o, who) : r.cur.kind === "screen" ? describeScreen(o, r.S) : describe(o, r.C)).join("\n\n");
-    await ask(phone, `${r.answer ? r.answer + "\n\n" : ""}${r.cur?.name && r.ops.some((o: Any) => !REM_OPS.includes(o.op) && !MSG_OPS.includes(o.op) && !ADM_OPS.includes(o.op)) ? `*${r.cur.name}* — ` : ""}זה מה שאשנה:\n\n${lines}${r.question ? "\n\n❓ " + r.question : ""}${r.dropped ? `\n\n(${r.dropped} הצעות לא ברורות הושמטו)` : ""}`, key);
+    const lines = r.ops.map((o: Any) => (ADM_OPS.includes(o.op) || MSG_OPS.includes(o.op) || REM_OPS.includes(o.op) || HA_OPS.includes(o.op)) ? describeAdmin(o, who) : r.cur.kind === "screen" ? describeScreen(o, r.S) : describe(o, r.C)).join("\n\n");
+    await ask(phone, `${r.answer ? r.answer + "\n\n" : ""}${r.cur?.name && r.ops.some((o: Any) => !REM_OPS.includes(o.op) && !MSG_OPS.includes(o.op) && !ADM_OPS.includes(o.op) && !HA_OPS.includes(o.op)) ? `*${r.cur.name}* — ` : ""}זה מה שאשנה:\n\n${lines}${r.question ? "\n\n❓ " + r.question : ""}${r.dropped ? `\n\n(${r.dropped} הצעות לא ברורות הושמטו)` : ""}`, key);
   } catch (e) {
     console.error(e);
     await say(phone, "⚠️ " + String((e as Error).message ?? e));
