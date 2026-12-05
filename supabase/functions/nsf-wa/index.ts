@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.12 · 05.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.13 · 05.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -41,6 +41,7 @@
 //     היעד הנוכחי (מסך/בית כנסת) נשמר רק בתוך השיחה הפעילה — שיחה חדשה מתחילה בלי יעד.
 //     "תוסיף את X למערכת" בלי שם מסך = איש קשר בלבד (wa_contacts): בלי הרשאה, בלי הודעה אליו.
 //     מורשה למסך רק כשהמסך נאמר במפורש בהודעה. דורש wa7.sql.
+//   • 3.13: "גרסה" — הבוט עונה איזו גרסה רצה, מתי עודכנה ומה חדש בה.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -51,6 +52,15 @@
 // =====================================================================
 
 const MODEL = "claude-sonnet-5-5";
+/* 3.13: גרסה — מתעדכן בכל עדכון */
+const VER = "3.13", VER_DATE = "05.12.26";
+const VER_NEW = [
+  "\"גרסה\" — מראה איזו גרסה רצה ומתי עודכנה",
+  "מנהל-על: בלי ברכה ותפריט, בלי \"האם אתה עדיין כאן\"",
+  "המסך הנוכחי נשמר רק בתוך השיחה — שיחה חדשה מתחילה נקייה",
+  "\"תוסיף את X למערכת\" בלי שם מסך = איש קשר בלבד, בלי הודעה אליו",
+];
+const BOOT = new Date();
 const ENV = (k: string) => Deno.env.get(k) ?? "";
 const AK = ENV("ANTHROPIC_API_KEY"), GK = ENV("GEMINI_API_KEY"), GM = ENV("GEMINI_MODEL") || "gemini-2.5-flash";
 const TW_SID = ENV("TWILIO_SID"), TW_TOKEN = ENV("TWILIO_TOKEN"), WA_FROM = ENV("WA_FROM").replace(/[^\d+]/g, "");
@@ -1184,6 +1194,13 @@ async function handle(m: Any, profile: string) {
     }
   }
 
+  /* ===== 3.13: גרסה ===== */
+  if (who.isSuper && /^(גרסה|גירסה|גרסא|איזו גרסה|מה הגרסה|version|ver)\??$/i.test(clean)) {
+    const fmt = (d: Date) => d.toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+    await say(phone, `🤖 *נתבוט · גרסה ${VER}*\n📅 עודכן: ${VER_DATE}\n🔄 השרת פועל מאז: ${fmt(BOOT)}\n\n*מה חדש בגרסה:*\n${VER_NEW.map((x) => "• " + x).join("\n")}`);
+    return;
+  }
+
   /* ===== 3.9: פקודות לנתי ===== */
   if (who.isSuper && /^פירוט( הוצאות| עלויות| יתרה)?( היום| מהשבוע| השבוע| החודש| מהחודש)?$/.test(clean)) {
     await say(phone, "⏳ אוסף נתונים מ-Twilio...");
@@ -1409,7 +1426,7 @@ Deno.serve(async (req) => {
     const how = await reach(ph, t, TPL_NOTICE, { "1": clip(t.replace(/\s*\n\s*/g, " "), 900) });
     return new Response(JSON.stringify({ ok: !!how, how }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
-  if (req.method === "GET") return new Response("nsf-wa 3.12 ok", { status: 200 });
+  if (req.method === "GET") return new Response(`nsf-wa ${VER} ok · ${VER_DATE}`, { status: 200 });
   if (req.method !== "POST") return new Response("", { status: 405 });
   const params = new URLSearchParams(await req.text());
   if (!(await validSig(req, params))) return new Response("bad sig", { status: 403 });
