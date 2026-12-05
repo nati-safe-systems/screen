@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>שיחות נתבוט</title>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F6EFE3;--card:#fff;--ink:#231A16;--mu:#6B5444;--wine:#5B1A26;--gold:#B8975A;--line:#E3D3B0;--in:#fff;--out:#DCF8C6}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Heebo,system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--wine);color:#FBF4E6;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+.top{display:flex;align-items:center;gap:10px}
+.bsd{font-weight:800;color:#E8C77A;font-size:13px}
+h1{margin:0;font-size:20px;font-weight:800;flex:1}
+.ver{font-size:11px;opacity:.75}
+button,select,input{font:inherit}
+.ib{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;min-height:40px;padding:0 12px;cursor:pointer}
+.bar{display:flex;gap:8px;margin-top:10px}
+.bar input{flex:1;border:0;border-radius:10px;padding:9px 12px;font-size:16px}
+.bar select{border:0;border-radius:10px;padding:0 8px;font-size:15px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:10px 14px 0;scrollbar-width:none}
+.chip{flex:none;border:1.5px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:700;cursor:pointer;min-height:36px}
+.chip.on{background:var(--wine);color:#fff;border-color:var(--wine)}
+.err{margin:10px 14px 0;background:#FFF2E0;border:1px solid #F0C27A;color:#7A4B12;border-radius:10px;padding:8px 12px;font-size:13px}
+#list{padding:10px 14px 40px;display:flex;flex-direction:column;gap:8px}
+.row{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;text-align:right;width:100%}
+.av{flex:none;width:44px;height:44px;border-radius:50%;background:#EADBC0;color:var(--wine);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
+.rb{flex:1}
+.r1{display:flex;justify-content:space-between;gap:8px}
+.nm{font-weight:800;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm{flex:none;font-size:12px;color:var(--mu)}
+.r2{display:flex;gap:6px;align-items:center;margin-top:2px;flex-wrap:wrap}
+.k{font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;background:#F1E6D2;color:#6B5444}
+.k.lead{background:#E4F2E7;color:#22663A}.k.new{background:#E6EEF8;color:#1F4E8C}.k.ho{background:#FBE3E3;color:#A11D1D}
+.lm{font-size:14px;color:var(--mu);margin-top:3px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cnt{font-size:12px;color:var(--mu)}
+#th{display:none;flex-direction:column;min-height:100vh}
+#th header .top h1{font-size:18px}
+.sub{font-size:13px;opacity:.85}
+#msgs{flex:1;padding:12px 12px 30px;display:flex;flex-direction:column;gap:6px;background:#ECE5DD}
+.d{align-self:center;font-size:12px;color:#5c5c5c;background:#E1F3FB;border-radius:8px;padding:2px 10px;margin:8px 0}
+.b{max-width:85%;padding:8px 12px 6px;border-radius:12px;white-space:pre-wrap;word-break:break-word;box-shadow:0 1px 1px rgba(0,0,0,.12);font-size:15px}
+.b.in{align-self:flex-start;background:var(--in)}
+.b.out{align-self:flex-end;background:var(--out)}
+.b small{display:block;text-align:left;font-size:11px;color:#777;margin-top:2px}
+.acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.acts a{color:#fff;background:rgba(255,255,255,.16);border-radius:10px;padding:7px 12px;text-decoration:none;font-size:14px;font-weight:700}
+#login{max-width:420px;margin:60px auto;padding:20px}
+#login .box{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px}
+#login input{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;margin:10px 0}
+#login button{width:100%;min-height:46px;border:0;border-radius:10px;background:var(--wine);color:#fff;font-weight:800;cursor:pointer}
+.empty{color:var(--mu);text-align:center;padding:40px 0}
+:focus-visible{outline:3px solid #E8C77A;outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="login" style="display:none">
+  <div class="bsd" style="text-align:right;color:var(--wine)">בס״ד</div>
+  <div class="box">
+    <h2 style="margin:0 0 4px">שיחות נתבוט</h2>
+    <div style="color:var(--mu);font-size:14px">קוד הגישה מופיע בסוף ההרצה של wa8.sql (או בטבלה nsf_config, בשורה chats_key).</div>
+    <label for="key" style="display:block;margin-top:12px;font-weight:700">קוד גישה</label>
+    <input id="key" autocomplete="off">
+    <button id="go">כניסה</button>
+    <div id="lerr" style="color:#A11D1D;margin-top:8px;font-size:14px"></div>
+  </div>
+</div>
+
+<div id="main" style="display:none">
+  <header>
+    <div class="top"><span class="bsd">בס״ד</span><h1>שיחות נתבוט</h1><button class="ib" id="rf" aria-label="רענון">↻</button></div>
+    <div class="ver">שיחות נתבוט · גרסה 1.0 · 06.12.26</div>
+    <div class="bar">
+      <input id="q" placeholder="חיפוש לפי שם, מספר או תוכן" aria-label="חיפוש">
+      <select id="days" aria-label="תקופה"><option value="2">יומיים</option><option value="7">שבוע</option><option value="30" selected>חודש</option><option value="90">3 חודשים</option></select>
+    </div>
+  </header>
+  <div class="chips" id="chips"></div>
+  <div id="errbox"></div>
+  <div id="list"></div>
+</div>
+
+<div id="th">
+  <header>
+    <div class="top"><button class="ib" id="back" aria-label="חזרה">→</button><h1 id="tn"></h1><button class="ib" id="trf" aria-label="רענון">↻</button></div>
+    <div class="sub" id="ts"></div>
+    <div class="acts" id="ta"></div>
+  </header>
+  <div id="msgs"></div>
+</div>
+
+<script>
+{
+const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
+let KEY = ""; try { KEY = localStorage.getItem("nsf_chats_key") || ""; } catch (e) {}
+let LIST = [], F = "all", CUR = null, timer = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const loc = (p) => "0" + String(p).replace(/^972/, "");
+const when = (iso) => { const d = new Date(iso), n = new Date(); const same = d.toDateString() === n.toDateString();
+  return same ? d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("he-IL", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }); };
+const FL = [["all", "הכל"], ["new", "פונים חדשים"], ["lead", "לידים"], ["auth", "מורשים"], ["contact", "אנשי קשר"], ["ho", "אצל נציג"]];
+
+async function api(q) {
+  const r = await fetch(FN + "?" + q + "&key=" + encodeURIComponent(KEY));
+  const j = await r.json().catch(() => ({ ok: false, err: "תגובה לא תקינה" }));
+  if (r.status === 403) throw new Error("403");
+  if (!j.ok) throw new Error(j.err || "שגיאה");
+  return j;
+}
+function showLogin(msg) { $("main").style.display = "none"; $("th").style.display = "none"; $("login").style.display = "block"; $("lerr").textContent = msg || ""; }
+$("go").addEventListener("click", async () => {
+  KEY = $("key").value.trim(); if (!KEY) return;
+  try { await api("chats=list&days=2"); try { localStorage.setItem("nsf_chats_key", KEY); } catch (e) {} $("login").style.display = "none"; openList(); }
+  catch (e) { $("lerr").textContent = e.message === "403" ? "קוד גישה שגוי" : "שגיאה: " + e.message; }
+});
+
+function kindOf(x) { if (x.handoff) return "ho"; if (x.kind === "ליד") return "lead"; if (x.kind === "מורשה" || x.kind === "מנהל-על") return "auth"; if (x.kind === "איש קשר") return "contact"; return "new"; }
+function drawChips() { $("chips").innerHTML = FL.map(([k, t]) => { const n = k === "all" ? LIST.length : LIST.filter((x) => kindOf(x) === k).length; return `<button class="chip${F === k ? " on" : ""}" data-f="${k}">${t} · ${n}</button>`; }).join(""); }
+function drawList() {
+  const q = $("q").value.trim();
+  const rows = LIST.filter((x) => F === "all" || kindOf(x) === F).filter((x) => !q || (x.name || "").includes(q) || loc(x.phone).includes(q.replace(/\D/g, "") || "~") || String(x.last_body || "").includes(q));
+  drawChips();
+  $("list").innerHTML = rows.length ? rows.map((x) => { const k = kindOf(x); const nm = x.name || loc(x.phone);
+    return `<button class="row" data-p="${esc(x.phone)}"><span class="av" aria-hidden="true">${esc(nm.replace(/^0/, "").slice(0, 1))}</span><span class="rb">
+      <span class="r1"><span class="nm">${esc(nm)}</span><span class="tm">${esc(when(x.last_at))}</span></span>
+      <span class="r2"><span class="k ${k === "lead" ? "lead" : k === "new" ? "new" : k === "ho" ? "ho" : ""}">${x.handoff ? "אצל נציג" : esc(x.kind)}</span>${x.name ? `<span class="cnt">${esc(loc(x.phone))}</span>` : ""}<span class="cnt">· ${x.n_in} נכנסות · ${x.n_out} יוצאות</span></span>
+      <span class="lm">${x.last_dir === "in" ? "" : "🤖 "}${esc(x.last_body || "")}</span></span></button>`; }).join("") : `<div class="empty">אין שיחות להצגה</div>`;
+}
+async function openList() {
+  $("th").style.display = "none"; $("main").style.display = "block"; CUR = null;
+  try { const j = await api("chats=list&days=" + $("days").value); LIST = j.list || [];
+    $("errbox").innerHTML = j.err ? `<div class="err">תקלה אחרונה בבוט: ${esc(j.err)}</div>` : ""; drawList(); }
+  catch (e) { if (e.message === "403") showLogin("קוד הגישה השתנה — הזן שוב"); else $("list").innerHTML = `<div class="empty">שגיאה בטעינה: ${esc(e.message)}</div>`; }
+  clearInterval(timer); timer = setInterval(() => { CUR ? openThread(CUR, true) : openList(); }, 20000);
+}
+async function openThread(p, keepScroll) {
+  CUR = p; $("main").style.display = "none"; $("th").style.display = "flex";
+  try {
+    const j = await api("chats=thread&phone=" + encodeURIComponent(p));
+    const nm = (j.who && j.who.name) || loc(p);
+    $("tn").textContent = nm; $("ts").textContent = loc(p) + (j.who ? " · " + j.who.kind : " · פונה חדש") + " · " + j.rows.length + " הודעות";
+    $("ta").innerHTML = `<a href="https://wa.me/${esc(p)}" target="_blank" rel="noopener">וואטסאפ ישיר מהמספר שלך</a><a href="tel:${esc(loc(p))}">חיוג · ${esc(loc(p))}</a>`;
+    let last = "", h = "";
+    for (const r of j.rows) { const d = new Date(r.created_at).toLocaleDateString("he-IL", { weekday: "long", day: "2-digit", month: "2-digit" });
+      if (d !== last) { h += `<div class="d">${esc(d)}</div>`; last = d; }
+      h += `<div class="b ${r.dir === "in" ? "in" : "out"}">${esc(r.body || "")}<small>${new Date(r.created_at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}${r.dir === "in" ? "" : " · נתבוט"}</small></div>`; }
+    $("msgs").innerHTML = h || `<div class="empty">אין הודעות</div>`;
+    if (!keepScroll) window.scrollTo(0, document.body.scrollHeight);
+  } catch (e) { $("msgs").innerHTML = `<div class="empty">שגיאה: ${esc(e.message)}</div>`; }
+}
+$("list").addEventListener("click", (e) => { const b = e.target.closest(".row"); if (b) openThread(b.dataset.p); });
+$("chips").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (b) { F = b.dataset.f; drawList(); } });
+$("q").addEventListener("input", drawList);
+$("days").addEventListener("change", openList);
+$("rf").addEventListener("click", openList);
+$("trf").addEventListener("click", () => openThread(CUR, true));
+$("back").addEventListener("click", openList);
+if (KEY) openList(); else showLogin();
+}
+</script>
+</body>
+</html>
