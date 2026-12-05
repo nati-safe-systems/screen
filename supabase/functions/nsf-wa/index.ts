@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.11 · 04.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.12 · 05.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -37,6 +37,10 @@
 //     ושורת יתרה בסיכום היומי. משתמש באותם TWILIO_SID/TWILIO_TOKEN — בלי מפתח חדש.
 //   • 3.11: "פירוט" — על מה הלך הכסף: לפי סוג (הודעות, תבניות, מדיה...), לפי קבוצה
 //     (אתה / מורשים / לקוחות ופונים) ולפי איש קשר עם שם. "פירוט היום" / "פירוט השבוע" / "פירוט" (החודש).
+//   • 3.12: מנהל-על — בלי ברכה ותפריט, בלי "האם אתה עדיין כאן"; ממשיכים לעבוד.
+//     היעד הנוכחי (מסך/בית כנסת) נשמר רק בתוך השיחה הפעילה — שיחה חדשה מתחילה בלי יעד.
+//     "תוסיף את X למערכת" בלי שם מסך = איש קשר בלבד (wa_contacts): בלי הרשאה, בלי הודעה אליו.
+//     מורשה למסך רק כשהמסך נאמר במפורש בהודעה. דורש wa7.sql.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -264,7 +268,7 @@ async function calendar(site: Any) {
 
 
 const SCR_OPS = ["scr_message", "scr_clear", "scr_schedule", "scr_unschedule"];
-const ADM_OPS = ["wa_add", "wa_remove", "brain_add", "brain_remove"];
+const ADM_OPS = ["wa_add", "wa_remove", "brain_add", "brain_remove", "contact_add", "contact_remove"];
 const MSG_OPS = ["notify"];
 const REM_OPS = ["reminder_add", "reminder_remove"];
 
@@ -377,7 +381,14 @@ async function applyScreen(id: string, ops: Any[]) {
 
 /* ---------------- ניהול מורשים ו"מוח" ---------------- */
 async function applyAdmin(o: Any, who: Any) {
-  const t = String(o.target ?? who.cur ?? ""); const [kind, id] = t.split(":");
+  if (o.op === "contact_add" || o.op === "contact_remove") {
+    if (!who.isSuper) throw new Error("רק מנהל-על יכול לשמור אנשי קשר");
+    const cp = normPhone(o.phone); if (!/^972\d{8,9}$/.test(cp)) throw new Error("מספר טלפון לא תקין: " + o.phone);
+    if (o.op === "contact_add") await db("wa_contacts", "POST", { phone: cp, name: o.name || null, note: o.note || null, updated_at: new Date().toISOString() }, { Prefer: "resolution=merge-duplicates,return=minimal" });
+    else await db(`wa_contacts?phone=eq.${cp}`, "DELETE");
+    return;
+  }
+  const t = String(o.target ?? ""); const [kind, id] = t.split(":");
   const tgt = who.targets.find((x: Any) => x.key === t);
   if (o.op === "brain_add" || o.op === "brain_remove") {
     if (!who.isSuper) throw new Error("רק מנהל-על יכול ללמד את הבוט");
@@ -412,6 +423,7 @@ async function chatHistory(phone: string, current: string, from?: string) {
 
 /* ---------------- הסוכן ---------------- */
 async function agent(text: string, who: Any, file: { url: string; kind: string } | null, hist: string) {
+  who.lastText = text;
   const now = ilNow(), today = iso(now), days: string[] = [];
   for (let i = 0; i < 9; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); days.push(`${iso(d)} = יום ${DOW[d.getDay()]}${i === 0 ? " (היום)" : i === 1 ? " (מחר)" : ""}`); }
   const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
@@ -436,7 +448,8 @@ ${days.join("\n")}
 היעדים שהשולח מורשה אליהם (מפתח | סוג | שם | תפקיד):
 ${targetsList}
 
-היעד הנוכחי: ${cur ? `${cur.key} — ${cur.name}` : "לא נבחר"}
+היעד הנוכחי: ${cur ? `${cur.key} — ${cur.name}` : "לא נבחר"}${who.isSuper ? `
+מנהל-על עובד על הרבה דברים. היעד הנוכחי רלוונטי *רק* לבקשות שנוגעות למסך. בקשה שלא קשורה למסך (תזכורת, הודעה, שאלה, אנשי קשר, לימוד) — בלי לציין את שם היעד ובלי לקשר אליו. אם הבקשה על מסך אחר — switch_to.` : ""}
 ${file ? `השולח צירף ${file.kind === "pdf" ? "קובץ PDF" : "תמונה"} (הקובץ כבר נשמר אצלנו). אתה *כן* מקבל קבצים ומעלה אותם למסכים — לעולם אל תכתוב שאינך מקבל קבצים.
 - לפעולה שמשתמשת בקובץ הוסף "use_file": true.
 - אם לא נבחר יעד ויש כמה — switch_to לפי השם, ואם לא ברור שאל (question) "לאיזה מסך להעלות?" עם השמות. הקובץ נשמר וישמש בתשובה הבאה.
@@ -467,7 +480,10 @@ ${cur?.kind === "site" ? SITE_RULES : cur?.kind === "screen" ? SCREEN_RULES : ""
 - אם לא נבחר יעד — אפשר בכל זאת לעצב (design לבד), ולשאול לאיזה מסך להעלות.
 
 ניהול מורשים:
-- "תוסיף את משה 0521234567 כגבאי/כעורך/כמנהל" → wa_add (phone, name, role editor/admin, target = מפתח היעד). רק מנהל היעד או מנהל-על. "תוריד/תסיר" → wa_remove.
+- "תוסיף את משה 0521234567 כגבאי/כעורך/כמנהל *של מסך/בית כנסת X*" → wa_add (phone, name, role editor/admin, target = מפתח היעד). רק מנהל היעד או מנהל-על. "תוריד/תסיר" → wa_remove.
+${who.isSuper ? `- חשוב: wa_add *רק* כשנתי אמר במפורש באיזה מסך/בית כנסת. לעולם אל תשייך אדם ליעד הנוכחי מעצמך.
+- "תוסיף את אבא שלי / את X למערכת / לאנשי הקשר / תכיר את X" בלי שם מסך → contact_add (phone, name, note אופציונלי). זה רק כדי שתכיר אותו בשם — בלי הרשאה, בלי הודעה אליו, ובלי לדבר איתו על מסכים. "תמחק/תשכח את X" → contact_remove.
+- אם לא ברור אם לשייך למסך — שאל ב-question, אל תנחש.` : ""}
 - ועד בית = מורשה על מסך בניין (target screen:...). גבאי = מורשה על בית כנסת (target site:...).
 - כמה יעדים לאותו אדם → wa_add לכל יעד. אחרי האישור המערכת שולחת לו *אוטומטית* הודעת פתיחה — אל תוסיף לזה notify.
 
@@ -608,7 +624,16 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
     }
     if (ADM_OPS.includes(o.op)) {
       if (o.op.startsWith("brain")) return who.isSuper && (o.op === "brain_remove" ? !!o.id : !!o.body);
-      o.target = o.target || cur?.key; return !!o.target && !!o.phone;
+      if (o.op.startsWith("contact")) return who.isSuper && !!o.phone;
+      if (who.isSuper && o.op === "wa_add") {
+        /* 3.12: מנהל-על — הוספה למסך רק אם המסך/בית הכנסת נאמר במפורש בהודעה. אחרת: איש קשר בלבד */
+        const tg = who.targets.find((x: Any) => x.key === o.target);
+        const said = String(who.lastText ?? "");
+        const named = !!tg && String(tg.name || "").split(/\s+/).filter((w: string) => w.length >= 3 && !/^(משפחת|בית|כנסת|בניין|רחוב)$/.test(w)).some((w: string) => said.includes(w));
+        if (!named) { o.op = "contact_add"; delete o.target; delete o.role; return !!o.phone; }
+      }
+      if (!who.isSuper) o.target = o.target || cur?.key;
+      return !!o.target && !!o.phone;
     }
     if (SCR_OPS.includes(o.op)) {
       if (cur?.kind !== "screen") return false;
@@ -633,6 +658,8 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
 
 function describeAdmin(o: Any, who: Any) {
   const t = who.targets.find((x: Any) => x.key === o.target);
+  if (o.op === "contact_add") return `📇 שמירה באנשי הקשר: *${o.name ?? ""}* ${o.phone}${o.note ? " · " + o.note : ""}\n(בלי הרשאה למסכים, ובלי לשלוח לו הודעה)`;
+  if (o.op === "contact_remove") return `📇 מחיקה מאנשי הקשר: ${o.name ?? ""} ${o.phone}`;
   if (o.op === "wa_add") return `👤 הוספת מורשה: *${o.name ?? ""}* ${o.phone} — ${o.role === "admin" ? "מנהל" : "עורך"} ב${t ? t.name : o.target}`;
   if (o.op === "wa_remove") return `👤 הסרת מורשה: ${o.phone} מ${t ? t.name : o.target}`;
   if (o.op === "brain_add") return `🧠 ללמוד (${o.scope || "all"}): *${o.title ?? ""}*\n${clip(o.body ?? "", 300)}`;
@@ -659,6 +686,8 @@ async function adminDone(adm: Any[], who: Any) {
     const how = await reach(p, welcome, TPL_WELCOME, { "1": nm, "2": places.join(", ") });
     out.push(how ? `📨 נשלחה ל${nm} הודעת פתיחה.` : `⚠️ הודעת פתיחה *לא נשלחה* ל${nm}: וואטסאפ מאפשר לעסק לפנות ראשון רק עם תבנית מאושרת, והיא עוד לא הוגדרה.\nבינתיים — שיכתבו "שלום" ל-058-7886408, ומשם הכל עובד.`);
   }
+  for (const o of adm.filter((x) => x.op === "contact_add")) out.push(`📇 *${o.name || o.phone}* נשמר באנשי הקשר. לא שויך לשום מסך ולא נשלחה לו הודעה.`);
+  for (const o of adm.filter((x) => x.op === "contact_remove")) out.push(`📇 ${o.name || o.phone} נמחק מאנשי הקשר.`);
   const rems = adm.filter((x) => x.op === "wa_remove");
   if (rems.length) out.push(`👤 הוסרו הרשאות:\n${rems.map((o) => `• ${o.phone} מ${tName(who, o.target)}`).join("\n")}`);
   const ba = adm.filter((x) => x.op === "brain_add");
@@ -787,6 +816,7 @@ async function whoIs(phone: string, profile: string) {
       else if (u.screen_id) targets.push({ key: "screen:" + u.screen_id, kind: "screen", id: String(u.screen_id), role: u.role, name: cn.find((n: Any) => String(n.screen_id) === String(u.screen_id))?.building_name ?? u.screen_id });
     }
     profile = us.find((u: Any) => u.name)?.name || "";   /* 3.8: שם רק מהרשימה שלנו, לא מפרופיל הוואטסאפ */
+    if (!profile) { const ct = await db(`wa_contacts?phone=eq.${enc(phone)}&select=name`).catch(() => []); profile = ct[0]?.name || ""; }   /* 3.12 */
     org = us.find((u: Any) => u.org)?.org || "";
   }
   const rems = await db(`wa_reminders?active=eq.true${isSuper ? "" : `&phone=eq.${enc(phone)}`}&select=*&order=id`).catch(() => []);
@@ -1097,7 +1127,7 @@ async function closeSess(phone: string, sess: Any, reason: string, bye: boolean)
   const st = (await db(`wa_state?phone=eq.${enc(phone)}&select=pending`).catch(() => []))[0];
   let canceled = false;
   if (st?.pending?.ops) canceled = true;
-  await db("wa_state", "POST", { phone, sess: { open: false, closed_at: new Date().toISOString() }, pending: null, updated_at: new Date().toISOString() }, { Prefer: "resolution=merge-duplicates,return=minimal" });
+  await db("wa_state", "POST", { phone, sess: { open: false, closed_at: new Date().toISOString() }, pending: null, site_id: null, updated_at: new Date().toISOString() }, { Prefer: "resolution=merge-duplicates,return=minimal" });
   if (bye) await say(phone, (canceled ? "הפעולה שחיכתה לאישור בוטלה, שום דבר לא השתנה.\n" : "") + "תודה ולהתראות 🙂 בכל פעם שתצטרך — פשוט כתוב לי.");
   if (sess.handoff) for (const s of SUPER) await say(s, `⏹ השיחה עם +${phone} נסגרה (${reason}).`).catch(() => {});
   await db("wa_sessions", "POST", { phone, started_at: sess.started ?? null, closed_at: new Date().toISOString(), reason, msgs: sess.n ?? 0, actions: sess.acts ?? 0, handoff: !!sess.handoff, canceled_pending: canceled }, { Prefer: "return=minimal" }).catch(() => {});
@@ -1109,6 +1139,8 @@ async function runIdle() {
   let n = 0;
   for (const r of rows) {
     const S = r.sess ?? {}; const last = new Date(S.last_in ?? 0).getTime(); if (!last) continue;
+    /* 3.12: מנהל-על — בלי "האם אתה עדיין כאן"; השיחה נסגרת בשקט אחרי שעה בלי הודעות (והיעד מתאפס) */
+    if (SUPER.includes(r.phone)) { if (Date.now() - last >= 60 * 60e3) { await closeSess(r.phone, S, "מנהל-על · שעה בלי הודעות", false); n++; } continue; }
     const mult = S.handoff ? 4 : 1;                     // שיחה אצל נציג — סבלנות ארוכה יותר
     if (!S.asked_at && Date.now() - last >= idle * mult * 60e3) {
       await touchSess(r.phone, { asked_at: new Date().toISOString() });
@@ -1128,7 +1160,8 @@ async function handle(m: Any, profile: string) {
   const who = await whoIs(phone, profile);
   const st = (await db(`wa_state?phone=eq.${enc(phone)}&select=*`))[0] ?? { phone };
   const saveState = (o: Any) => db("wa_state", "POST", { phone, ...o, updated_at: new Date().toISOString() }, { Prefer: "resolution=merge-duplicates,return=minimal" });
-  const fresh = st.updated_at && Date.now() - new Date(st.updated_at).getTime() < 12 * 3600e3;
+  /* 3.12: היעד נשמר רק בתוך שיחה פעילה — שיחה חדשה מתחילה נקייה */
+  const fresh = !!st.sess?.open && st.updated_at && Date.now() - new Date(st.updated_at).getTime() < 3 * 3600e3;
   who.cur = fresh && who.targets.some((t: Any) => t.key === st.site_id) ? st.site_id : (who.targets.length === 1 ? who.targets[0].key : "");
 
   const txt = (m.text?.body ?? "").trim();
@@ -1200,7 +1233,7 @@ async function handle(m: Any, profile: string) {
   // מעבר לנציג — מילה או בחירה בתפריט
   const menu = menuFor(who);
   const pick = sessOpen && S0.menu && /^\d{1,2}$/.test(clean) ? menu[Number(clean) - 1] : null;
-  if (/^(נציג|נציג אנושי|לדבר עם נציג|לדבר עם נתי|נתי|agent|human|person|representative)$/i.test(clean) || pick?.k === "human") {
+  if (!who.isSuper && (/^(נציג|נציג אנושי|לדבר עם נציג|לדבר עם נתי|נתי|agent|human|person|representative)$/i.test(clean) || pick?.k === "human")) {
     sess.handoff = true; sess.handoff_at = new Date().toISOString(); sess.menu = false;
     await putSess();
     const hrs = await agentHours();
@@ -1210,8 +1243,12 @@ async function handle(m: Any, profile: string) {
     await relayToAgent(phone, who, profile, m, txt && !pick ? txt : "(ביקש לדבר עם נציג)", true);
     return;
   }
-  // שיחה חדשה — ברכה אישית ותפריט
-  if (!sessOpen) {
+  // 3.12: מנהל-על — בלי ברכה ובלי תפריט. ממשיכים לעבוד (תפריט רק אם כותב "תפריט")
+  if (who.isSuper && !(sessOpen && pick) && !/^(תפריט|menu)$/i.test(clean)) {
+    sess.menu = false; await putSess();
+    if (!sessOpen && st.pending?.ops) await saveState({ pending: null });
+    if (greetOnly) { await say(phone, "כן נתי 🙂 במה נמשיך?"); return; }
+  } else if (!sessOpen) {
     sess.menu = true; await putSess();
     if (st.pending?.ops) await saveState({ pending: null });
     if (greetOnly || (!txt && m.type === "text")) { await say(phone, greeting(who, profile, EN) + "\n\n" + menuText(menu, EN)); return; }
@@ -1302,7 +1339,7 @@ async function handle(m: Any, profile: string) {
     }
     await saveState({ site_id: key, pending: { ops: r.ops, target: key, file }, pending_at: new Date().toISOString() });
     const lines = r.ops.map((o: Any) => (ADM_OPS.includes(o.op) || MSG_OPS.includes(o.op) || REM_OPS.includes(o.op)) ? describeAdmin(o, who) : r.cur.kind === "screen" ? describeScreen(o, r.S) : describe(o, r.C)).join("\n\n");
-    await ask(phone, `${r.answer ? r.answer + "\n\n" : ""}${r.cur?.name && !r.ops.every((o: Any) => REM_OPS.includes(o.op) || MSG_OPS.includes(o.op)) ? `*${r.cur.name}* — ` : ""}זה מה שאשנה:\n\n${lines}${r.question ? "\n\n❓ " + r.question : ""}${r.dropped ? `\n\n(${r.dropped} הצעות לא ברורות הושמטו)` : ""}`, key);
+    await ask(phone, `${r.answer ? r.answer + "\n\n" : ""}${r.cur?.name && r.ops.some((o: Any) => !REM_OPS.includes(o.op) && !MSG_OPS.includes(o.op) && !ADM_OPS.includes(o.op)) ? `*${r.cur.name}* — ` : ""}זה מה שאשנה:\n\n${lines}${r.question ? "\n\n❓ " + r.question : ""}${r.dropped ? `\n\n(${r.dropped} הצעות לא ברורות הושמטו)` : ""}`, key);
   } catch (e) {
     console.error(e);
     await say(phone, "⚠️ " + String((e as Error).message ?? e));
@@ -1372,7 +1409,7 @@ Deno.serve(async (req) => {
     const how = await reach(ph, t, TPL_NOTICE, { "1": clip(t.replace(/\s*\n\s*/g, " "), 900) });
     return new Response(JSON.stringify({ ok: !!how, how }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
-  if (req.method === "GET") return new Response("nsf-wa 3.11 ok", { status: 200 });
+  if (req.method === "GET") return new Response("nsf-wa 3.12 ok", { status: 200 });
   if (req.method !== "POST") return new Response("", { status: 405 });
   const params = new URLSearchParams(await req.text());
   if (!(await validSig(req, params))) return new Response("bad sig", { status: 403 });
