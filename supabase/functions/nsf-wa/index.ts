@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.21 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.22 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -60,6 +60,8 @@
 //     "מה המצב בבית?". מנעולים ואזעקה — רק אחרי אישור "כן"; כל השאר מיד.
 //     דורש סודות ב-Supabase: HA_URL (למשל https://xxx.duckdns.org:8123) ו-HA_TOKEN (Long-lived token).
 //   • 3.21: "בדיקת בית" — בדיקה מדויקת של החיבור ל-Home Assistant (בלי AI): האם הסודות נקלטו, ומה HA עונה.
+//   • 3.22: תיקון "פעולה לא תקינה" — שם הפעולה מתנקה (switch.turn_on → turn_on), התחום נלקח מהמכשיר;
+//     במכשירים רבים — קודם מה שאפשר להפעיל, החיישנים בסוף.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -71,8 +73,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.21", VER_DATE = "06.12.26";
+const VER = "3.22", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "תוקן: \"פעולה לא תקינה\" בהפעלת מכשירים בבית",
   "\"בדיקת בית\" — בדיקת החיבור ל-Home Assistant",
   "שליטה בבית החכם (Home Assistant) מהוואטסאפ — למנהל-על בלבד",
   "בוטלה מכסת ההודעות היומית ללקוחות — מדברים כמה שרוצים",
@@ -349,12 +352,17 @@ async function haStates() {
     .map((x: Any) => ({ id: x.entity_id, name: x.attributes?.friendly_name ?? x.entity_id, state: x.state,
       extra: [x.attributes?.current_temperature != null ? "חדר " + x.attributes.current_temperature + "°" : "", x.attributes?.temperature != null ? "יעד " + x.attributes.temperature + "°" : "",
         x.attributes?.brightness != null ? "בהירות " + Math.round(x.attributes.brightness / 2.55) + "%" : "", x.attributes?.unit_of_measurement ? x.attributes.unit_of_measurement : ""].filter(Boolean).join(" ") }));
+  const ord = (x: Any) => { const d = x.id.split(".")[0]; return ["sensor", "binary_sensor", "camera"].includes(d) ? 2 : ["scene", "script", "button"].includes(d) ? 1 : 0; };
+  list.sort((a: Any, b: Any) => ord(a) - ord(b));
   HA_CACHE = { at: Date.now(), list }; return list;
 }
 async function haCall(o: Any) {
-  const [dom] = String(o.entity_id).split(".");
-  const domain = o.domain || dom, service = String(o.service || "");
-  if (!/^[a-z_]+$/.test(domain) || !/^[a-z_]+$/.test(service)) throw new Error("פעולה לא תקינה");
+  const dom = String(o.entity_id ?? "").trim().split(".")[0];
+  let service = String(o.service || "").trim().toLowerCase().replace(/\s+/g, "_");
+  let domain = dom;
+  if (service.includes(".")) { const [d, sv] = service.split("."); service = sv; if (d === "homeassistant") domain = d; }
+  if (String(o.domain ?? "").trim().toLowerCase() === "homeassistant") domain = "homeassistant";
+  if (!/^[a-z_]+$/.test(domain) || !/^[a-z_]+$/.test(service)) throw new Error(`פעולה לא תקינה (${o.entity_id} · ${o.service})`);
   const body = { entity_id: o.entity_id, ...(o.data && typeof o.data === "object" ? o.data : {}) };
   const r = await haFetch(`/api/services/${domain}/${service}`, { method: "POST", body: JSON.stringify(body) });
   if (!r.ok) throw new Error("Home Assistant " + r.status + " " + clip(await r.text().catch(() => ""), 120));
@@ -600,12 +608,12 @@ ${who.isSuper ? `- חשוב: wa_add *רק* כשנתי אמר במפורש באי
 - שני זמנים שונים (שלישי 22:00 ורביעי 07:30) → שני reminder_add.
 - "מה התזכורות שלי?" → answer מהרשימה למטה. "תמחק תזכורת..." → reminder_remove (id מהרשימה).
 ${who.isSuper ? (who.ha ? `הבית החכם של נתי (Home Assistant) — מחובר. אתה *כן* שולט בו:
-- פעולה → ha_call (entity_id מהרשימה, service, data אם צריך). למשל light.turn_on {brightness_pct}, light/switch.turn_off, climate.set_temperature {temperature}, climate.set_hvac_mode {hvac_mode: cool/heat/off}, climate.turn_off, cover.open_cover / close_cover / set_cover_position {position}, media_player.media_pause / volume_set {volume_level 0-1}, scene.turn_on, script.turn_on, vacuum.start / return_to_base, lock.lock / lock.unlock, alarm_control_panel.alarm_arm_away / alarm_disarm.
+- פעולה → ha_call (entity_id מהרשימה בדיוק, service = רק שם הפעולה כמו turn_on — בלי הנקודה והתחום, data אם צריך). למשל light.turn_on {brightness_pct}, light/switch.turn_off, climate.set_temperature {temperature}, climate.set_hvac_mode {hvac_mode: cool/heat/off}, climate.turn_off, cover.open_cover / close_cover / set_cover_position {position}, media_player.media_pause / volume_set {volume_level 0-1}, scene.turn_on, script.turn_on, vacuum.start / return_to_base, lock.lock / lock.unlock, alarm_control_panel.alarm_arm_away / alarm_disarm.
 - "כבה הכל בסלון" → כמה ha_call. שם לא ברור → question עם האפשרויות. אל תמציא entity_id.
 - "מה המצב בבית / האם המזגן דולק / כמה מעלות" → answer מהרשימה (בלי ops).
 - אישור: מנעולים ואזעקה רק אחרי "כן" (המערכת דואגת). כל השאר מתבצע מיד — כתוב answer קצר.
 המכשירים (entity_id | שם | מצב):
-${who.ha.slice(0, 250).map((x: Any) => `${x.id} | ${x.name} | ${x.state}${x.extra ? " · " + x.extra : ""}`).join("\n")}
+${who.ha.filter((x: Any) => x.state !== "unavailable" || !/^(sensor|binary_sensor)\./.test(x.id)).slice(0, 320).map((x: Any) => `${x.id} | ${x.name} | ${x.state}${x.extra ? " · " + x.extra : ""}`).join("\n")}
 ` : who.haErr ? `הבית החכם (Home Assistant) מוגדר אבל לא עונה כרגע (${who.haErr}). אם נתי מבקש פעולה בבית — אמור לו שהבית לא זמין כרגע ושיבדוק שהמיני PC וה-HA פועלים.
 ` : `הבית החכם (Home Assistant) עדיין לא מחובר לבוט. אם נתי מבקש לשלוט בבית — הסבר שצריך להוסיף ב-Supabase שני סודות: HA_URL ו-HA_TOKEN (פעם אחת), ואז זה יעבוד.
 `) : ""}התזכורות הקיימות (מזהה | נמען | מתי | טקסט):
