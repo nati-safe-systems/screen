@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.28 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.29 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -75,6 +75,7 @@
 //     למורשים של המסך ("היי דודי, בוקר טוב 🙂 מסך השילוט ב... מנותק"), ומעדכן כשהוא חוזר.
 //     לא בלילה (22:00–07:00) ולא בשבת — ואם חזר בינתיים, לא נשלח כלום. "סטטוס מסכים".
 //     "בלי התראות מסכים" / "התראות מסכים" — ביטול/חידוש אישי. דורש wa10.sql.
+//   • 3.29: תיקון שגיאת TypeScript (נשאר מ-3.19) — עובר deno check נקי.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -86,7 +87,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.28", VER_DATE = "06.12.26";
+const VER = "3.29", VER_DATE = "06.12.26";
 const VER_NEW = [
   "התראה ללקוח כשמסך מתנתק (וכשהוא חוזר) · \"סטטוס מסכים\"",
   "לוג מפורט: מה היה ← מה נהיה, באיזה חדר, ומאיזה מכשיר",
@@ -1629,7 +1630,7 @@ async function handle(m: Any, profile: string) {
     const q = await strangerQuota(phone);
     if (q === "warn") { await say(phone, EN ? "Too many messages in a short time — I'll be back with you in a few minutes 🙏" : "התקבלו הרבה הודעות ברצף — אחזור אליך בעוד כמה דקות 🙏"); return; }
     if (q === "mute") return;
-    if (q === "budget") { await say(phone, EN ? "Thanks! Nati will get back to you soon. 052-7171280" : "תודה! נתי יחזור אליך בהקדם. אפשר גם להתקשר: 052-7171280"); await relayToAgent(phone, who, profile, m, txt); return; }
+    /* 3.19: אין יותר עצירה יומית ("budget") */
   }
   const wasAsked = !!S0.asked_at; delete sess.asked_at;
   const putSess = () => db("wa_state", "POST", { phone, sess, updated_at: new Date().toISOString() }, { Prefer: "resolution=merge-duplicates,return=minimal" });
