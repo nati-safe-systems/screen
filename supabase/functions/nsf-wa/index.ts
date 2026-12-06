@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.29 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.32 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -76,6 +76,13 @@
 //     לא בלילה (22:00–07:00) ולא בשבת — ואם חזר בינתיים, לא נשלח כלום. "סטטוס מסכים".
 //     "בלי התראות מסכים" / "התראות מסכים" — ביטול/חידוש אישי. דורש wa10.sql.
 //   • 3.29: תיקון שגיאת TypeScript (נשאר מ-3.19) — עובר deno check נקי.
+//   • 3.30: עוצמת המוזיקה במסכים — כל מורשה (גם עורך): "תנמיך", "ווליום 30", "תשתיק", "תחזיר מוזיקה".
+//     מתבצע מיד בלי אישור. בבית כנסת עם כמה מסכים — כולם, או מסך מסוים לפי שם.
+//   • 3.31: שליטה במסך הפיזי דרך Home Assistant (הדלקה/כיבוי/עוצמת המסך) — גם לעורכי המסך.
+//     נתי מחבר פעם אחת מסך שילוט לישויות שלו ב-HA ("חבר מסכים ל-HA" / "תקשר את X ל-..."),
+//     ומאז כל מורשה של המסך שולט רק בישויות של המסכים שלו.
+//   • 3.32: הרשאות שליטה במסך — לכל מסך ו/או לכל מורשה בנפרד: עוצמה / הדלקה-כיבוי / ניגון / הפעלה מחדש.
+//     ברירת מחדל: עוצמה בלבד. נתי קובע דרך הבוט ("תן לדודי גם הדלקה וכיבוי בתורה מציון 17").
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -87,8 +94,11 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.29", VER_DATE = "06.12.26";
+const VER = "3.32", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "הרשאות שליטה במסך לכל מסך/מורשה: עוצמה · הדלקה-כיבוי · ניגון · הפעלה מחדש (ברירת מחדל: עוצמה)",
+  "שליטה במסך עצמו (הדלקה/כיבוי/עוצמה) דרך Home Assistant — גם לעורכים",
+  "עוצמת המוזיקה במסכים — גם לעורכים: \"תנמיך\", \"ווליום 30\", \"תשתיק\"",
   "התראה ללקוח כשמסך מתנתק (וכשהוא חוזר) · \"סטטוס מסכים\"",
   "לוג מפורט: מה היה ← מה נהיה, באיזה חדר, ומאיזה מכשיר",
   "לוג עדכונים: \"לוג\" / \"לוג היום\" / \"מי עדכן את ...\"",
@@ -349,14 +359,67 @@ async function calendar(site: Any) {
 
 
 const SCR_OPS = ["scr_message", "scr_clear", "scr_schedule", "scr_unschedule"];
-const ADM_OPS = ["wa_add", "wa_remove", "brain_add", "brain_remove", "contact_add", "contact_remove"];
+/* 3.30: עוצמת מוזיקה/שמע במסכים — לכל מורשה, מיד */
+const AUD_OPS = ["audio"];
+const dcParse = (v: Any) => { try { return typeof v === "string" ? JSON.parse(v || "{}") : (v ?? {}); } catch { return {}; } };
+async function audioScreens(cur: Any) {
+  if (!cur) return [];
+  const q = cur.kind === "screen" ? `screens?screen_id=eq.${enc(cur.id)}` : `screens?site_id=eq.${enc(cur.id)}`;
+  return await db(`${q}&select=screen_id,building_name,purpose,display_config&order=building_name`).catch(() => []);
+}
+async function applyAudio(cur: Any, ops: Any[]) {
+  const scs = await audioScreens(cur); const out: string[] = [];
+  if (!scs.length) return ["❌ לא מצאתי מסכים ביעד הזה"];
+  for (const o of ops) {
+    const want = String(o.screen ?? "").trim();
+    const list = want ? scs.filter((x: Any) => String(x.building_name ?? x.screen_id).includes(want) || String(x.purpose ?? "").includes(want)) : scs;
+    if (!list.length) { out.push(`❌ לא מצאתי מסך בשם "${want}"`); continue; }
+    for (const sc of list) {
+      const dc = dcParse(sc.display_config); const before = dc.audio_volume != null ? +dc.audio_volume : 40;
+      let v = before;
+      if (o.volume != null && isFinite(+o.volume)) v = +o.volume;
+      if (o.delta != null && isFinite(+o.delta)) v = before + +o.delta;
+      v = Math.max(0, Math.min(100, Math.round(v)));
+      dc.audio_volume = v;
+      if (o.enabled === true || o.enabled === false) dc.audio_enabled = o.enabled;
+      await db(`screens?screen_id=eq.${enc(sc.screen_id)}`, "PATCH", { display_config: JSON.stringify(dc) }, { Prefer: "return=minimal" });
+      sc.display_config = JSON.stringify(dc);
+      const nm = sc.building_name || sc.screen_id;
+      out.push(o.enabled === false ? `🔇 *${nm}* — המוזיקה הושתקה` : o.enabled === true && o.volume == null && o.delta == null ? `🎵 *${nm}* — המוזיקה הופעלה (${v}%)` : `🔊 *${nm}* — עוצמה ${before}% ← ${v}%${o.enabled === true ? " · הופעלה" : ""}`);
+    }
+  }
+  out.push("המסכים יתעדכנו תוך דקה-שתיים.");
+  return out;
+}
+const ADM_OPS = ["wa_add", "wa_remove", "brain_add", "brain_remove", "contact_add", "contact_remove", "screen_link", "screen_unlink", "screen_perm"];
 const MSG_OPS = ["notify"];
 const REM_OPS = ["reminder_add", "reminder_remove"];
 /* 3.20: Home Assistant */
 const HA_OPS = ["ha_call"];
 const HA_URL = (Deno.env.get("HA_URL") ?? "").replace(/\/+$/, ""), HA_TOKEN = Deno.env.get("HA_TOKEN") ?? "";
-const HA_DOMAINS = ["light", "switch", "climate", "cover", "fan", "media_player", "lock", "alarm_control_panel", "scene", "script", "vacuum", "input_boolean", "button", "sensor", "binary_sensor", "camera"];
+const HA_DOMAINS = ["number", "select", "light", "switch", "climate", "cover", "fan", "media_player", "lock", "alarm_control_panel", "scene", "script", "vacuum", "input_boolean", "button", "sensor", "binary_sensor", "camera"];
 const HA_CONFIRM = ["lock", "alarm_control_panel"];   // מנעולים ואזעקה — רק אחרי "כן"
+/* 3.31: מסכי שילוט ↔ ישויות HA. nsf_config ha_screen_map = {"screen_id": ["media_player.x", ...]} */
+const HA_SCREEN_SERVICES = ["turn_on", "turn_off", "toggle", "volume_set", "volume_mute", "volume_up", "volume_down", "set_value", "press", "media_play", "media_pause", "media_stop", "select_option"];
+/* 3.32: הרשאות — nsf_config ha_screen_perms = {"phone|screen_id": [...]} ; "*" = כולם / כל המסכים */
+const SCR_PERMS: Record<string, string> = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
+const SCR_DEFAULT = ["volume"];
+function svcPerm(svc: string) { svc = String(svc).split(".").pop()!; return /^volume_|^set_value$/.test(svc) ? "volume" : /^(turn_on|turn_off|toggle)$/.test(svc) ? "power" : /^(media_|select_option)/.test(svc) ? "play" : svc === "press" ? "restart" : ""; }
+async function haScreenPerms(): Promise<Record<string, string[]>> { try { return JSON.parse(await cfgStr("ha_screen_perms", "{}")) || {}; } catch { return {}; } }
+function permsFor(P: Record<string, string[]>, phone: string, sid: string) {
+  return P[`${phone}|${sid}`] ?? P[`${phone}|*`] ?? P[`*|${sid}`] ?? P["*|*"] ?? SCR_DEFAULT;
+}
+async function haScreenMap(): Promise<Record<string, string[]>> { try { return JSON.parse(await cfgStr("ha_screen_map", "{}")) || {}; } catch { return {}; } }
+/* הישויות שמורשה (לא מנהל-על) רשאי לשלוט בהן — לפי המסכים שלו */
+async function screenHaFor(who: Any) {
+  const map = await haScreenMap(); if (!Object.keys(map).length) return [];
+  const scr = who.targets.filter((t: Any) => t.kind === "screen").map((t: Any) => ({ id: String(t.id), name: t.name }));
+  const sites = who.targets.filter((t: Any) => t.kind === "site").map((t: Any) => enc(String(t.id)));
+  if (sites.length) { const ss = await db(`screens?site_id=in.(${sites.join(",")})&select=screen_id,building_name,purpose`).catch(() => []); for (const x of ss) scr.push({ id: String(x.screen_id), name: x.building_name || x.purpose || x.screen_id }); }
+  const P = await haScreenPerms();
+  const out: Any[] = []; for (const sc of scr) { const perms = permsFor(P, who.phone, sc.id); if (!perms.length) continue; for (const e of map[sc.id] ?? []) out.push({ entity_id: e, screen: sc.name, screen_id: sc.id, perms }); }
+  return out;
+}
 let HA_CACHE: { at: number; list: Any[] } = { at: 0, list: [] };
 async function haFetch(path: string, init: Any = {}) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), 9000);
@@ -509,6 +572,18 @@ async function applyScreen(id: string, ops: Any[]) {
 
 /* ---------------- ניהול מורשים ו"מוח" ---------------- */
 async function applyAdmin(o: Any, who: Any) {
+  if (o.op === "screen_perm") {
+    if (!who.isSuper) throw new Error("רק מנהל-על");
+    const P = await haScreenPerms(); const sid = String(o.screen_id).replace(/^screen:/, "") || "*"; const ph = o.phone ? normPhone(String(o.phone)) : "*";
+    P[`${ph}|${sid}`] = [...new Set(o.perms as string[])];
+    await cfgSet("ha_screen_perms", JSON.stringify(P)); return;
+  }
+  if (o.op === "screen_link" || o.op === "screen_unlink") {
+    if (!who.isSuper) throw new Error("רק מנהל-על");
+    const map = await haScreenMap(); const sid = String(o.screen_id).replace(/^screen:/, "");
+    if (o.op === "screen_link") map[sid] = [...new Set([...(map[sid] ?? []), ...o.entity_ids])]; else delete map[sid];
+    await cfgSet("ha_screen_map", JSON.stringify(map)); return;
+  }
   if (o.op === "contact_add" || o.op === "contact_remove") {
     if (!who.isSuper) throw new Error("רק מנהל-על יכול לשמור אנשי קשר");
     const cp = normPhone(o.phone); if (!/^972\d{8,9}$/.test(cp)) throw new Error("מספר טלפון לא תקין: " + o.phone);
@@ -552,7 +627,12 @@ async function chatHistory(phone: string, current: string, from?: string) {
 /* ---------------- הסוכן ---------------- */
 async function agent(text: string, who: Any, file: { url: string; kind: string } | null, hist: string) {
   who.lastText = text;
+  if (who.isSuper) { who.haMap = await haScreenMap(); who.haPerms = await haScreenPerms(); }
   if (who.haUser && HA_URL && HA_TOKEN && who.ha === undefined) { try { who.ha = await haStates(); } catch (e) { who.ha = null; who.haErr = String((e as Error).message ?? e); } }
+  if (!who.haUser && HA_URL && HA_TOKEN && who.scrHa === undefined) {
+    who.scrHa = await screenHaFor(who).catch(() => []);
+    if (who.scrHa.length) { try { const st = await haStates(); who.scrHa = who.scrHa.map((x: Any) => ({ ...x, st: (st ?? []).find((y: Any) => y.id === x.entity_id) })); } catch (e) { who.scrHaErr = String((e as Error).message ?? e); } }
+  }
   const now = ilNow(), today = iso(now), days: string[] = [];
   for (let i = 0; i < 9; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); days.push(`${iso(d)} = יום ${DOW[d.getDay()]}${i === 0 ? " (היום)" : i === 1 ? " (מחר)" : ""}`); }
   const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
@@ -566,10 +646,17 @@ async function agent(text: string, who: Any, file: { url: string; kind: string }
     const gcal = (C?.cal || S?.cal) ? "" : await calendar({ lat: 31.7469, lng: 34.9881, candle_offset: 30 }).catch(() => "");
     const scopes = ["all", who.isSuper ? "super" : "", cur ? cur.key : "", cur?.kind === "site" ? "synagogues" : cur?.kind === "screen" ? "buildings" : ""].filter(Boolean);
     const know = await brain(scopes);
+    const aud = cur ? (await audioScreens(cur)).map((x: Any) => { const d = dcParse(x.display_config); return `${x.building_name || x.screen_id}${x.purpose ? " (" + x.purpose + ")" : ""}: מוזיקה ${d.audio_enabled ? "פועלת" : "כבויה"} · עוצמה ${d.audio_volume ?? 40}%`; }).join("\n") : "";
     const targetsList = who.targets.slice(0, 120).map((t: Any) => `${t.key} | ${t.kind === "site" ? "בית כנסת" : "בניין"} | ${t.name}${t.role === "admin" ? " | מנהל" : ""}`).join("\n");
 
     const system = `אתה "נתבוט" — העוזר החכם של נתי Safe מערכות, ומנהל את מערכת השילוט "נתי SAFE". כשמציגים את עצמך: "נתבוט · העוזר החכם של נתי Safe מערכות". אתה מדבר בוואטסאפ, בעברית, בחום ובקצרה, כמו מזכיר מקצועי ונעים.
 השולח: ${who.name || "משתמש"} · ${who.isSuper ? "מנהל-על (גישה לכל המערכת, כולל לימוד הבוט)" : "מורשה"}.
+${!who.haUser && (who.scrHa ?? []).length ? `*שליטה במסך עצמו* (Home Assistant) — רק בישויות ובהרשאות שברשימה → ha_call (entity_id, service). עוצמה: volume_set {volume_level 0–1} / volume_up / volume_down / volume_mute {is_volume_muted} / set_value {value}. הדלקה-כיבוי: turn_on / turn_off. ניגון: media_play / media_pause. הפעלה מחדש: press. מתבצע מיד.
+פעולה שאין עליה הרשאה → אל תשלח op; אמור בנימוס "אין לך הרשאה לזה — אפשר לבקש מנתי".
+${who.scrHa.map((x: Any) => `${x.entity_id} | ${x.st?.name ?? x.entity_id} | מסך: ${x.screen} | מותר: ${x.perms.map((k: string) => SCR_PERMS[k]).join(", ")} | מצב: ${x.st ? x.st.state + (x.st.extra ? " · " + x.st.extra : "") : "לא ידוע"}`).join("\n")}
+"תכבה/תדליק את המסך", "תנמיך את המסך" → כאן (המסך הפיזי). "תנמיך את המוזיקה" בלי מסך פיזי → op audio.
+` : ""}${!who.haUser && who.scrHaErr ? `שליטה במסך הפיזי לא זמינה כרגע (המערכת בבית לא עונה). אמור זאת אם מבקשים.\n` : ""}עוצמת שמע/מוזיקה במסכים — *אפשרי ומותר לכל מורשה (גם עורך)*. אל תגיד שאי אפשר. "ווליום/עוצמה/להנמיך/להגביר/חזק/חלש/להשתיק/בלי מוזיקה/תחזיר מוזיקה" → op "audio": volume (0–100) או delta (למשל -15 / +15 ל"קצת"), enabled true/false להפעלה/השתקה, screen = חלק משם המסך אם ביקשו מסך מסוים (אחרת כל מסכי היעד). מתבצע מיד, בלי אישור.
+${aud ? "מצב השמע עכשיו:\n" + aud : ""}
 ${who.isSuper ? "" : `מיקוד: דבר רק על מה שבהרשאה של השולח (המסכים שלו${who.haUser ? ", הבית החכם" : ""}, תזכורות לעצמו) ועל שירותי נתי Safe מערכות. נושאים אחרים (רפואה, משפט, כספים, עצות כלליות) — משפט אדיב אחד שזה לא התחום, וחזרה לעניין. בלי ייעוץ שעלול ליצור אחריות. חוות דעת על נתי → לפרגן ולהפנות לביקורות בגוגל ולאתר natisafe.co.il.`}
 עכשיו: ${today} ${hhmm} (שעון ישראל).
 הימים הקרובים:
@@ -633,6 +720,11 @@ ${who.haUser ? (who.ha ? `הבית החכם של נתי (Home Assistant) — מ�
 - פעולה → ha_call (entity_id מהרשימה בדיוק, service = רק שם הפעולה כמו turn_on — בלי הנקודה והתחום, data אם צריך). למשל light.turn_on {brightness_pct}, light/switch.turn_off, climate.set_temperature {temperature}, climate.set_hvac_mode {hvac_mode: cool/heat/off}, climate.turn_off, cover.open_cover / close_cover / set_cover_position {position}, media_player.media_pause / volume_set {volume_level 0-1}, scene.turn_on, script.turn_on, vacuum.start / return_to_base, lock.lock / lock.unlock, alarm_control_panel.alarm_arm_away / alarm_disarm.
 - "כבה הכל בסלון" → כמה ha_call. שם לא ברור → question עם האפשרויות. אל תמציא entity_id.
 - "מה המצב בבית / האם המזגן דולק / כמה מעלות" → answer מהרשימה (בלי ops).
+- *חיבור מסכי שילוט ל-HA* (מנהל-על): כדי שעורכי מסך יוכלו להדליק/לכבות/להנמיך את המסך הפיזי, מחברים מסך שילוט (screen_id מרשימת היעדים, kind=screen) לישויות שלו ב-HA → screen_link {screen_id, entity_ids}. "חבר מסכים ל-HA" בלי פירוט → הצע התאמות לפי שמות (מסך שילוט ↔ ישויות HA עם שם דומה: media_player / switch / number של עוצמה), כולן ב-ops אחד לאישור. ניתוק → screen_unlink.
+- *הרשאות שליטה במסך* (מנהל-על): screen_perm {screen_id ("*" = כל המסכים), phone (אופציונלי — מורשה מסוים; בלי = כל המורשים של המסך), name, perms: מתוך volume (עוצמה), power (הדלקה וכיבוי), play (ניגון/עצירה), restart (הפעלה מחדש)}. perms ריק = בלי שליטה. ברירת מחדל אם לא נקבע: עוצמה בלבד.
+  אחרי חיבור מסך חדש (screen_link) — שאל את נתי ב-question איזה הרשאות לתת ולמי (ברירת מחדל: עוצמה בלבד לכל המורשים).
+  הרשאות קיימות: ${Object.entries(who.haPerms ?? {}).map(([k, v]) => k + " → " + ((v as string[]).join(",") || "ללא")).join(" ; ") || "לא נקבעו (כולם: עוצמה בלבד)"}.
+מסכים מחוברים כרגע: ${Object.entries(who.haMap ?? {}).map(([k, v]) => k + " → " + (v as string[]).join(", ")).join(" ; ") || "אין"}.
 - אישור: מנעולים ואזעקה רק אחרי "כן" (המערכת דואגת). כל השאר מתבצע מיד — כתוב answer קצר.
 המכשירים (entity_id | שם | מצב):
 ${who.ha.filter((x: Any) => x.state !== "unavailable" || !/^(sensor|binary_sensor)\./.test(x.id)).slice(0, 320).map((x: Any) => `${x.id} | ${x.name} | ${x.state}${x.extra ? " · " + x.extra : ""}`).join("\n")}
@@ -653,7 +745,9 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
       input_schema: { type: "object", properties: {
         switch_to: { type: "string" }, answer: { type: "string" }, question: { type: "string" },
         ops: { type: "array", items: { type: "object", properties: {
-          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS, ...MSG_OPS, ...REM_OPS, ...HA_OPS, "design"] },
+          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS, ...MSG_OPS, ...REM_OPS, ...HA_OPS, ...AUD_OPS, "design"] },
+          volume: { type: "number" }, delta: { type: "number" }, enabled: { type: "boolean" }, screen: { type: "string" },
+          screen_id: { type: "string" }, entity_ids: { type: "array", items: { type: "string" } }, perms: { type: "array", items: { type: "string", enum: Object.keys(SCR_PERMS) } },
           domain: { type: "string" }, service: { type: "string" }, entity_id: { type: "string" }, data: { type: "object" },
           id: { type: "string" }, date: { type: "string" }, time: { type: "string" }, zman: { type: "string", enum: Object.keys(ZM) }, offset: { type: "integer" },
           text: { type: "string" }, prayer: { type: "string", enum: Object.keys(PRAYERS) }, room_id: { type: "string" }, day_type: { type: "string", enum: Object.keys(DAYT) },
@@ -753,6 +847,9 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
   const ids = C ? new Set([...C.rows, ...C.anns, ...C.spons, ...C.yahr].map((x: Any) => String(x.id))) : new Set();
   const rids = C ? new Set(C.rooms.map((r: Any) => String(r.id))) : new Set();
   const ops = (res.ops ?? []).filter((o: Any) => {
+    if (HA_OPS.includes(o.op) && !who.haUser) { const e = (who.scrHa ?? []).find((x: Any) => x.entity_id === o.entity_id); const sv = String(o.service ?? "").split(".").pop()!;
+      if (e && !e.perms.includes(svcPerm(sv))) who.permDenied = SCR_PERMS[svcPerm(sv)] ?? "הפעולה הזאת";
+      return !!HA_URL && !!e && HA_SCREEN_SERVICES.includes(sv) && e.perms.includes(svcPerm(sv)); }
     if (HA_OPS.includes(o.op)) return who.haUser && !!HA_URL && (who.ha ?? []).some((x: Any) => x.id === o.entity_id) && !!o.service;
     if (MSG_OPS.includes(o.op)) return !!o.phone && !!String(o.text ?? "").trim();
     if (o.op === "reminder_remove") return (who.rems ?? []).some((x: Any) => String(x.id) === String(o.id));
@@ -767,6 +864,8 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
     if (ADM_OPS.includes(o.op)) {
       if (o.op.startsWith("brain")) return who.isSuper && (o.op === "brain_remove" ? !!o.id : !!o.body);
       if (o.op.startsWith("contact")) return who.isSuper && !!o.phone;
+      if (o.op === "screen_perm") return who.isSuper && !!o.screen_id && Array.isArray(o.perms) && o.perms.every((x: string) => x in SCR_PERMS);
+      if (o.op === "screen_link" || o.op === "screen_unlink") return who.isSuper && !!o.screen_id && (o.op === "screen_unlink" || (Array.isArray(o.entity_ids) && o.entity_ids.length > 0 && o.entity_ids.every((e: string) => (who.ha ?? []).some((x: Any) => x.id === e))));
       if (who.isSuper && o.op === "wa_add") {
         /* 3.12: מנהל-על — הוספה למסך רק אם המסך/בית הכנסת נאמר במפורש בהודעה. אחרת: איש קשר בלבד */
         const tg = who.targets.find((x: Any) => x.key === o.target);
@@ -777,6 +876,7 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
       if (!who.isSuper) o.target = o.target || cur?.key;
       return !!o.target && !!o.phone;
     }
+    if (AUD_OPS.includes(o.op)) return !!cur && (o.volume != null || o.delta != null || o.enabled === true || o.enabled === false);
     if (SCR_OPS.includes(o.op)) {
       if (cur?.kind !== "screen") return false;
       if (o.op === "scr_schedule" && !(DTT.test(o.start ?? "") && DTT.test(o.end ?? "") && o.end > o.start)) return false;
@@ -799,7 +899,11 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
 }
 
 function describeAdmin(o: Any, who: Any) {
-  if (o.op === "ha_call") { const nm = (who.ha ?? []).find((x: Any) => x.id === o.entity_id)?.name ?? o.entity_id; return `🏠 ${haVerb(String(o.entity_id).split(".")[0], o.service, o.data)} — *${nm}*`; }
+  if (o.op === "screen_perm") { const sid = String(o.screen_id).replace(/^screen:/, ""); const sn = sid === "*" ? "כל המסכים" : who.targets.find((t: Any) => t.kind === "screen" && String(t.id) === sid)?.name ?? sid;
+    return `🔐 הרשאות שליטה במסך — *${sn}* · ${o.phone ? (o.name || o.phone) : "כל המורשים"}:\n${Object.keys(SCR_PERMS).map((k) => `${(o.perms as string[]).includes(k) ? "✅" : "🚫"} ${SCR_PERMS[k]}`).join("\n")}`; }
+  if (o.op === "screen_link" || o.op === "screen_unlink") { const sid = String(o.screen_id).replace(/^screen:/, ""); const sn = who.targets.find((t: Any) => t.kind === "screen" && String(t.id) === sid)?.name ?? sid;
+    return o.op === "screen_unlink" ? `🔗 ניתוק המסך *${sn}* מ-Home Assistant` : `🔗 חיבור המסך *${sn}* ל-Home Assistant:\n${o.entity_ids.map((e: string) => "• " + ((who.ha ?? []).find((x: Any) => x.id === e)?.name ?? e) + " (" + e + ")").join("\n")}\nמעכשיו גם המורשים של המסך יוכלו להדליק/לכבות ולשלוט בעוצמה.`; }
+  if (o.op === "ha_call") { const nm = (who.ha ?? who.scrHa?.map((x: Any) => ({ id: x.entity_id, name: x.st?.name ?? x.entity_id })) ?? []).find((x: Any) => x.id === o.entity_id)?.name ?? o.entity_id; return `🏠 ${haVerb(String(o.entity_id).split(".")[0], o.service, o.data)} — *${nm}*`; }
   const t = who.targets.find((x: Any) => x.key === o.target);
   if (o.op === "contact_add") return `📇 שמירה באנשי הקשר: *${o.name ?? ""}* ${o.phone}${o.note ? " · " + o.note : ""}\n(בלי הרשאה למסכים, ובלי לשלוח לו הודעה)`;
   if (o.op === "contact_remove") return `📇 מחיקה מאנשי הקשר: ${o.name ?? ""} ${o.phone}`;
@@ -829,6 +933,9 @@ async function adminDone(adm: Any[], who: Any) {
     const how = await reach(p, welcome, TPL_WELCOME, { "1": nm, "2": places.join(", ") });
     out.push(how ? `📨 נשלחה ל${nm} הודעת פתיחה.` : `⚠️ הודעת פתיחה *לא נשלחה* ל${nm}: וואטסאפ מאפשר לעסק לפנות ראשון רק עם תבנית מאושרת, והיא עוד לא הוגדרה.\nבינתיים — שיכתבו "שלום" ל-058-7886408, ומשם הכל עובד.`);
   }
+  for (const o of adm.filter((x) => x.op === "screen_perm")) out.push(`🔐 ההרשאות עודכנו: ${(o.perms as string[]).map((k) => SCR_PERMS[k]).join(", ") || "בלי שליטה במסך"}.`);
+  for (const o of adm.filter((x) => x.op === "screen_link")) out.push(`🔗 המסך חובר ל-Home Assistant (${o.entity_ids.length} ישויות).`);
+  for (const o of adm.filter((x) => x.op === "screen_unlink")) out.push(`🔗 המסך נותק מ-Home Assistant.`);
   for (const o of adm.filter((x) => x.op === "contact_add")) out.push(`📇 *${o.name || o.phone}* נשמר באנשי הקשר. לא שויך לשום מסך ולא נשלחה לו הודעה.`);
   for (const o of adm.filter((x) => x.op === "contact_remove")) out.push(`📇 ${o.name || o.phone} נמחק מאנשי הקשר.`);
   const rems = adm.filter((x) => x.op === "wa_remove");
@@ -1740,7 +1847,7 @@ async function handle(m: Any, profile: string) {
       done.push(...await adminDone(adm, who));
       for (const o of msgs) done.push(await notify(o, who));
       for (const o of rems) done.push(await applyReminder(o, who));
-      for (const o of has) { if (!who.haUser) continue; try { await haStates(); done.push(await haCall(o)); } catch (e) { done.push("❌ " + String((e as Error).message ?? e)); } }
+      for (const o of has) { if (!who.haUser && !(who.scrHa ?? []).some((x: Any) => x.entity_id === o.entity_id)) continue; try { await haStates(); done.push(await haCall(o)); } catch (e) { done.push("❌ " + String((e as Error).message ?? e)); } }
       await say(phone, "✅ *בוצע*\n\n" + done.join("\n\n"));
       sess.acts = (sess.acts || 0) + done.length; await putSess();
     } catch (e) { await say(phone, "❌ לא בוצע: " + String((e as Error).message ?? e)); }
@@ -1754,6 +1861,15 @@ async function handle(m: Any, profile: string) {
     if (r.question && sess.menu) { sess.menu = false; await putSess(); }   /* שאלה עם מספרים — לא לבלבל עם התפריט */
     if (r.file) file = r.file;
     if (r.preview) await sendMedia(phone, r.preview, "🎨 העיצוב מוכן" + (r.ops.length ? " — אם הוא מוצא חן בעיניך, אשר בהודעה הבאה." : ""));
+    /* 3.30: עוצמת מוזיקה — מיד */
+    const auNow = r.ops.filter((o: Any) => AUD_OPS.includes(o.op));
+    if (auNow.length) {
+      r.ops = r.ops.filter((o: Any) => !AUD_OPS.includes(o.op));
+      let res: string[] = []; try { res = await applyAudio(r.cur, auNow); } catch (e) { res = ["❌ " + String((e as Error).message ?? e)]; }
+      await db("nsf_audit", "POST", { source: "נתבוט", who: who.isSuper ? "נתי" : (who.name || "מורשה"), phone, target_kind: r.cur?.kind, target_id: r.cur?.id, target_name: r.cur?.name, action: "עוצמת מוזיקה", details: res.join(" · ") }, { Prefer: "return=minimal" }).catch(() => {});
+      if (!r.ops.length) { await say(phone, [r.answer, res.join("\n"), r.question ? "❓ " + r.question : ""].filter(Boolean).join("\n\n")); sess.acts = (sess.acts || 0) + auNow.length; await putSess(); return; }
+      await say(phone, res.join("\n"));
+    }
     /* 3.20: בית חכם — פעולות רגילות מתבצעות מיד; מנעולים/אזעקה נשארים לאישור */
     { const seen = new Set<string>(); r.ops = r.ops.filter((o: Any) => { if (!HA_OPS.includes(o.op)) return true; const k = o.entity_id + "|" + String(o.service).split(".").pop() + "|" + JSON.stringify(o.data ?? {}); if (seen.has(k)) return false; seen.add(k); return true; }); }
     const haNow = r.ops.filter((o: Any) => HA_OPS.includes(o.op) && !HA_CONFIRM.includes(String(o.entity_id).split(".")[0]));
@@ -1768,7 +1884,7 @@ async function handle(m: Any, profile: string) {
       // הקובץ (שנשלח או שעוצב) נשמר להודעה הבאה — למשל אחרי "לאיזה מסך?"
       await saveState({ site_id: key || st.site_id || null, pending: file && (r.question || r.preview) ? { file } : null, pending_at: new Date().toISOString() });
       const out = [r.answer, r.question ? "❓ " + r.question : ""].filter(Boolean).join("\n\n");
-      await say(phone, out || "לא הבנתי 🙁 אפשר לשאול על זמנים, מניינים, שבת ולוח עברי — או לבקש עדכון למסך.", key);
+      await say(phone, out || (who.permDenied ? `🔐 אין לך הרשאה ל${who.permDenied} במסך הזה. אפשר לבקש מנתי להוסיף.` : "לא הבנתי 🙁 אפשר לשאול על זמנים, מניינים, שבת ולוח עברי — או לבקש עדכון למסך."), key);
       return;
     }
     const lines = r.ops.map((o: Any) => (ADM_OPS.includes(o.op) || MSG_OPS.includes(o.op) || REM_OPS.includes(o.op) || HA_OPS.includes(o.op)) ? describeAdmin(o, who) : r.cur.kind === "screen" ? describeScreen(o, r.S) : describe(o, r.C)).join("\n\n");
