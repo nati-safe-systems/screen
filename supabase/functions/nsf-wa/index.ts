@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.32 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.33 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -83,6 +83,8 @@
 //     ומאז כל מורשה של המסך שולט רק בישויות של המסכים שלו.
 //   • 3.32: הרשאות שליטה במסך — לכל מסך ו/או לכל מורשה בנפרד: עוצמה / הדלקה-כיבוי / ניגון / הפעלה מחדש.
 //     ברירת מחדל: עוצמה בלבד. נתי קובע דרך הבוט ("תן לדודי גם הדלקה וכיבוי בתורה מציון 17").
+//   • 3.33: חיבור אוטומטי בלי AI — "מסכים ב-HA" (רשימה ממוספרת) ו"חבר מסכים" (מתאים לבד לפי שמות ושומר).
+//     חיבור ידני פשוט: "חבר 3 לתורה מציון 17" (מספר מהרשימה).
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -94,8 +96,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.32", VER_DATE = "06.12.26";
+const VER = "3.33", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "\"מסכים ב-HA\" ו\"חבר מסכים\" — חיבור מסכים ל-HA בשתי מילים",
   "הרשאות שליטה במסך לכל מסך/מורשה: עוצמה · הדלקה-כיבוי · ניגון · הפעלה מחדש (ברירת מחדל: עוצמה)",
   "שליטה במסך עצמו (הדלקה/כיבוי/עוצמה) דרך Home Assistant — גם לעורכים",
   "עוצמת המוזיקה במסכים — גם לעורכים: \"תנמיך\", \"ווליום 30\", \"תשתיק\"",
@@ -1200,6 +1203,43 @@ async function strangerQuota(phone: string) {
   if (n === 1000) for (const s of ALERT) await send(s, "ℹ️ נתבוט: היום כבר 1,000 תשובות AI לפונים לא מוכרים. הבוט ממשיך לעבוד — רק לידיעה.").catch(() => {});
   return "ok";
 }
+/* ---------------- 3.33: חיבור מסכים ל-HA בלי AI ---------------- */
+const normName = (x: string) => String(x ?? "").toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
+async function haScreenCandidates() {
+  const st = await haStates(); if (!st) return [];
+  return st.filter((x: Any) => /^media_player\./.test(x.id) || (/^(number|switch|button)\./.test(x.id) && /focsign|screen|display|מסך|שילוט|tv|monitor|signage/i.test(x.id + " " + x.name)));
+}
+async function haScreensText() {
+  const c = await haScreenCandidates(); const map = await haScreenMap();
+  if (!c.length) return "לא מצאתי ב-Home Assistant מסכים (media_player). שלח לי צילום של רשימת המסכים ב-HA.";
+  const linked = new Set(Object.values(map).flat());
+  return `🖥️ *מסכים ב-Home Assistant* (${c.length})\n\n` + c.map((x: Any, i: number) => `*${i + 1}.* ${x.name}${linked.has(x.id) ? " 🔗" : ""}\n    ${x.id}`).join("\n") +
+    `\n\n🔗 = כבר מחובר.\nלחיבור אוטומטי לפי שמות: *חבר מסכים*\nלחיבור ידני: *חבר 3 לתורה מציון 17* (מספר מהרשימה + שם מסך השילוט)`;
+}
+async function haAutoLink(who: Any) {
+  const c = await haScreenCandidates(); const map = await haScreenMap();
+  const screens = who.targets.filter((t: Any) => t.kind === "screen");
+  const done: string[] = [], miss: string[] = [];
+  for (const sc of screens) {
+    const words = normName(sc.name).split(" ").filter((w: string) => w.length >= 2 && !/^(מסך|בניין|רחוב|שילוט)$/.test(w));
+    if (!words.length) { miss.push(sc.name); continue; }
+    let best: Any = null, score = 0;
+    for (const x of c) { const hay = normName(x.name + " " + x.id.replace(/[._]/g, " ")); const hit = words.filter((w: string) => hay.includes(w)).length; const sc2 = hit / words.length; if (sc2 > score) { score = sc2; best = x; } }
+    if (best && score >= 0.6) { map[sc.id] = [...new Set([...(map[sc.id] ?? []), best.id])]; done.push(`✅ *${sc.name}* ← ${best.name}`); }
+    else miss.push(sc.name);
+  }
+  if (done.length) await cfgSet("ha_screen_map", JSON.stringify(map));
+  return `🔗 *חיבור מסכים ל-HA*\n\n${done.join("\n") || "לא נמצאו התאמות לפי שמות."}${miss.length ? `\n\n❓ לא נמצאה התאמה: ${miss.join(", ")}\nשלח *מסכים ב-HA* וחבר ידנית: *חבר 3 לשם המסך*` : ""}\n\nהרשאה לעורכים כרגע: *עוצמה בלבד*. לשינוי כתוב למשל: "תן לדודי גם הדלקה וכיבוי".`;
+}
+async function haManualLink(who: Any, num: number, name: string) {
+  const c = await haScreenCandidates(); const x = c[num - 1];
+  if (!x) return "לא מצאתי את המספר הזה. שלח *מסכים ב-HA* לרשימה.";
+  const n = normName(name); const sc = who.targets.filter((t: Any) => t.kind === "screen").find((t: Any) => normName(t.name).includes(n) || n.includes(normName(t.name)));
+  if (!sc) return `לא מצאתי מסך שילוט בשם "${name}".`;
+  const map = await haScreenMap(); map[sc.id] = [...new Set([...(map[sc.id] ?? []), x.id])]; await cfgSet("ha_screen_map", JSON.stringify(map));
+  return `✅ *${sc.name}* חובר ל-${x.name}\nהעורכים של המסך יכולים עכשיו לשלוט בעוצמה.`;
+}
+
 /* ---------------- 3.28: מסך מנותק ---------------- */
 const hhmm = (d: Date | string) => new Date(d).toLocaleTimeString("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
 function greetNow() { const h = ilNow().getHours(); return h >= 5 && h < 12 ? "בוקר טוב" : h < 17 ? "צהריים טובים" : h < 21 ? "ערב טוב" : "לילה טוב"; }
@@ -1642,6 +1682,12 @@ async function handle(m: Any, profile: string) {
   if (who.isSuper && /^(שיחות|שיחות היום|כל השיחות)$/.test(clean)) { await say(phone, await chatsText()); return; }
   const shm = clean.match(/^שיחה\s+(?:עם\s+)?\+?([\d\- ]{9,15})$/);
   if (who.isSuper && shm) { await say(phone, await threadText(normPhone(shm[1].replace(/\D/g, "")))); return; }
+
+  /* ===== 3.33: חיבור מסכים ל-HA ===== */
+  if (who.isSuper && /^(מסכים ב[- ]?(ha|הום|home assistant)|אילו מסכים יש(?: לי)? ב.*|רשימת מסכים ב[- ]?ha)\??$/i.test(clean)) { await say(phone, await haScreensText().catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
+  if (who.isSuper && /^(חבר|תחבר) (את ה)?מסכים( ל[- ]?(ha|הום אסיסטנט))?$/i.test(clean)) { await say(phone, await haAutoLink(who).catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
+  const ml = clean.match(/^(?:חבר|תחבר)\s+(\d{1,3})\s+(?:ל|למסך\s+|ל-)\s*(.+)$/);
+  if (who.isSuper && ml) { await say(phone, await haManualLink(who, Number(ml[1]), ml[2]).catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
 
   /* ===== 3.28: מסכים ===== */
   if ((who.isSuper || who.targets.length) && /^(סטטוס מסכים|מצב מסכים|מסכים מחוברים|האם המסכים מחוברים\??|איזה מסכים מנותקים\??)$/.test(clean)) { await say(phone, await screensStatus(who)); return; }
