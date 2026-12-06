@@ -885,13 +885,22 @@ input,select,textarea{border-radius:10px!important}
         </div>
         <div class="field" id="ann-field" style="margin-top:12px;display:none;">
           <label>🔊 הכרזות קוליות מהמסך</label>
-          <div style="font-size:12px;color:#8b949e;margin:4px 0 8px;line-height:1.5;">"בעוד עשר דקות, סוף זמן קריאת שמע" — קול גבר ממוחשב מהשרת, המוזיקה מונמכת בזמן ההכרזה. בשבת ובחג — שקט.</div>
+          <div style="font-size:12px;color:#8b949e;margin:4px 0 8px;line-height:1.5;">"בעוד עשר דקות, סוף זמן קריאת שמע" — קול גבר ממוחשב מהשרת, המוזיקה מונמכת בזמן ההכרזה. בשבת ובחג — שקט. מסכי בניין ומסכי בית כנסת.</div>
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" id="edit-sc-ann-on" onchange="markCustom()"> הכרזות פעילות</label>
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:6px;"><input type="checkbox" id="edit-sc-ann-test" onchange="markCustom()"> 🧪 מצב בדיקת קולות (המסך משמיע 4 קולות גבר, כל אחד עם המספר שלו — כבה אחרי הבחירה)</label>
           <div style="margin-top:8px;"><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="szM" onchange="markCustom()"> סוף זמן ק"ש מג"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="szG" onchange="markCustom()"> סוף זמן ק"ש גר"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="tfM" onchange="markCustom()"> סוף זמן תפילה מג"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="tfG" onchange="markCustom()"> סוף זמן תפילה גר"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="chatzot" onchange="markCustom()"> חצות</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="shkia" onchange="markCustom()"> שקיעה</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="candle" onchange="markCustom()"> הדלקת נרות (ערב שבת/חג)</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="tz" onchange="markCustom()"> צאת הכוכבים</label></div>
           <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:13px;">
+            <span>מי מכריז: <select id="edit-sc-ann-out" onchange="markCustom();annOutUi()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 8px;"><option value="screen">המסך עצמו</option><option value="pa">מערכת כריזה חיצונית בלבד</option><option value="both">המסך + מערכת הכריזה</option></select></span>
+            <span>שעות שקטות: <input id="edit-sc-ann-quiet" placeholder="06:30-07:45, 13:00-13:30" oninput="markCustom()" style="width:210px;background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 8px;direction:ltr;"></span>
+          </div>
+          <div id="ann-pa-box" style="display:none;margin-top:8px;font-size:12px;color:#8b949e;line-height:1.6;background:#161b22;border:1px solid #30363d;border-radius:8px;padding:8px 10px;">
+            📢 <b style="color:#c9d1d9">מכשיר הכריזה:</b> טלפון ישן / טאבלט / מחשב קטן שמחובר בכבל לכניסת AUX של מגבר הכריזה. פותחים בו את הקישור, מקישים פעם אחת על "מכשיר כריזה" — וזהו.
+            <button type="button" onclick="annCopyPa()" style="margin-right:6px;background:#238636;border:0;color:#fff;border-radius:6px;padding:4px 10px;cursor:pointer;">📋 העתק קישור למכשיר הכריזה</button>
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:13px;">
             <span>כמה דקות לפני: <select id="edit-sc-ann-before" onchange="markCustom()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 8px;"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>30</option></select></span>
             <span>קול: <select id="edit-sc-ann-voice" onchange="markCustom()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 8px;"><option value="Achird">Achird</option><option value="Algenib">Algenib</option><option value="Algieba">Algieba</option><option value="Alnilam">Alnilam</option><option value="Charon">Charon</option><option value="Enceladus">Enceladus</option><option value="Fenrir">Fenrir</option><option value="Iapetus">Iapetus</option><option value="Orus">Orus</option><option value="Puck">Puck</option><option value="Rasalgethi">Rasalgethi</option><option value="Sadachbia">Sadachbia</option><option value="Sadaltager">Sadaltager</option><option value="Schedar">Schedar</option><option value="Umbriel">Umbriel</option><option value="Zubenelgenubi">Zubenelgenubi</option><option value="4">WaveNet (רגיל)</option></select></span>
+            <span>הגבר את המסך בזמן הכרזה: <select id="edit-sc-ann-boost" onchange="markCustom()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 8px;"><option value="0">לא</option><option value="60">ל-60</option><option value="70">ל-70</option><option value="80">ל-80</option><option value="90">ל-90</option><option value="100">ל-100</option></select></span>
             <span>עוצמה: <input type="range" id="edit-sc-ann-vol" min="20" max="100" value="90" oninput="markCustom();document.getElementById('ann-vol-v').textContent=this.value" style="vertical-align:middle"> <b id="ann-vol-v">90</b></span>
           </div>
         </div>
@@ -3135,6 +3144,9 @@ function readDisplayConfig(){
     ann_keys: Array.prototype.map.call(document.querySelectorAll('.ann-k:checked'), function(x){ return x.value; }),
     ann_before: +((document.getElementById('edit-sc-ann-before')||{}).value||10),
     ann_voice: ((document.getElementById('edit-sc-ann-voice')||{}).value||'').trim(),
+    ann_boost: parseInt((document.getElementById('edit-sc-ann-boost')||{}).value,10)||0,
+    ann_out: ((document.getElementById('edit-sc-ann-out')||{}).value||'screen'),
+    ann_quiet: ((document.getElementById('edit-sc-ann-quiet')||{}).value||'').trim(),
     ann_vol: +((document.getElementById('edit-sc-ann-vol')||{}).value||90),
     /* 4.28: שעון מחוגים */
     clock: { mode: (document.getElementById('edit-sc-clkmode')||{}).value || 'digital', face: (document.getElementById('edit-sc-clkface')||{}).value || 'royal' },
@@ -3268,6 +3280,14 @@ function shmUi(){
   if(o) o.style.display = m==='off' ? 'none' : 'flex';
   [].forEach.call(document.querySelectorAll('.shm-shul'),function(l){ l.style.display = m==='shul' ? 'flex' : 'none'; });
 }
+/* 4.39: כריזה חיצונית */
+function annOutUi(){ var o=(document.getElementById('edit-sc-ann-out')||{}).value||'screen', b=document.getElementById('ann-pa-box'); if(b) b.style.display=(o==='screen')?'none':''; }
+function annCopyPa(){
+  var id=(document.getElementById('edit-sc-id')||{}).value||''; if(!id){ alert('שמור את המסך תחילה'); return; }
+  var tv=(document.getElementById('edit-sc-token')||{}).value||'';
+  var url='https://nati-safe-systems.github.io/screen/?id='+encodeURIComponent(id)+(tv?'&token='+encodeURIComponent(tv):'')+'&pa=1';
+  if(navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ try{toast('הקישור הועתק — '+url);}catch(e){} }).catch(function(){ prompt('העתק את הקישור:',url); }); else prompt('העתק את הקישור:',url);
+}
 function zmDefKey(){
   var kind=(document.getElementById('edit-sc-kind')||{}).value||'building';
   if(kind!=='synagogue') return 'building';
@@ -3301,7 +3321,7 @@ function luSelDraw(){
   var ckf=document.getElementById('clk-field'); if(ckf) ckf.style.display = (zmDefKey()==='main') ? '' : 'none';
   var snf=document.getElementById('shn-field'); if(snf) snf.style.display = (zmDefKey()==='main') ? '' : 'none'; try{ shmUi(); }catch(e){}
   var hff=document.getElementById('haft-field'); if(hff) hff.style.display = (zmDefKey()==='building'||zmDefKey()==='mikveh') ? '' : 'none';   /* 4.33 */
-  var anf=document.getElementById('ann-field'); if(anf) anf.style.display = (zmDefKey()==='building') ? '' : 'none';   /* 4.35: הכרזות — כרגע מסכי בניין */   /* 4.26: גופן לכל סוגי המסכים */
+  var anf=document.getElementById('ann-field'); if(anf) anf.style.display = (zmDefKey()==='building' || zmDefKey()==='main') ? '' : 'none';   /* 4.39: גם מסך ראשי של בית כנסת */   /* 4.35: הכרזות — כרגע מסכי בניין */   /* 4.26: גופן לכל סוגי המסכים */
   var cur=NatiLuachSel.norm(_luSel);
   grid.innerHTML=NatiLuachSel.ALL.map(function(d){
     return '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">'+
@@ -3668,7 +3688,7 @@ function fillDisplayConfig(cfg){
     var ks=Array.isArray(cfg.ann_keys)?cfg.ann_keys:["szM","szG","tfG","shkia","candle"];
     document.querySelectorAll('.ann-k').forEach(function(x){ x.checked=ks.indexOf(x.value)>-1; });
     document.getElementById('edit-sc-ann-before').value=String(cfg.ann_before||10);
-    (function(){var v=String(cfg.ann_voice||''),M=["Achird", "Algenib", "Algieba", "Alnilam", "Charon", "Enceladus", "Fenrir", "Iapetus", "Orus", "Puck", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Umbriel", "Zubenelgenubi"];var m=M.filter(function(x){return x.toLowerCase()===v.toLowerCase();})[0];document.getElementById('edit-sc-ann-voice').value=m||({'1':'Charon','2':'Orus','3':'Fenrir','4':'4'})[v]||'Charon';})();
+    (function(){var b=document.getElementById('edit-sc-ann-boost'); if(b) b.value=String(cfg.ann_boost||0); var o=document.getElementById('edit-sc-ann-out'); if(o) o.value=(['pa','both'].indexOf(cfg.ann_out)>-1?cfg.ann_out:'screen'); var q=document.getElementById('edit-sc-ann-quiet'); if(q) q.value=cfg.ann_quiet||''; try{annOutUi();}catch(e){}})();(function(){var v=String(cfg.ann_voice||''),M=["Achird", "Algenib", "Algieba", "Alnilam", "Charon", "Enceladus", "Fenrir", "Iapetus", "Orus", "Puck", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Umbriel", "Zubenelgenubi"];var m=M.filter(function(x){return x.toLowerCase()===v.toLowerCase();})[0];document.getElementById('edit-sc-ann-voice').value=m||({'1':'Charon','2':'Orus','3':'Fenrir','4':'4'})[v]||'Charon';})();
     document.getElementById('edit-sc-ann-vol').value=cfg.ann_vol!=null?cfg.ann_vol:90; document.getElementById('ann-vol-v').textContent=cfg.ann_vol!=null?cfg.ann_vol:90; })();
   var _hf=document.getElementById('edit-sc-haft'); if(_hf) _hf.value=(cfg.show_haft===true?'ashkenaz':(cfg.show_haft||''));
   (function(c){ c=c||{}; var a=document.getElementById('edit-sc-clkmode'), b=document.getElementById('edit-sc-clkface');
@@ -4401,7 +4421,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.37 · 07.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.39 · 07.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){

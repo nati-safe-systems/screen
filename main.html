@@ -5176,7 +5176,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.59 · 06.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.60 · 07.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
@@ -5600,4 +5600,17 @@ body.merkaz #nsf-slide.nsf-al::after{
 })();
 </script>
 <script src="nsf-beat.js?v=1.0-061226"></script>
+<!-- 4.60: הכרזות קוליות (nsf-announce.js) — "בעוד עשר דקות, סוף זמן קריאת שמע" · שעות שקטות · כריזה חיצונית -->
+<script src="nsf-announce.js?v=1.4-071226"></script>
+<script>
+(function(){
+  function go(){
+    if(!window.NatiAnnounce || typeof SCREEN_ID==="undefined" || !SCREEN_ID) return;
+    NatiAnnounce.auto({ sb:SB, sk:SK, id:SCREEN_ID, zm:function(d){
+      var S=window.SITE||(typeof SITE!=="undefined"?SITE:null); if(!S || !window.NatiZmanim) return null;
+      return NatiZmanim.getZmanim(d,{lat:+S.lat,lng:+S.lng,elevation:+S.elevation||0,candleMinutes:+S.candle_offset||40,timeZone:S.timezone||"Asia/Jerusalem"}); } });
+  }
+  if(document.readyState==="complete") setTimeout(go,3000); else window.addEventListener("load",function(){ setTimeout(go,3000); });
+})();
+</script>
 </body></html>

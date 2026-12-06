@@ -1,5 +1,6 @@
 /* =====================================================================
-   נתי SAFE — נגן ספריות מוזיקה · NatiMusic v1.9 · 27.11.26
+   נתי SAFE — נגן ספריות מוזיקה · NatiMusic v1.10 · 07.12.26
+   1.10: בזמן הכרזה קולית (__nsfDuck) — המוזיקה נשארת מונמכת ולא חוזרת לעוצמה באמצע
    ---------------------------------------------------------------------
    כל ספריה היא תיקיה בגוגל דרייב (בתוך "נתי SAFE מוזיקה").
    באדמין בוחרים לכל מסך מאילו ספריות לנגן — נשמר ב-display_config:
@@ -92,7 +93,7 @@
     try{ if(!curId || curId===_lastHist) return; _lastHist=curId; var t=trackOf(curId);
       var h=lsGet("nsf_mus_hist")||[]; h.unshift({at:new Date().toISOString(), lib:t?t.lib:"", n:t?nice(t.n):curId}); lsSet("nsf_mus_hist",h.slice(0,30)); }catch(e){}
   }
-  function vol(){ var v=CFG && +CFG.audio_volume; return Math.max(0, Math.min(100, isFinite(v)&&v>=0 ? v : 40))/100; }
+  function vol(){ var v=CFG && +CFG.audio_volume; v=Math.max(0, Math.min(100, isFinite(v)&&v>=0 ? v : 40))/100; return root.__nsfDuck ? Math.min(v,0.12) : v; }
   function libsOf(c){ return (c && Array.isArray(c.audio_libs)) ? c.audio_libs.filter(function(x){ return x && String(x).trim(); }) : []; }
 
   /* ---------------- השתקה: שבת, חג ואבלות (למסכי בית הכנסת) ---------------- */
@@ -527,5 +528,5 @@
     now:function(){ var t=trackOf(curId); if(t) return {lib:t.lib,name:nice(t.n)}; var o=otherInfo(); return (o&&o.p)?{lib:o.lib,name:o.n}:null; },
     count:function(){ return TRACKS.length; },
     error:function(){ return lastErr; },
-    _muted:defaultMuted, history:function(){ return lsGet("nsf_mus_hist")||[]; }, VERSION:"1.9"};
+    _muted:defaultMuted, history:function(){ return lsGet("nsf_mus_hist")||[]; }, VERSION:"1.10"};
 })(window);

@@ -1,5 +1,9 @@
 /* בס"ד
-   נתי SAFE · nsf-announce.js · v1.2 · 07.12.26
+   נתי SAFE · nsf-announce.js · v1.4 · 07.12.26
+   - 1.4: מסכי בית כנסת (auto) · שעות שקטות (ann_quiet "06:30-07:45, 13:00-13:30")
+          כריזה חיצונית (ann_out): "screen" המסך מכריז · "pa" רק מכשיר הכריזה · "both" שניהם.
+          מכשיר הכריזה = כל מכשיר שמחובר למגבר (טלפון ישן / מחשב קטן) ופותח את קישור המסך עם &pa=1
+   - 1.3: ann_boost — מגביה את ווליום המסך עצמו (FocSign דרך HA) לפני ההכרזה, ומחזיר אחריה.
    - 1.2: קול = מספר 1–4 או שם של קול גבר HD (Charon, Puck…) מהאדמין.
    הכרזות קוליות מהמסך — "בעוד עשר דקות, סוף זמן קריאת שמע".
    - 1.1: קול גבר מהשרת (פונקציה nsf-tts · Google) — לא תלוי בקולות של המכשיר.
@@ -97,12 +101,28 @@
       setTimeout(function(){ end(true); }, 25000);
     }catch(e){ end(false,"err"); }
   }
+  /* 1.3: הגברת המסך עצמו בזמן ההכרזה */
+  function SID(){ try{ return new URLSearchParams(location.search).get("id")||""; }catch(e){ return ""; } }
+  var BOOST_MSG="";
+  function boostOn(){ var b=+CFG.ann_boost||0; return (b>=10 && SID() && !PAMODE) ? Math.min(100,b) : 0; }
+  function boost(cb){
+    var to=boostOn(); if(!to){ cb(false); return; }
+    var fin=false, go=function(ok){ if(fin) return; fin=true; cb(ok); };
+    setTimeout(function(){ go(false); }, 7000);
+    fetch(FN+"?boost="+encodeURIComponent(SID())+"&to="+to+"&sec=25").then(function(r){ return r.json(); }).then(function(j){
+      BOOST_MSG = j && j.ok ? (j.boosted ? "🔊 המסך הוגבר מ-"+j.from+" ל-"+j.to : "🔊 המסך כבר בווליום "+(j.vol||"")) : "⚠️ הגברה: "+((j&&j.error)||"שגיאה");
+      if(j && j.boosted) setTimeout(function(){ go(true); }, 2500); else go(false);   /* זמן למסך לקבל את הפקודה */
+    }).catch(function(){ BOOST_MSG="⚠️ הגברה: אין חיבור"; go(false); });
+  }
+  function unboost(did){ if(did) fetch(FN+"?restore="+encodeURIComponent(SID())).catch(function(){}); }
   function announce(text, qs){
     if(BUSY) return; BUSY=true; duck(true);
-    var fin=function(){ setTimeout(function(){ duck(false); BUSY=false; }, 500); };
-    chime(function(){
-      if(!qs){ speak(text, pick(), fin); return; }
-      playCloud(qs, function(ok){ if(ok) fin(); else speak(text, pick(), fin); });
+    boost(function(did){
+      var fin=function(){ setTimeout(function(){ duck(false); unboost(did); BUSY=false; }, 500); };
+      chime(function(){
+        if(!qs){ speak(text, pick(), fin); return; }
+        playCloud(qs, function(ok){ if(ok) fin(); else speak(text, pick(), fin); });
+      });
     });
   }
 
@@ -110,10 +130,22 @@
   var NAMES={szM:"סוף זמן קריאת שמע, לשיטת המגן אברהם",szG:"סוף זמן קריאת שמע",tfM:"סוף זמן תפילה, לשיטת המגן אברהם",tfG:"סוף זמן תפילה",
     chatzot:"חצות היום",shkia:"השקיעה",candle:"הדלקת נרות",tz:"צאת הכוכבים"};
 
+  /* 1.4: כריזה חיצונית ושעות שקטות */
+  var PAMODE=/[?&]pa=1/.test(location.search);
+  function outOk(){ var o=CFG.ann_out||"screen"; return PAMODE ? o!=="screen" : o!=="pa"; }
+  function hm(x){ var m=String(x||"").match(/(\d{1,2})[:.](\d{2})/); return m ? (+m[1])*60+(+m[2]) : null; }
+  function quietNow(d){
+    var q=String(CFG.ann_quiet||"").split(/[,;\n]+/), n=d.getHours()*60+d.getMinutes();
+    for(var i=0;i<q.length;i++){ var p=q[i].split(/\s*[-–]\s*/); if(p.length<2) continue;
+      var a=hm(p[0]), b=hm(p[1]); if(a==null||b==null) continue;
+      if(a<=b ? (n>=a && n<b) : (n>=a || n<b)) return true; }
+    return false;
+  }
+
   /* list: [{key, at: Date}] · opt.muted: שבת/חג */
   function tick(list, opt){
     if(TEST) return;
-    if(!CFG.ann_on || (opt && opt.muted)) return;
+    if(!CFG.ann_on || (opt && opt.muted) || !outOk()) return;
     var keys=CFG.ann_keys && CFG.ann_keys.length ? CFG.ann_keys : ["szM","szG","tfG","shkia","candle"];
     var before=+CFG.ann_before||10, now=Date.now();
     (list||[]).forEach(function(it){
@@ -121,6 +153,7 @@
       var t=it.at.getTime()-before*60000, id=it.key+"|"+it.at.toDateString();
       if(now>=t && now<t+120000 && !SAID[id]){
         SAID[id]=1;
+        if(quietNow(new Date())) return;
         var b=MIN[before]?before:10;
         announce("בעוד "+MIN[b]+", "+(NAMES[it.key]||it.key), "b="+b+"&z="+encodeURIComponent(it.key)+"&v="+encodeURIComponent(vnum()));
       }
@@ -137,7 +170,7 @@
     document.body.appendChild(box);
     TEST={i:0, st:"בודק חיבור לשרת הקול…", ok:null};
     function draw(cur){
-      var h='<div style="font-size:2.6vw;color:#E8C77A;font-weight:800">🔊 בדיקת קולות להכרזות · 1.1</div>';
+      var h='<div style="font-size:2.6vw;color:#E8C77A;font-weight:800">🔊 בדיקת קולות להכרזות · 1.3</div>';
       h+='<div style="margin-top:.6vh">'+TEST.st+'</div>';
       h+='<div style="margin-top:2vh;font-size:1.9vw">'+VN.map(function(n,i){ return '<div style="'+(cur===i?'color:#7CFFB2;font-weight:800':'opacity:.75')+'">'+(cur===i?'▶ ':'')+n+'</div>'; }).join("")+'</div>';
       if(NEEDTAP) h+='<div style="margin-top:2vh;color:#ffd27a">הדפדפן חוסם צליל — הקש פעם אחת על המסך</div>';
@@ -148,7 +181,7 @@
     function next(){
       if(!TEST) return;
       var nv=vnum();
-      if(typeof nv==="string"){ TEST.st='✅ קול נבחר: <b>'+nv+'</b>'; draw(null); duck(true); chime(function(){ playCloud("try="+encodeURIComponent(nv), function(ok){ duck(false); setTimeout(next, ok?5000:8000); }); }); return; }
+      if(typeof nv==="string"){ duck(true); boost(function(did){ TEST.st='✅ קול נבחר: <b>'+nv+'</b>'+(BOOST_MSG?'<br>'+BOOST_MSG:''); draw(null); chime(function(){ playCloud("try="+encodeURIComponent(nv), function(ok){ duck(false); unboost(did); setTimeout(next, ok?6000:9000); }); }); }); return; }
       var i=TEST.i % 4; TEST.i++; draw(i);
       duck(true);
       chime(function(){ playCloud("test="+(i+1)+"&v="+(i+1), function(ok){ duck(false); if(!ok && !NEEDTAP) TEST.st='<span style="color:#ffb3b3">❌ לא הצלחתי להשמיע מהשרת</span>'; draw(i); setTimeout(next, ok?4000:8000); }); });
@@ -162,6 +195,51 @@
   }
   function stopTest(){ TEST=null; var b=document.getElementById("nsf-anntest"); if(b) b.remove(); try{ root.speechSynthesis.cancel(); }catch(e){} duck(false); }
 
+  /* ---------- 1.4: מסכי בית כנסת — טוען הגדרות בעצמו ומחשב את הזמנים ----------
+     o = {sb, sk, id, zm:function(date){ return זמנים בדקות מחצות (NatiZmanim) }} */
+  function hebOf(d){
+    try{ var f=new Intl.DateTimeFormat("he-u-ca-hebrew",{day:"numeric",month:"long"}), o={};
+      f.formatToParts(d).forEach(function(p){ o[p.type]=p.value; });
+      return {d:parseInt(String(o.day).replace(/\D/g,""),10), m:String(o.month||"").trim()}; }catch(e){ return {d:0,m:""}; }
+  }
+  function ytDay(d){ var h=hebOf(d), M=function(n){ return h.m.indexOf(n)===0; };
+    return (M("תשרי") && [1,2,10,15,22].indexOf(h.d)>-1) || (M("ניסן") && [15,21].indexOf(h.d)>-1) || ((M("סיון")||M("סיוון")) && h.d===6); }
+  function auto(o){
+    if(!o || !o.id || !o.sb || !o.sk || typeof o.zm!=="function") return;
+    function load(){
+      fetch(o.sb+"/rest/v1/screens?screen_id=eq."+encodeURIComponent(o.id)+"&select=display_config",{headers:{apikey:o.sk,Authorization:"Bearer "+o.sk},cache:"no-store"})
+        .then(function(r){ return r.json(); }).then(function(r){ var dc=r&&r[0]&&r[0].display_config; if(typeof dc==="string") dc=JSON.parse(dc); setConfig(dc||{}); }).catch(function(){});
+    }
+    function run(){
+      try{
+        if(!(CFG.ann_on||CFG.ann_test)) return;
+        var now=new Date(), Z=o.zm(now); if(!Z) return;
+        var base=new Date(now); base.setHours(0,0,0,0);
+        var at=function(m){ return (typeof m==="number" && isFinite(m)) ? new Date(base.getTime()+m*60000) : null; };
+        var tom=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,12), dow=now.getDay();
+        var todayRest=(dow===6)||ytDay(now), erev=(dow===5)||ytDay(tom);
+        var muted=(todayRest && erev) || (todayRest && Z.tzeitHakochavim!=null && now<at(Z.tzeitHakochavim)) || (erev && Z.candleLighting!=null && now>=at(Z.candleLighting));
+        tick([{key:"szM",at:at(Z.sofZmanShmaMGA)},{key:"szG",at:at(Z.sofZmanShmaGRA)},{key:"tfM",at:at(Z.sofZmanTfilaMGA)},{key:"tfG",at:at(Z.sofZmanTfilaGRA)},
+              {key:"chatzot",at:at(Z.chatzot)},{key:"shkia",at:at(Z.shkia)},{key:"tz",at:at(Z.tzeitHakochavim)},{key:"candle",at:(erev && !todayRest)?at(Z.candleLighting):null}],{muted:muted});
+      }catch(e){}
+    }
+    load(); setInterval(load, 60000);
+    setTimeout(run, 5000); setInterval(run, 20000);
+  }
+
+  /* מכשיר כריזה: סימון קטן + הקשה אחת לאישור צליל */
+  if(PAMODE){
+    var paBadge=function(){
+      if(!document.body){ setTimeout(paBadge,500); return; }
+      var b=document.createElement("div"); b.id="nsf-pa";
+      b.style.cssText="position:fixed;top:10px;left:10px;z-index:99998;background:#7a1020;color:#fff;border:2px solid #E8C77A;border-radius:12px;padding:8px 14px;font:700 16px Heebo,Arial,sans-serif;direction:rtl";
+      b.textContent="📢 מכשיר כריזה · הקש כאן פעם אחת להפעלת צליל";
+      b.onclick=function(){ try{ AC = AC || new (root.AudioContext||root.webkitAudioContext)(); AC.resume(); }catch(e){} NEEDTAP=false; b.textContent="📢 מכשיר כריזה · פעיל"; };
+      document.body.appendChild(b);
+    };
+    paBadge();
+  }
+
   function setConfig(dc){
     CFG=dc||{};
     var want = !!CFG.ann_test || /[?&]anntest=1/.test(location.search);
@@ -169,5 +247,5 @@
   }
   if(HAS){ try{ root.speechSynthesis.getVoices(); }catch(e){} }
 
-  root.NatiAnnounce={ setConfig:setConfig, tick:tick, announce:announce, test:test, voices:heVoices, VERSION:"1.2" };
+  root.NatiAnnounce={ setConfig:setConfig, tick:tick, auto:auto, isPA:function(){ return PAMODE; }, announce:announce, test:test, voices:heVoices, VERSION:"1.4" };
 })(window);
