@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.27 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.28 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -71,6 +71,10 @@
 //   • 3.26: לוג עדכונים — "לוג" / "לוג היום" / "מי עדכן את ספינקא": מי שינה מה ומתי — מהבוט ומכל הממשקים.
 //     עדכונים דרך הבוט נרשמים עם שם וטלפון. דורש wa9.sql.
 //   • 3.27: לוג מפורט — מה היה ← מה נהיה, חדר, ומכשיר כשהמשתמש לא מזוהה (wa9b.sql).
+//   • 3.28: התראה כשמסך מתנתק — כל מסך שולח "דופק" (nsf-beat.js); אחרי 10 דקות שקט הבוט כותב
+//     למורשים של המסך ("היי דודי, בוקר טוב 🙂 מסך השילוט ב... מנותק"), ומעדכן כשהוא חוזר.
+//     לא בלילה (22:00–07:00) ולא בשבת — ואם חזר בינתיים, לא נשלח כלום. "סטטוס מסכים".
+//     "בלי התראות מסכים" / "התראות מסכים" — ביטול/חידוש אישי. דורש wa10.sql.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -82,8 +86,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.27", VER_DATE = "06.12.26";
+const VER = "3.28", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "התראה ללקוח כשמסך מתנתק (וכשהוא חוזר) · \"סטטוס מסכים\"",
   "לוג מפורט: מה היה ← מה נהיה, באיזה חדר, ומאיזה מכשיר",
   "לוג עדכונים: \"לוג\" / \"לוג היום\" / \"מי עדכן את ...\"",
   "ממוקד בעסק: בלי ייעוץ רפואי/משפטי/כספי, מחזיר בעדינות לתחומים שלנו",
@@ -1087,6 +1092,90 @@ async function strangerQuota(phone: string) {
   if (n === 1000) for (const s of ALERT) await send(s, "ℹ️ נתבוט: היום כבר 1,000 תשובות AI לפונים לא מוכרים. הבוט ממשיך לעבוד — רק לידיעה.").catch(() => {});
   return "ok";
 }
+/* ---------------- 3.28: מסך מנותק ---------------- */
+const hhmm = (d: Date | string) => new Date(d).toLocaleTimeString("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
+function greetNow() { const h = ilNow().getHours(); return h >= 5 && h < 12 ? "בוקר טוב" : h < 17 ? "צהריים טובים" : h < 21 ? "ערב טוב" : "לילה טוב"; }
+function durHe(ms: number) { const m = Math.round(ms / 60e3); if (m < 60) return `${m} דק׳`; const h = Math.floor(m / 60), r = m % 60; return h >= 24 ? `${Math.floor(h / 24)} ימים ו-${h % 24} שעות` : `${h} שעות${r ? " ו-" + r + " דק׳" : ""}`; }
+async function quietNow() {
+  const [a, b] = (await cfgStr("wa_quiet", "22:00-07:00")).split("-").map((x) => { const [h, m] = x.split(":").map(Number); return h * 60 + (m || 0); });
+  const n = ilNow(), m = n.getHours() * 60 + n.getMinutes();
+  return a > b ? (m >= a || m < b) : (m >= a && m < b);
+}
+async function screenRecipients(sc: Any) {
+  const ors = [`screen_id.eq.${sc.screen_id}`]; if (sc.site_id) ors.push(`site_id.eq.${sc.site_id}`);
+  const us = await db(`wa_users?active=eq.true&or=(${ors.map(enc).join(",")})&select=phone,name,role,alerts`).catch(() => []);
+  const ok = us.filter((u: Any) => u.alerts !== false && !SUPER.includes(u.phone));
+  const adm = ok.filter((u: Any) => u.role === "admin");
+  const list = (adm.length ? adm : ok);
+  const by: Record<string, Any> = {}; for (const u of list) by[u.phone] ??= u; return Object.values(by);
+}
+async function runScreenWatch() {
+  const [beats, watch] = await Promise.all([db("nsf_screen_beat?select=*").catch(() => null), db("nsf_screen_watch?select=*").catch(() => [])]);
+  if (!beats || !beats.length) return 0;
+  const ids = beats.map((b: Any) => enc(b.screen_id)).join(",");
+  const scs = await db(`screens?screen_id=in.(${ids})&select=*`).catch(() => []);
+  const W: Record<string, Any> = {}; for (const w of watch) W[w.screen_id] = w;
+  const OFF = Math.max(5, Number(await cfgStr("wa_offline_min", "10")) || 10) * 60e3;
+  const quiet = await quietNow();
+  const down: Record<string, { u: Any; names: string[]; since: string[] }> = {}, up: Record<string, { names: string[]; dur: string[] }> = {};
+  const nati: string[] = [];
+  let n = 0;
+  for (const b of beats) {
+    const sc = scs.find((x: Any) => x.screen_id === b.screen_id); if (!sc) continue;
+    let dc: Any = {}; try { dc = typeof sc.display_config === "string" ? JSON.parse(sc.display_config || "{}") : (sc.display_config ?? {}); } catch { /* */ }
+    if (dc.offline_alert === false) continue;
+    if (sc.license_expiry && new Date(sc.license_expiry) < new Date()) continue;
+    const name = sc.building_name || sc.screen_id, last = new Date(b.last_seen).getTime(), w = W[b.screen_id];
+    const offline = Date.now() - last > OFF;
+    if (offline) {
+      if (!w) { await db("nsf_screen_watch", "POST", { screen_id: b.screen_id, offline_since: b.last_seen, alerted_at: null, notified: [] }, { Prefer: "resolution=merge-duplicates,return=minimal" }).catch(() => {}); }
+      if (w?.alerted_at || quiet) continue;
+      const rec = await screenRecipients(sc);
+      for (const u of rec) { const d = down[u.phone] ??= { u, names: [], since: [] }; d.names.push(name); d.since.push(hhmm(b.last_seen)); }
+      nati.push(`📺 *${name}* מנותק מ-${hhmm(b.last_seen)}${rec.length ? " · עודכנו: " + rec.map((u: Any) => u.name || "0" + u.phone.replace(/^972/, "")).join(", ") : " · אין מורשה למסך הזה — רק אתה יודע"}`);
+      await db(`nsf_screen_watch?screen_id=eq.${enc(b.screen_id)}`, "PATCH", { alerted_at: new Date().toISOString(), notified: rec.map((u: Any) => u.phone), offline_since: w?.offline_since ?? b.last_seen }).catch(() => {});
+      n++;
+    } else if (w) {
+      if (w.alerted_at) {
+        const dur = durHe(last - new Date(w.offline_since ?? w.alerted_at).getTime());
+        for (const p of (w.notified ?? [])) { const x = up[p] ??= { names: [], dur: [] }; x.names.push(name); x.dur.push(dur); }
+        nati.push(`✅ *${name}* חזר לפעול (היה מנותק ${dur})`);
+      }
+      await db(`nsf_screen_watch?screen_id=eq.${enc(b.screen_id)}`, "DELETE").catch(() => {});
+    }
+  }
+  for (const d of Object.values(down)) {
+    const nm = String(d.u.name || "").trim();
+    const t = d.names.length === 1
+      ? `היי${nm ? " " + nm : ""}, ${greetNow()} 🙂\nמסך השילוט ב*${d.names[0]}* מנותק מהרשת מאז ${d.since[0]} — כנראה הפסקת חשמל או אינטרנט.\nלבדיקתך 🙏 כשהמסך יחזור לפעול אעדכן אותך.`
+      : `היי${nm ? " " + nm : ""}, ${greetNow()} 🙂\nמסכי השילוט הבאים מנותקים מהרשת:\n${d.names.map((x, i) => `• *${x}* (מאז ${d.since[i]})`).join("\n")}\nכנראה הפסקת חשמל או אינטרנט — לבדיקתך 🙏 כשיחזרו לפעול אעדכן אותך.`;
+    await reach(d.u.phone, t, TPL_NOTICE, { "1": clip(t.replace(/\s*\n\s*/g, " "), 900) }).catch((e) => console.error("offline alert", e));
+  }
+  for (const [p, x] of Object.entries(up)) {
+    const t = x.names.length === 1 ? `✅ מסך השילוט ב*${x.names[0]}* חזר לפעול. תודה! 🙏` : `✅ המסכים חזרו לפעול: ${x.names.map((y) => "*" + y + "*").join(", ")}. תודה! 🙏`;
+    await reach(p, t, TPL_NOTICE, { "1": clip(t, 900) }).catch(() => {});
+  }
+  if (nati.length) for (const s of ALERT) await say(s, nati.join("\n")).catch(() => {});
+  return n;
+}
+async function screensStatus(who: Any) {
+  const beats = await db("nsf_screen_beat?select=*").catch(() => null);
+  if (beats === null) return "⚠️ מעקב המסכים עדיין לא מוגדר — צריך להריץ wa10.sql.";
+  const mine = who.isSuper ? null : new Set(who.targets.filter((t: Any) => t.kind === "screen").map((t: Any) => t.id));
+  const sites = who.isSuper ? null : who.targets.filter((t: Any) => t.kind === "site").map((t: Any) => String(t.id));
+  const scs = await db(`screens?select=*&order=building_name`).catch(() => []);
+  const OFF = Math.max(5, Number(await cfgStr("wa_offline_min", "10")) || 10) * 60e3;
+  const rows = scs.filter((s: Any) => !mine || mine.has(String(s.screen_id)) || (s.site_id && sites!.includes(String(s.site_id))))
+    .map((s: Any) => { const b = beats.find((x: Any) => x.screen_id === s.screen_id); const age = b ? Date.now() - new Date(b.last_seen).getTime() : null;
+      return { name: s.building_name || s.screen_id, st: age === null ? "unk" : age > OFF ? "off" : "on", b, age }; });
+  if (!rows.length) return "לא מצאתי מסכים שלך.";
+  const on = rows.filter((r: Any) => r.st === "on").length, off = rows.filter((r: Any) => r.st === "off");
+  return `📺 *סטטוס מסכים* — ${on} מחוברים${off.length ? ` · ${off.length} מנותקים` : ""}\n\n` +
+    [...off.map((r: Any) => `🔴 *${r.name}* — מנותק מ-${hhmm(r.b.last_seen)} (${durHe(r.age)})`),
+     ...rows.filter((r: Any) => r.st === "on").map((r: Any) => `🟢 ${r.name}`),
+     ...rows.filter((r: Any) => r.st === "unk").map((r: Any) => `⚪ ${r.name} — עוד לא דיווח (צריך את הגרסה החדשה של המסך)`)].join("\n");
+}
+
 /* ---------------- 3.26: לוג עדכונים ---------------- */
 async function auditText(q: string) {
   let filt = "", title = "אחרונים";
@@ -1446,6 +1535,17 @@ async function handle(m: Any, profile: string) {
   const shm = clean.match(/^שיחה\s+(?:עם\s+)?\+?([\d\- ]{9,15})$/);
   if (who.isSuper && shm) { await say(phone, await threadText(normPhone(shm[1].replace(/\D/g, "")))); return; }
 
+  /* ===== 3.28: מסכים ===== */
+  if ((who.isSuper || who.targets.length) && /^(סטטוס מסכים|מצב מסכים|מסכים מחוברים|האם המסכים מחוברים\??|איזה מסכים מנותקים\??)$/.test(clean)) { await say(phone, await screensStatus(who)); return; }
+  if (!who.isSuper && who.targets.length && /^(בלי|הפסק|עצור|בטל) התראות( מסכים)?$/.test(clean)) {
+    await db(`wa_users?phone=eq.${enc(phone)}`, "PATCH", { alerts: false }).catch(() => {});
+    await say(phone, "🔕 בסדר, לא אשלח לך יותר התראות על מסכים מנותקים. כדי לחדש: *התראות מסכים*"); return;
+  }
+  if (!who.isSuper && who.targets.length && /^(התראות מסכים|חדש התראות|הפעל התראות)$/.test(clean)) {
+    await db(`wa_users?phone=eq.${enc(phone)}`, "PATCH", { alerts: true }).catch(() => {});
+    await say(phone, "🔔 מעולה — אעדכן אותך אם אחד המסכים שלך מתנתק."); return;
+  }
+
   /* ===== 3.26: לוג עדכונים ===== */
   const lg = clean.match(/^(?:לוג|יומן עדכונים|מי (?:עדכן|עידכן|שינה)(?: את)?)(?:\s+(.+))?$/);
   if (who.isSuper && lg) { await say(phone, await auditText(String(lg[1] ?? "").trim())); return; }
@@ -1745,6 +1845,7 @@ Deno.serve(async (req) => {
     const n = await runReminders().catch((e) => { console.error("cron", e); return -1; });
     const i = await runIdle().catch((e) => { console.error("idle", e); return -1; });
     await dailySummary().catch((e) => console.error("daily", e));
+    await runScreenWatch().catch((e) => console.error("screenwatch", e));
     if (ilNow().getMinutes() < 10) await balanceWatch().catch((e) => console.error("balwatch", e));
     return new Response(JSON.stringify({ sent: n, idle: i, after: a }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
