@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.33 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.34 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -85,6 +85,9 @@
 //     ברירת מחדל: עוצמה בלבד. נתי קובע דרך הבוט ("תן לדודי גם הדלקה וכיבוי בתורה מציון 17").
 //   • 3.33: חיבור אוטומטי בלי AI — "מסכים ב-HA" (רשימה ממוספרת) ו"חבר מסכים" (מתאים לבד לפי שמות ושומר).
 //     חיבור ידני פשוט: "חבר 3 לתורה מציון 17" (מספר מהרשימה).
+//   • 3.34: תיקון — "tv" זוהה בטעות בתוך שמות מתועתקים (רדיאטור חובר כמסך). עכשיו רק ישויות שהשם שלהן
+//     באמת מסך/FocSign/Screen; החיבור השגוי נמחק. "חפש ב-HA מילה" — חיפוש בכל הישויות (גם סקריפטים).
+//     "חבר <entity_id> ל<שם מסך>" · "נתק את <שם מסך>".
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -96,8 +99,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.33", VER_DATE = "06.12.26";
+const VER = "3.34", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "תוקן חיבור מסכים ל-HA (רדיאטור זוהה כמסך) · \"חפש ב-HA ...\"",
   "\"מסכים ב-HA\" ו\"חבר מסכים\" — חיבור מסכים ל-HA בשתי מילים",
   "הרשאות שליטה במסך לכל מסך/מורשה: עוצמה · הדלקה-כיבוי · ניגון · הפעלה מחדש (ברירת מחדל: עוצמה)",
   "שליטה במסך עצמו (הדלקה/כיבוי/עוצמה) דרך Home Assistant — גם לעורכים",
@@ -400,7 +404,7 @@ const REM_OPS = ["reminder_add", "reminder_remove"];
 /* 3.20: Home Assistant */
 const HA_OPS = ["ha_call"];
 const HA_URL = (Deno.env.get("HA_URL") ?? "").replace(/\/+$/, ""), HA_TOKEN = Deno.env.get("HA_TOKEN") ?? "";
-const HA_DOMAINS = ["number", "select", "light", "switch", "climate", "cover", "fan", "media_player", "lock", "alarm_control_panel", "scene", "script", "vacuum", "input_boolean", "button", "sensor", "binary_sensor", "camera"];
+const HA_DOMAINS = ["number", "select", "input_number", "input_select", "light", "switch", "climate", "cover", "fan", "media_player", "lock", "alarm_control_panel", "scene", "script", "vacuum", "input_boolean", "button", "sensor", "binary_sensor", "camera"];
 const HA_CONFIRM = ["lock", "alarm_control_panel"];   // מנעולים ואזעקה — רק אחרי "כן"
 /* 3.31: מסכי שילוט ↔ ישויות HA. nsf_config ha_screen_map = {"screen_id": ["media_player.x", ...]} */
 const HA_SCREEN_SERVICES = ["turn_on", "turn_off", "toggle", "volume_set", "volume_mute", "volume_up", "volume_down", "set_value", "press", "media_play", "media_pause", "media_stop", "select_option"];
@@ -412,7 +416,15 @@ async function haScreenPerms(): Promise<Record<string, string[]>> { try { return
 function permsFor(P: Record<string, string[]>, phone: string, sid: string) {
   return P[`${phone}|${sid}`] ?? P[`${phone}|*`] ?? P[`*|${sid}`] ?? P["*|*"] ?? SCR_DEFAULT;
 }
-async function haScreenMap(): Promise<Record<string, string[]>> { try { return JSON.parse(await cfgStr("ha_screen_map", "{}")) || {}; } catch { return {}; } }
+async function haScreenMap(): Promise<Record<string, string[]>> {
+  let m: Record<string, string[]> = {}; try { m = JSON.parse(await cfgStr("ha_screen_map", "{}")) || {}; } catch { /* */ }
+  /* 3.34: ניקוי חד-פעמי — חיבורים שגויים מ-3.33 (מתגים/רדיאטורים שזוהו כמסך) */
+  if (!(await cfgStr("ha_map_clean_334", ""))) {
+    for (const k of Object.keys(m)) { m[k] = (m[k] ?? []).filter((e) => !/^switch\./.test(e)); if (!m[k].length) delete m[k]; }
+    await cfgSet("ha_screen_map", JSON.stringify(m)); await cfgSet("ha_map_clean_334", "1");
+  }
+  return m;
+}
 /* הישויות שמורשה (לא מנהל-על) רשאי לשלוט בהן — לפי המסכים שלו */
 async function screenHaFor(who: Any) {
   const map = await haScreenMap(); if (!Object.keys(map).length) return [];
@@ -1207,14 +1219,23 @@ async function strangerQuota(phone: string) {
 const normName = (x: string) => String(x ?? "").toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
 async function haScreenCandidates() {
   const st = await haStates(); if (!st) return [];
-  return st.filter((x: Any) => /^media_player\./.test(x.id) || (/^(number|switch|button)\./.test(x.id) && /focsign|screen|display|מסך|שילוט|tv|monitor|signage/i.test(x.id + " " + x.name)));
+  const SCR = /focsign|hikcentral|signage|screen|display|monitor|מסך|שילוט|טלוויזיה/i;
+  return st.filter((x: Any) => SCR.test(String(x.name)) || /(^|[._])(focsign|signage|screen|display)([._]|$)/i.test(x.id));
 }
 async function haScreensText() {
   const c = await haScreenCandidates(); const map = await haScreenMap();
-  if (!c.length) return "לא מצאתי ב-Home Assistant מסכים (media_player). שלח לי צילום של רשימת המסכים ב-HA.";
+  if (!c.length) return "לא מצאתי ב-Home Assistant ישויות שהשם שלהן מסך / FocSign / Screen.\n\nכנראה המסכים מופיעים אצלך ב-HA בשם אחר. נסה לחפש לפי שם של מסך, למשל:\n*חפש ב-HA תורה*\nאו *חפש ב-HA focsign*";
   const linked = new Set(Object.values(map).flat());
   return `🖥️ *מסכים ב-Home Assistant* (${c.length})\n\n` + c.map((x: Any, i: number) => `*${i + 1}.* ${x.name}${linked.has(x.id) ? " 🔗" : ""}\n    ${x.id}`).join("\n") +
     `\n\n🔗 = כבר מחובר.\nלחיבור אוטומטי לפי שמות: *חבר מסכים*\nלחיבור ידני: *חבר 3 לתורה מציון 17* (מספר מהרשימה + שם מסך השילוט)`;
+}
+async function haSearch(q: string) {
+  if (!HA_URL || !HA_TOKEN) return "Home Assistant לא מחובר.";
+  const r = await haFetch("/api/states"); if (!r.ok) return "❌ HA " + r.status;
+  const all = await r.json(); const n = normName(q);
+  const hit = all.filter((x: Any) => normName(String(x.attributes?.friendly_name ?? "") + " " + x.entity_id.replace(/[._]/g, " ")).includes(n)).slice(0, 25);
+  if (!hit.length) return `לא נמצא ב-HA שום דבר עם "${q}".`;
+  return `🔎 *ב-HA עם "${q}"* (${hit.length})\n\n` + hit.map((x: Any) => `• ${x.attributes?.friendly_name ?? x.entity_id} · ${x.state}\n   ${x.entity_id}`).join("\n") + `\n\nלחיבור: *חבר <השורה השנייה> ל<שם מסך השילוט>*`;
 }
 async function haAutoLink(who: Any) {
   const c = await haScreenCandidates(); const map = await haScreenMap();
@@ -1231,8 +1252,10 @@ async function haAutoLink(who: Any) {
   if (done.length) await cfgSet("ha_screen_map", JSON.stringify(map));
   return `🔗 *חיבור מסכים ל-HA*\n\n${done.join("\n") || "לא נמצאו התאמות לפי שמות."}${miss.length ? `\n\n❓ לא נמצאה התאמה: ${miss.join(", ")}\nשלח *מסכים ב-HA* וחבר ידנית: *חבר 3 לשם המסך*` : ""}\n\nהרשאה לעורכים כרגע: *עוצמה בלבד*. לשינוי כתוב למשל: "תן לדודי גם הדלקה וכיבוי".`;
 }
-async function haManualLink(who: Any, num: number, name: string) {
-  const c = await haScreenCandidates(); const x = c[num - 1];
+async function haManualLink(who: Any, num: number | string, name: string) {
+  const c = await haScreenCandidates();
+  let x: Any = typeof num === "number" ? c[num - 1] : null;
+  if (typeof num === "string") { const st = await haFetch(`/api/states/${num}`); if (st.ok) { const j = await st.json(); x = { id: j.entity_id, name: j.attributes?.friendly_name ?? j.entity_id }; } }
   if (!x) return "לא מצאתי את המספר הזה. שלח *מסכים ב-HA* לרשימה.";
   const n = normName(name); const sc = who.targets.filter((t: Any) => t.kind === "screen").find((t: Any) => normName(t.name).includes(n) || n.includes(normName(t.name)));
   if (!sc) return `לא מצאתי מסך שילוט בשם "${name}".`;
@@ -1688,6 +1711,15 @@ async function handle(m: Any, profile: string) {
   if (who.isSuper && /^(חבר|תחבר) (את ה)?מסכים( ל[- ]?(ha|הום אסיסטנט))?$/i.test(clean)) { await say(phone, await haAutoLink(who).catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
   const ml = clean.match(/^(?:חבר|תחבר)\s+(\d{1,3})\s+(?:ל|למסך\s+|ל-)\s*(.+)$/);
   if (who.isSuper && ml) { await say(phone, await haManualLink(who, Number(ml[1]), ml[2]).catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
+  const me = txt.trim().match(/^(?:חבר|תחבר)\s+([a-z_]+\.[a-z0-9_]+)\s+(?:ל|למסך\s+|ל-)\s*(.+)$/i);
+  if (who.isSuper && me) { await say(phone, await haManualLink(who, me[1].toLowerCase(), me[2]).catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
+  const hs = clean.match(/^(?:חפש|תחפש) ב[- ]?(?:ha|הום אסיסטנט|בית)\s+(.+)$/i);
+  if (who.isSuper && hs) { await say(phone, await haSearch(hs[1]).catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
+  const un = clean.match(/^(?:נתק|תנתק)(?: את)?(?: המסך)?\s+(.+?)(?: מ[- ]?(?:ha|הום אסיסטנט))?$/i);
+  if (who.isSuper && un && !/^(הכל)$/.test(un[1])) {
+    const n = normName(un[1]); const sc = who.targets.filter((t: Any) => t.kind === "screen").find((t: Any) => normName(t.name).includes(n) || n.includes(normName(t.name)));
+    if (sc) { const map = await haScreenMap(); delete map[sc.id]; await cfgSet("ha_screen_map", JSON.stringify(map)); await say(phone, `🔗 *${sc.name}* נותק מ-Home Assistant.`); return; }
+  }
 
   /* ===== 3.28: מסכים ===== */
   if ((who.isSuper || who.targets.length) && /^(סטטוס מסכים|מצב מסכים|מסכים מחוברים|האם המסכים מחוברים\??|איזה מסכים מנותקים\??)$/.test(clean)) { await say(phone, await screensStatus(who)); return; }
