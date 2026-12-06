@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.25 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.26 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -68,6 +68,8 @@
 //   • 3.25: ממוקד בעסק — אדיב, אבל לא נותן ייעוץ רפואי/משפטי/כספי ולא סוטה מהנושא; מחזיר בעדינות לתחומים.
 //     חוות דעת על נתי → מפרגן ומפנה לביקורות בגוגל + natisafe.co.il. פעולה כפולה באותו מכשיר — פעם אחת.
 //     מי שמורשה לבית — בלי "האם אתה עדיין כאן".
+//   • 3.26: לוג עדכונים — "לוג" / "לוג היום" / "מי עדכן את ספינקא": מי שינה מה ומתי — מהבוט ומכל הממשקים.
+//     עדכונים דרך הבוט נרשמים עם שם וטלפון. דורש wa9.sql.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -79,8 +81,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.25", VER_DATE = "06.12.26";
+const VER = "3.26", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "לוג עדכונים: \"לוג\" / \"לוג היום\" / \"מי עדכן את ...\"",
   "ממוקד בעסק: בלי ייעוץ רפואי/משפטי/כספי, מחזיר בעדינות לתחומים שלנו",
   "חוות דעת על נתי → מפרגן ומפנה לביקורות בגוגל ולאתר",
   "שליטה בבית למספרים נוספים: \"שליטה בבית ל 05...\"",
@@ -1082,6 +1085,22 @@ async function strangerQuota(phone: string) {
   if (n === 1000) for (const s of ALERT) await send(s, "ℹ️ נתבוט: היום כבר 1,000 תשובות AI לפונים לא מוכרים. הבוט ממשיך לעבוד — רק לידיעה.").catch(() => {});
   return "ok";
 }
+/* ---------------- 3.26: לוג עדכונים ---------------- */
+async function auditText(q: string) {
+  let filt = "", title = "אחרונים";
+  if (/^היום$/.test(q)) { filt = `&at=gte.${new Date(new Date(iso(ilNow()) + "T00:00:00+02:00").getTime()).toISOString()}`; title = "היום"; q = ""; }
+  else if (/^(השבוע|שבוע)$/.test(q)) { filt = `&at=gte.${new Date(Date.now() - 7 * 864e5).toISOString()}`; title = "השבוע"; q = ""; }
+  const name = q.replace(/^(?:של|ב|את)\s+/, "").replace(/\?$/, "").trim();
+  if (name) filt += `&target_name=ilike.${enc("*" + name + "*")}`;
+  const rows = await db(`nsf_audit?select=*&order=at.desc&limit=20${filt}`).catch((e) => { console.error(e); return null; });
+  if (rows === null) return "⚠️ הלוג עדיין לא מוגדר — צריך להריץ את wa9.sql.";
+  if (!rows.length) return name ? `לא מצאתי עדכונים ב"${name}".` : "אין עדכונים להצגה.";
+  const t = (s: string) => new Date(s).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return `📝 *לוג עדכונים — ${name ? name + " · " : ""}${title}* (${rows.length})\n\n` + rows.map((r: Any) =>
+    `🕒 ${t(r.at)} · *${r.target_name ?? r.target_id ?? ""}*\n👤 ${r.who ?? "לא מזוהה"}${r.phone && !SUPER.includes(r.phone) ? " · 0" + String(r.phone).replace(/^972/, "") : ""} · ${r.source ?? ""}\n${r.action ?? ""}${r.details ? "\n" + clip(String(r.details).replace(/\n+/g, " · "), 220) : ""}`).join("\n\n") +
+    `\n\nסינון: *לוג היום* · *לוג השבוע* · *מי עדכן את [שם]*`;
+}
+
 /* ---------------- 3.15: צפייה בשיחות ---------------- */
 async function chatNames(phones: string[]) {
   const nm: Record<string, { name: string; kind: string }> = {};
@@ -1425,6 +1444,10 @@ async function handle(m: Any, profile: string) {
   const shm = clean.match(/^שיחה\s+(?:עם\s+)?\+?([\d\- ]{9,15})$/);
   if (who.isSuper && shm) { await say(phone, await threadText(normPhone(shm[1].replace(/\D/g, "")))); return; }
 
+  /* ===== 3.26: לוג עדכונים ===== */
+  const lg = clean.match(/^(?:לוג|יומן עדכונים|מי (?:עדכן|עידכן|שינה)(?: את)?)(?:\s+(.+))?$/);
+  if (who.isSuper && lg) { await say(phone, await auditText(String(lg[1] ?? "").trim())); return; }
+
   /* ===== 3.24: מי שולט בבית ===== */
   if (who.isSuper && /^(?:תן|תוסיף|הוסף|לתת)?\s*שליטה (?:מלאה )?בבית\s+(?:ל|גם ל)?/.test(clean)) {
     const add = [...clean.matchAll(/0?5\d[\d\- ]{7,9}|9725\d{8}/g)].map((x) => normPhone(x[0].replace(/\D/g, ""))).filter((x) => /^9725\d{8}$/.test(x));
@@ -1606,6 +1629,9 @@ async function handle(m: Any, profile: string) {
         if (kind === "site") { const r = await rpc("nsf_ops_apply", { p_site: id, p_ops: rest, p_role: tgt.role }); if (!r?.ok) throw new Error(r?.err ?? "שגיאה"); }
         else await applyScreen(id, rest);
         done.push(`📺 *${tgt.name}* — ${rest.length === 1 ? "השינוי נשמר" : rest.length + " שינויים נשמרו"}. המסך יתעדכן תוך דקה.`);
+        /* 3.26: לוג — מי עדכן */
+        await db("nsf_audit", "POST", { source: "נתבוט", who: who.isSuper ? "נתי" : (who.name || "מורשה"), phone, target_kind: kind, target_id: id, target_name: tgt.name,
+          action: `${rest.length} ${rest.length === 1 ? "שינוי" : "שינויים"} דרך נתבוט`, details: clip(String(P.lines ?? rest.map((o: Any) => o.op).join(", ")), 1500) }, { Prefer: "return=minimal" }).catch((e) => console.error("audit", e));
       }
       for (const o of adm) await applyAdmin(o, who);
       done.push(...await adminDone(adm, who));
@@ -1642,8 +1668,8 @@ async function handle(m: Any, profile: string) {
       await say(phone, out || "לא הבנתי 🙁 אפשר לשאול על זמנים, מניינים, שבת ולוח עברי — או לבקש עדכון למסך.", key);
       return;
     }
-    await saveState({ site_id: key, pending: { ops: r.ops, target: key, file }, pending_at: new Date().toISOString() });
     const lines = r.ops.map((o: Any) => (ADM_OPS.includes(o.op) || MSG_OPS.includes(o.op) || REM_OPS.includes(o.op) || HA_OPS.includes(o.op)) ? describeAdmin(o, who) : r.cur.kind === "screen" ? describeScreen(o, r.S) : describe(o, r.C)).join("\n\n");
+    await saveState({ site_id: key, pending: { ops: r.ops, target: key, file, lines: clip(lines, 1500) }, pending_at: new Date().toISOString() });
     await ask(phone, `${r.answer ? r.answer + "\n\n" : ""}${r.cur?.name && r.ops.some((o: Any) => !REM_OPS.includes(o.op) && !MSG_OPS.includes(o.op) && !ADM_OPS.includes(o.op) && !HA_OPS.includes(o.op)) ? `*${r.cur.name}* — ` : ""}זה מה שאשנה:\n\n${lines}${r.question ? "\n\n❓ " + r.question : ""}${r.dropped ? `\n\n(${r.dropped} הצעות לא ברורות הושמטו)` : ""}`, key);
   } catch (e) {
     console.error(e);
