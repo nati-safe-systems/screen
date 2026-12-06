@@ -1,5 +1,6 @@
 // בס"ד
 // נתי SAFE · nsf-tts · v1.1 · 07.12.26
+// 1.2: אפשר לבחור כל אחד מ-16 קולות הגבר HD בשם (v=Charon) · שמיעה: ?try=Charon
 // 1.1: קולות HD חדשים (Chirp3) — שונים זה מזה באמת; ?list=1 מציג את כל קולות העברית שיש ב-Google
 // קול גבר ממוחשב להכרזות המסכים (Google Text-to-Speech, עברית).
 // כל משפט נוצר פעם אחת ונשמר ב-Storage (תיקייה tts) — אחר כך מוגש מהשמירה, בלי עלות.
@@ -10,7 +11,8 @@
 //   ?test=3&v=3         →  "קול מספר שלוש. בעוד עשר דקות, סוף זמן קריאת שמע."
 //   ?ping=1             →  בדיקת מצב (JSON)
 
-const VER = "1.1";
+const VER = "1.2";
+const MALE = ["Achird","Algenib","Algieba","Alnilam","Charon","Enceladus","Fenrir","Iapetus","Orus","Puck","Rasalgethi","Sadachbia","Sadaltager","Schedar","Umbriel","Zubenelgenubi"];
 const SB = Deno.env.get("SUPABASE_URL") || "";
 const SR = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const KEY = Deno.env.get("GOOGLE_TTS_KEY") || "";
@@ -114,7 +116,16 @@ Deno.serve(async (req) => {
   }
   if (q("ping")) return json({ ok: true, ver: VER, key: !!KEY, store: !!SR, voices: VOICES });
 
-  const v = VOICES[q("v")] ? q("v") : "1";
+  // שמיעת קול גבר לפי שם: ?try=Charon
+  if (q("try")) {
+    const t = MALE.find((m) => m.toLowerCase() === q("try").toLowerCase());
+    if (!t) return json({ ok: false, error: "קול לא מוכר", male: MALE }, 400);
+    return await serve("שלום, אני הקול של המסך. בעוד עשר דקות, סוף זמן קריאת שמע.", `he-IL-Chirp3-HD-${t}`, `try_${t}.mp3`);
+  }
+  // v = מספר 1–4 או שם קול גבר
+  const vn = MALE.find((m) => m.toLowerCase() === q("v").toLowerCase());
+  if (vn) VOICES[vn] = `he-IL-Chirp3-HD-${vn}`;
+  const v = VOICES[q("v")] ? q("v") : vn || "1";
   let text = "", name = "";
   if (q("test")) {
     const n = VOICES[q("test")] ? q("test") : v;
