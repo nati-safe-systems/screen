@@ -883,6 +883,18 @@ input,select,textarea{border-radius:10px!important}
             <option value="sefard">מוצג · נוסח ספרד / עדות המזרח</option>
           </select>
         </div>
+        <div class="field" id="ann-field" style="margin-top:12px;display:none;">
+          <label>🔊 הכרזות קוליות מהמסך</label>
+          <div style="font-size:12px;color:#8b949e;margin:4px 0 8px;line-height:1.5;">"בעוד עשר דקות, סוף זמן קריאת שמע" — קול ממוחשב של המכשיר, המוזיקה מונמכת בזמן ההכרזה. בשבת ובחג — שקט.</div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" id="edit-sc-ann-on" onchange="markCustom()"> הכרזות פעילות</label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:6px;"><input type="checkbox" id="edit-sc-ann-test" onchange="markCustom()"> 🧪 מצב בדיקת קולות (המסך משמיע כל קול עם מספר — כבה אחרי הבחירה)</label>
+          <div style="margin-top:8px;"><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="szM" onchange="markCustom()"> סוף זמן ק"ש מג"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="szG" onchange="markCustom()"> סוף זמן ק"ש גר"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="tfM" onchange="markCustom()"> סוף זמן תפילה מג"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="tfG" onchange="markCustom()"> סוף זמן תפילה גר"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="chatzot" onchange="markCustom()"> חצות</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="shkia" onchange="markCustom()"> שקיעה</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="candle" onchange="markCustom()"> הדלקת נרות (ערב שבת/חג)</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="tz" onchange="markCustom()"> צאת הכוכבים</label></div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:13px;">
+            <span>כמה דקות לפני: <select id="edit-sc-ann-before" onchange="markCustom()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 8px;"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>30</option></select></span>
+            <span>קול (מספר מהבדיקה): <input id="edit-sc-ann-voice" placeholder="אוטומטי — גבר" oninput="markCustom()" style="width:110px;background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 8px;"></span>
+            <span>עוצמה: <input type="range" id="edit-sc-ann-vol" min="20" max="100" value="90" oninput="markCustom();document.getElementById('ann-vol-v').textContent=this.value" style="vertical-align:middle"> <b id="ann-vol-v">90</b></span>
+          </div>
+        </div>
         <div class="field" id="shm-field" style="margin-top:12px;display:none;">
           <label>מצב שבת וחג — מסך בית כנסת</label>
           <div style="font-size:12px;color:#8b949e;margin:4px 0 8px;line-height:1.5;">פעיל מהדלקת נרות ועד צאת השבת / החג. לבדיקה: הוסף לכתובת המסך <span dir="ltr">&amp;test=shabbat</span></div>
@@ -3118,6 +3130,12 @@ function readDisplayConfig(){
     safe_seal: !!(document.getElementById('edit-sc-seal')||{}).checked,
     sh_note: ((document.getElementById('edit-sc-shnote')||{}).value||'').trim(),
     show_haft: ((document.getElementById('edit-sc-haft')||{}).value||''),
+    ann_on: !!((document.getElementById('edit-sc-ann-on')||{}).checked),
+    ann_test: !!((document.getElementById('edit-sc-ann-test')||{}).checked),
+    ann_keys: Array.prototype.map.call(document.querySelectorAll('.ann-k:checked'), function(x){ return x.value; }),
+    ann_before: +((document.getElementById('edit-sc-ann-before')||{}).value||10),
+    ann_voice: ((document.getElementById('edit-sc-ann-voice')||{}).value||'').trim(),
+    ann_vol: +((document.getElementById('edit-sc-ann-vol')||{}).value||90),
     /* 4.28: שעון מחוגים */
     clock: { mode: (document.getElementById('edit-sc-clkmode')||{}).value || 'digital', face: (document.getElementById('edit-sc-clkface')||{}).value || 'royal' },
     /* 4.27: מצב שבת למסך בית כנסת */
@@ -3282,7 +3300,8 @@ function luSelDraw(){
   var shf=document.getElementById('shm-field'); if(shf) shf.style.display = (zmDefKey()==='main') ? '' : 'none';
   var ckf=document.getElementById('clk-field'); if(ckf) ckf.style.display = (zmDefKey()==='main') ? '' : 'none';
   var snf=document.getElementById('shn-field'); if(snf) snf.style.display = (zmDefKey()==='main') ? '' : 'none'; try{ shmUi(); }catch(e){}
-  var hff=document.getElementById('haft-field'); if(hff) hff.style.display = (zmDefKey()==='building'||zmDefKey()==='mikveh') ? '' : 'none';   /* 4.33 */   /* 4.26: גופן לכל סוגי המסכים */
+  var hff=document.getElementById('haft-field'); if(hff) hff.style.display = (zmDefKey()==='building'||zmDefKey()==='mikveh') ? '' : 'none';   /* 4.33 */
+  var anf=document.getElementById('ann-field'); if(anf) anf.style.display = (zmDefKey()==='building') ? '' : 'none';   /* 4.35: הכרזות — כרגע מסכי בניין */   /* 4.26: גופן לכל סוגי המסכים */
   var cur=NatiLuachSel.norm(_luSel);
   grid.innerHTML=NatiLuachSel.ALL.map(function(d){
     return '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">'+
@@ -3644,6 +3663,13 @@ function fillDisplayConfig(cfg){
   var _ao=document.getElementById('edit-sc-alertsoff'); if(_ao) _ao.checked=!!cfg.alerts_off;
   var _sl=document.getElementById('edit-sc-seal'); if(_sl) _sl.checked=!!cfg.safe_seal;
   var _shn=document.getElementById('edit-sc-shnote'); if(_shn) _shn.value=cfg.sh_note||'';
+  (function(){ var on=document.getElementById('edit-sc-ann-on'); if(!on) return; on.checked=!!cfg.ann_on;
+    document.getElementById('edit-sc-ann-test').checked=!!cfg.ann_test;
+    var ks=Array.isArray(cfg.ann_keys)?cfg.ann_keys:["szM","szG","tfG","shkia","candle"];
+    document.querySelectorAll('.ann-k').forEach(function(x){ x.checked=ks.indexOf(x.value)>-1; });
+    document.getElementById('edit-sc-ann-before').value=String(cfg.ann_before||10);
+    document.getElementById('edit-sc-ann-voice').value=cfg.ann_voice||'';
+    document.getElementById('edit-sc-ann-vol').value=cfg.ann_vol!=null?cfg.ann_vol:90; document.getElementById('ann-vol-v').textContent=cfg.ann_vol!=null?cfg.ann_vol:90; })();
   var _hf=document.getElementById('edit-sc-haft'); if(_hf) _hf.value=(cfg.show_haft===true?'ashkenaz':(cfg.show_haft||''));
   (function(c){ c=c||{}; var a=document.getElementById('edit-sc-clkmode'), b=document.getElementById('edit-sc-clkface');
     if(a) a.value=(c.mode==='analog'||c.mode==='both')?c.mode:'digital'; if(b) b.value=['skeleton','breguet','night'].indexOf(c.face)>-1?c.face:'royal'; })(cfg.clock);
@@ -4375,7 +4401,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.34 · 06.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.35 · 07.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){

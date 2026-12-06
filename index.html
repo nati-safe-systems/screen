@@ -1707,6 +1707,9 @@ window.addEventListener("load", function(){
   setInterval(function(){ try{ updateEruv(); }catch(e){} }, 60*1000);
   /* בדיקת מוזיקה כל דקה — כך היא נכבית לבד בכניסת שבת */
   setInterval(function(){ try{ audioApply(); }catch(e){} }, 20*1000);
+  /* 12.35: הכרזות קוליות — "בעוד עשר דקות, סוף זמן קריאת שמע" (nsf-announce.js) */
+  setInterval(function(){ try{ annTick(); }catch(e){} }, 20*1000);
+  setTimeout(function(){ try{ annTick(); }catch(e){} }, 4000);
   try{ wxFetch(); }catch(e){}
   /* מציירים מיד תחזית שמורה, אם יש, כדי שלא יהיה חלון ריק */
   try{
@@ -2115,6 +2118,8 @@ function parseDisplayConfig(raw){
     ads:     c.ads    !==undefined?!!c.ads    :false,
     rss_url: c.rss_url||"",
     show_haft: c.show_haft||"",
+    ann_on: !!c.ann_on, ann_test: !!c.ann_test, ann_keys: Array.isArray(c.ann_keys)?c.ann_keys:null,
+    ann_before: +c.ann_before||10, ann_vol: (c.ann_vol!=null?+c.ann_vol:90), ann_voice: c.ann_voice||"", ann_rate: +c.ann_rate||0.95,
     news_sources: Array.isArray(c.news_sources)?c.news_sources:[],
     ads_list:Array.isArray(c.ads_list)?c.ads_list:null,
     protected: c.protected,
@@ -2589,6 +2594,21 @@ function isMourningNow(now){
 }
 
 /* מה שקובע בפועל אם המוזיקה מתנגנת */
+/* 12.35: הכרזות קוליות */
+function annTick(){
+  if(!window.NatiAnnounce) return;
+  NatiAnnounce.setConfig(window.DC||{});
+  if(!(window.DC && (DC.ann_on || DC.ann_test))) return;
+  var now=new Date(), H=gzm2(now)||{}, base=new Date(now); base.setHours(0,0,0,0);
+  var at=function(h){ return (typeof h==="number" && isFinite(h)) ? new Date(base.getTime()+h*3600e3) : null; };
+  var dow=now.getDay(), rd=hc_gregToRD(now.getFullYear(), now.getMonth()+1, now.getDate()), hN=hc_fromRD(rd+1);
+  var erev=(dow===5) || isYomTovIL(hN.month,hN.day);
+  var Z=zmForDate(now), candle=(erev && Z) ? (Z._candle!=null ? Z._candle : (Z.sunset!=null ? Z.sunset-(40/60) : null)) : null;
+  var list=[{key:"szM",at:at(H.szM)},{key:"szG",at:at(H.szG)},{key:"tfM",at:at(H.tfM)},{key:"tfG",at:at(H.tfG)},
+            {key:"chatzot",at:at(H.noon)},{key:"shkia",at:at(H.sunset)},{key:"tz",at:at(H.tz)},{key:"candle",at:at(candle)}];
+  NatiAnnounce.tick(list,{muted:isRestNow(now)});
+}
+
 function isMusicMuted(now){
   now = now || new Date();
   return isRestNow(now) || isMourningNow(now);
@@ -5580,7 +5600,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.34 · 06.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.35 · 07.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו
@@ -5647,6 +5667,7 @@ setInterval(fitTimer, 60000);
 })();
 </script>
 <script src="nsf-font.js?v=2.1-021226"></script>
+<script src="nsf-announce.js?v=1.0-071226"></script>
 <script src="nsf-beat.js?v=1.0-061226"></script>
 </body>
 </html>
