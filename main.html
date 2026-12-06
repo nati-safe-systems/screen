@@ -2544,7 +2544,7 @@ var SB="https://cxtrrejclkhqhkqbicmz.supabase.co", SK="eyJhbGciOiJIUzI1NiIsInR5c
       if(s.screen_token && TOKEN!==s.screen_token){
         lock("טוקן שגוי","הכתובת אינה תואמת למסך זה."); return;
       }
-      if(PREVIEW){ root.NATI_GUARD_OK=true; onPass(); return; }
+      if(PREVIEW || q("pa")==="1"){ root.NATI_GUARD_OK=true; onPass(); return; }   /* 4.61: מכשיר כריזה — לא נרשם כמכשיר */
 
       var saved=s.device_token||"";
       if(saved===mine){ root.NATI_GUARD_OK=true; onPass(); return; }
@@ -5176,7 +5176,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.60 · 07.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.61 · 07.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
@@ -5599,9 +5599,9 @@ body.merkaz #nsf-slide.nsf-al::after{
   window.NatiShabbatMode={setFrom:setFrom,tick:tick,active:active,VERSION:"1.0"};
 })();
 </script>
-<script src="nsf-beat.js?v=1.0-061226"></script>
+<script src="nsf-beat.js?v=1.1-071226"></script>
 <!-- 4.60: הכרזות קוליות (nsf-announce.js) — "בעוד עשר דקות, סוף זמן קריאת שמע" · שעות שקטות · כריזה חיצונית -->
-<script src="nsf-announce.js?v=1.4-071226"></script>
+<script src="nsf-announce.js?v=1.5-071226"></script>
 <script>
 (function(){
   function go(){

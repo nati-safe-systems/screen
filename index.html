@@ -1587,6 +1587,8 @@ var LOC  = {lat:31.78, lon:35.21, elev:800};
 var SID   = new URLSearchParams(window.location.search).get("id") || "DEFAULT";
 var TOKEN = new URLSearchParams(window.location.search).get("token") || "";
 var PREVIEW = new URLSearchParams(window.location.search).get("preview") === "1";
+/* 12.40: מכשיר כריזה (&pa=1) — לא נרשם כמכשיר של המסך ולא נחסם בגללו. טוקן ורישיון עדיין נדרשים. */
+var PAM = new URLSearchParams(window.location.search).get("pa") === "1";
 var ZMCHECK = new URLSearchParams(window.location.search).get("zmcheck") === "1";
 
 /* ---- עדכון גרסה מרחוק ----
@@ -1940,7 +1942,7 @@ function chkLic(cb) {
   // עוקף את נעילת המכשיר (device_token) כדי שהלקוח יוכל לצפות מכל מכשיר,
   // אך *דורש* את הטוקן הנכון של המסך (screen_token) — בדיוק כמו מסך אמיתי.
   // לא נוגע ב-device_token ולא נועל את המסך לעולם.
-  if(PREVIEW){
+  if(PREVIEW || PAM){
     sbFetch("screens?screen_id=eq."+encodeURIComponent(SID))
     .then(function(d){
       llc=Date.now();
@@ -1958,6 +1960,9 @@ function chkLic(cb) {
         document.getElementById("lock-sid").textContent="תצוגה מקדימה — גישה לא מורשית";
         document.getElementById("lock").style.display="flex";
         if(cb)cb(); return;
+      }
+      if(PAM && s.license_expiry && new Date(s.license_expiry)<=new Date()){
+        ok=false; document.getElementById("lock").style.display="flex"; if(cb)cb(); return;
       }
       proceedWithScreen(s, myToken, cb);
     }).catch(function(){ if(cb)cb(); });
@@ -5600,7 +5605,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.39 · 07.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.40 · 07.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו
@@ -5667,7 +5672,7 @@ setInterval(fitTimer, 60000);
 })();
 </script>
 <script src="nsf-font.js?v=2.1-021226"></script>
-<script src="nsf-announce.js?v=1.4-071226"></script>
-<script src="nsf-beat.js?v=1.0-061226"></script>
+<script src="nsf-announce.js?v=1.5-071226"></script>
+<script src="nsf-beat.js?v=1.1-071226"></script>
 </body>
 </html>

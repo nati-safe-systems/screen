@@ -1,5 +1,6 @@
 /* בס"ד
-   נתי SAFE · nsf-announce.js · v1.4 · 07.12.26
+   נתי SAFE · nsf-announce.js · v1.5 · 07.12.26
+   - 1.5: מכשיר כריזה מציג מסך שחור עם סטטוס בלבד (לא משמש כמסך נוסף)
    - 1.4: מסכי בית כנסת (auto) · שעות שקטות (ann_quiet "06:30-07:45, 13:00-13:30")
           כריזה חיצונית (ann_out): "screen" המסך מכריז · "pa" רק מכשיר הכריזה · "both" שניהם.
           מכשיר הכריזה = כל מכשיר שמחובר למגבר (טלפון ישן / מחשב קטן) ופותח את קישור המסך עם &pa=1
@@ -232,9 +233,9 @@
     var paBadge=function(){
       if(!document.body){ setTimeout(paBadge,500); return; }
       var b=document.createElement("div"); b.id="nsf-pa";
-      b.style.cssText="position:fixed;top:10px;left:10px;z-index:99998;background:#7a1020;color:#fff;border:2px solid #E8C77A;border-radius:12px;padding:8px 14px;font:700 16px Heebo,Arial,sans-serif;direction:rtl";
-      b.textContent="📢 מכשיר כריזה · הקש כאן פעם אחת להפעלת צליל";
-      b.onclick=function(){ try{ AC = AC || new (root.AudioContext||root.webkitAudioContext)(); AC.resume(); }catch(e){} NEEDTAP=false; b.textContent="📢 מכשיר כריזה · פעיל"; };
+      b.style.cssText="position:fixed;inset:0;z-index:99997;background:#07090f;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh;font:700 4vw/1.4 Heebo,Arial,sans-serif;direction:rtl;text-align:center;cursor:pointer";
+      b.innerHTML='<div style="font-size:12vw">📢</div><div>מכשיר כריזה</div><div id="nsf-pa-st" style="font-size:3.2vw;color:#E8C77A;background:#7a1020;border-radius:14px;padding:1.5vh 4vw">הקש כאן פעם אחת להפעלת צליל</div><div style="font-size:2.2vw;opacity:.55">נתי SAFE · '+(new URLSearchParams(location.search).get("id")||"")+'</div>';
+      b.onclick=function(){ try{ AC = AC || new (root.AudioContext||root.webkitAudioContext)(); AC.resume(); }catch(e){} NEEDTAP=false; var st=document.getElementById("nsf-pa-st"); if(st){ st.textContent="✅ פעיל — ממתין להכרזה הבאה"; st.style.background="#0f5132"; } };
       document.body.appendChild(b);
     };
     paBadge();
@@ -247,5 +248,5 @@
   }
   if(HAS){ try{ root.speechSynthesis.getVoices(); }catch(e){} }
 
-  root.NatiAnnounce={ setConfig:setConfig, tick:tick, auto:auto, isPA:function(){ return PAMODE; }, announce:announce, test:test, voices:heVoices, VERSION:"1.4" };
+  root.NatiAnnounce={ setConfig:setConfig, tick:tick, auto:auto, isPA:function(){ return PAMODE; }, announce:announce, test:test, voices:heVoices, VERSION:"1.5" };
 })(window);
