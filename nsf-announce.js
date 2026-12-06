@@ -1,5 +1,6 @@
 /* בס"ד
-   נתי SAFE · nsf-announce.js · v1.1 · 07.12.26
+   נתי SAFE · nsf-announce.js · v1.2 · 07.12.26
+   - 1.2: קול = מספר 1–4 או שם של קול גבר HD (Charon, Puck…) מהאדמין.
    הכרזות קוליות מהמסך — "בעוד עשר דקות, סוף זמן קריאת שמע".
    - 1.1: קול גבר מהשרת (פונקציה nsf-tts · Google) — לא תלוי בקולות של המכשיר.
           4 קולות גבר לבחירה (1–4). אם השרת לא זמין — נופל לקול של המכשיר.
@@ -83,7 +84,7 @@
 
   /* ---------- 1.1: קול גבר מהשרת ---------- */
   var FN="https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-tts";
-  function vnum(){ var n=parseInt(CFG.ann_voice,10); return (n>=1&&n<=4)?n:1; }
+  function vnum(){ var v=String(CFG.ann_voice||"").trim(); if(/^[A-Za-z]{3,20}$/.test(v)) return v; var n=parseInt(v,10); return (n>=1&&n<=4)?n:1; }
   var NEEDTAP=false;
   function playCloud(qs, done){
     var fin=false, end=function(ok,why){ if(fin) return; fin=true; done && done(ok,why); };
@@ -121,13 +122,13 @@
       if(now>=t && now<t+120000 && !SAID[id]){
         SAID[id]=1;
         var b=MIN[before]?before:10;
-        announce("בעוד "+MIN[b]+", "+(NAMES[it.key]||it.key), "b="+b+"&z="+encodeURIComponent(it.key)+"&v="+vnum());
+        announce("בעוד "+MIN[b]+", "+(NAMES[it.key]||it.key), "b="+b+"&z="+encodeURIComponent(it.key)+"&v="+encodeURIComponent(vnum()));
       }
     });
   }
 
   /* ---------- מצב בדיקה: 4 קולות גבר מהשרת, כל אחד אומר את המספר שלו ---------- */
-  var VN=["גבר 1 · WaveNet B (טבעי)","גבר 2 · WaveNet D (טבעי)","גבר 3 · Standard B","גבר 4 · Standard D"];
+  var VN=["גבר 1 · Charon (HD)","גבר 2 · Orus (HD)","גבר 3 · Fenrir (HD)","גבר 4 · WaveNet B"];
   function test(){
     if(TEST) return;
     var box=document.createElement("div");
@@ -146,6 +147,8 @@
     }
     function next(){
       if(!TEST) return;
+      var nv=vnum();
+      if(typeof nv==="string"){ TEST.st='✅ קול נבחר: <b>'+nv+'</b>'; draw(null); duck(true); chime(function(){ playCloud("try="+encodeURIComponent(nv), function(ok){ duck(false); setTimeout(next, ok?5000:8000); }); }); return; }
       var i=TEST.i % 4; TEST.i++; draw(i);
       duck(true);
       chime(function(){ playCloud("test="+(i+1)+"&v="+(i+1), function(ok){ duck(false); if(!ok && !NEEDTAP) TEST.st='<span style="color:#ffb3b3">❌ לא הצלחתי להשמיע מהשרת</span>'; draw(i); setTimeout(next, ok?4000:8000); }); });
@@ -166,5 +169,5 @@
   }
   if(HAS){ try{ root.speechSynthesis.getVoices(); }catch(e){} }
 
-  root.NatiAnnounce={ setConfig:setConfig, tick:tick, announce:announce, test:test, voices:heVoices, VERSION:"1.1" };
+  root.NatiAnnounce={ setConfig:setConfig, tick:tick, announce:announce, test:test, voices:heVoices, VERSION:"1.2" };
 })(window);
