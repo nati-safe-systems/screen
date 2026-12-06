@@ -2005,11 +2005,12 @@ var SK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN
    אינה נשמרת בדפדפן, וכישלון תמיד נועל.
    ===================================================================== */
 var NSF_TOKEN = sessionStorage.getItem('nati_admin_token') || '';
+window.NSF_WHO = "נתי (אדמין)";   /* 4.34: לוג — מי עדכן */
 
 function rpc(fn, args){
   return fetch(SB+"/rest/v1/rpc/"+fn, {
     method:"POST",
-    headers:{"apikey":SK,"Authorization":"Bearer "+SK,"Content-Type":"application/json"},
+    headers:{"apikey":SK,"Authorization":"Bearer "+SK,"Content-Type":"application/json","x-nsf-src":"admin","x-nsf-user":encodeURIComponent(window.NSF_WHO||"")},
     body:JSON.stringify(args||{})
   }).then(function(r){
     /* 4.19: מציגים את הסיבה האמיתית מהשרת, לא רק מספר */
@@ -2064,7 +2065,7 @@ function saveSession(){sessionStorage.setItem('nati_admin_logged','1');}
 function checkSession(){return sessionStorage.getItem('nati_admin_logged')==='1';}
 
 function sf(p,o){
-  return fetch(SB+"/rest/v1/"+p,Object.assign({headers:{"apikey":SK,"Authorization":"Bearer "+SK,"Content-Type":"application/json","Prefer":"return=representation"}},o)).then(function(r){return r.json();});
+  return fetch(SB+"/rest/v1/"+p,Object.assign({headers:{"apikey":SK,"Authorization":"Bearer "+SK,"Content-Type":"application/json","x-nsf-src":"admin","x-nsf-user":encodeURIComponent(window.NSF_WHO||""),"Prefer":"return=representation"}},o)).then(function(r){return r.json();});
 }
 
 function doLogin(){
@@ -4374,7 +4375,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.33 · 05.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.34 · 06.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){

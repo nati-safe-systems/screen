@@ -2099,7 +2099,7 @@ var NSF_TOKEN = sessionStorage.getItem('nati_token') || '';
 function rpc(fn, args){
   return fetch(SB+"/rest/v1/rpc/"+fn, {
     method:"POST",
-    headers:{"apikey":SK,"Authorization":"Bearer "+SK,"Content-Type":"application/json"},
+    headers:{"apikey":SK,"Authorization":"Bearer "+SK,"Content-Type":"application/json","x-nsf-src":"client","x-nsf-user":encodeURIComponent(window.NSF_WHO||"")},
     body:JSON.stringify(args||{})
   }).then(function(r){
     if(!r.ok) throw new Error("rpc "+fn+" "+r.status);
@@ -2113,7 +2113,7 @@ function setToken(t){
 }
 
 function sf(p,o){
-  return fetch(SB+"/rest/v1/"+p,Object.assign({headers:{"apikey":SK,"Authorization":"Bearer "+SK,"Content-Type":"application/json","Prefer":"return=representation"}},o)).then(function(r){return r.json();});
+  return fetch(SB+"/rest/v1/"+p,Object.assign({headers:{"apikey":SK,"Authorization":"Bearer "+SK,"Content-Type":"application/json","x-nsf-src":"client","x-nsf-user":encodeURIComponent(window.NSF_WHO||""),"Prefer":"return=representation"}},o)).then(function(r){return r.json();});
 }
 
 /* Rich Text */
@@ -2229,6 +2229,7 @@ function loadMe(){
   return rpc("nsf_me",{p_token:NSF_TOKEN}).then(function(res){
     if(!res || !res.ok){ logout(); return; }
     IS_ADMIN=!!res.is_admin;
+    window.NSF_WHO = IS_ADMIN ? "נתי (אדמין)" : (((res.company||{}).company_name||"")+" · "+(res.username||""));   /* 3.23: לוג — מי עדכן */
     if(IS_ADMIN){ CURRENT_PERMS=FULL_PERMS; showScreenPicker(); return; }
     co=res.company||{};
     CURRENT_PERMS=res.perms||{};
@@ -4061,7 +4062,7 @@ window.addEventListener("load",function(){
   }
 });
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול לקוח · גרסה 3.22 · 03.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול לקוח · גרסה 3.23 · 06.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון/טופס פתוח במקום לצאת מהאפליקציה */
 (function(){
