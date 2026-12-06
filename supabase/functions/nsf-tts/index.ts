@@ -1,5 +1,6 @@
 // בס"ד
-// נתי SAFE · nsf-tts · v1.0 · 07.12.26
+// נתי SAFE · nsf-tts · v1.1 · 07.12.26
+// 1.1: קולות HD חדשים (Chirp3) — שונים זה מזה באמת; ?list=1 מציג את כל קולות העברית שיש ב-Google
 // קול גבר ממוחשב להכרזות המסכים (Google Text-to-Speech, עברית).
 // כל משפט נוצר פעם אחת ונשמר ב-Storage (תיקייה tts) — אחר כך מוגש מהשמירה, בלי עלות.
 // רק משפטים קבועים מראש (אי אפשר לשלוח טקסט חופשי).
@@ -9,17 +10,17 @@
 //   ?test=3&v=3         →  "קול מספר שלוש. בעוד עשר דקות, סוף זמן קריאת שמע."
 //   ?ping=1             →  בדיקת מצב (JSON)
 
-const VER = "1.0";
+const VER = "1.1";
 const SB = Deno.env.get("SUPABASE_URL") || "";
 const SR = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const KEY = Deno.env.get("GOOGLE_TTS_KEY") || "";
 const BUCKET = "tts";
 
 const VOICES: Record<string, string> = {
-  "1": "he-IL-Wavenet-B",
-  "2": "he-IL-Wavenet-D",
-  "3": "he-IL-Standard-B",
-  "4": "he-IL-Standard-D",
+  "1": "he-IL-Chirp3-HD-Charon",
+  "2": "he-IL-Chirp3-HD-Orus",
+  "3": "he-IL-Chirp3-HD-Fenrir",
+  "4": "he-IL-Wavenet-B",
 };
 const MIN: Record<string, string> = { "5": "חמש דקות", "10": "עשר דקות", "15": "רבע שעה", "20": "עשרים דקות", "30": "חצי שעה" };
 const NAMES: Record<string, string> = {
@@ -86,7 +87,9 @@ async function synth(text: string, voice: string): Promise<Uint8Array<ArrayBuffe
     body: JSON.stringify({
       input: { text },
       voice: { languageCode: "he-IL", name: voice },
-      audioConfig: { audioEncoding: "MP3", speakingRate: 0.95, pitch: -1.0, sampleRateHertz: 24000 },
+      audioConfig: voice.includes("Chirp")
+        ? { audioEncoding: "MP3", speakingRate: 0.95 }
+        : { audioEncoding: "MP3", speakingRate: 0.95, pitch: -1.0, sampleRateHertz: 24000 },
     }),
   });
   const j = await r.json().catch(() => ({}));
@@ -102,6 +105,13 @@ Deno.serve(async (req) => {
   const u = new URL(req.url);
   const q = (k: string) => (u.searchParams.get(k) || "").trim();
 
+  if (q("list")) {
+    if (!KEY) return json({ ok: false, error: "חסר GOOGLE_TTS_KEY" }, 503);
+    const r = await fetch(`https://texttospeech.googleapis.com/v1/voices?languageCode=he-IL&key=${encodeURIComponent(KEY)}`);
+    const j = await r.json().catch(() => ({}));
+    const vs = (j.voices || []).map((v: { name: string; ssmlGender: string }) => `${v.name} · ${v.ssmlGender === "MALE" ? "גבר" : v.ssmlGender === "FEMALE" ? "אישה" : v.ssmlGender}`);
+    return json({ ok: r.ok, count: vs.length, voices: vs, error: j?.error?.message });
+  }
   if (q("ping")) return json({ ok: true, ver: VER, key: !!KEY, store: !!SR, voices: VOICES });
 
   const v = VOICES[q("v")] ? q("v") : "1";
@@ -109,14 +119,14 @@ Deno.serve(async (req) => {
   if (q("test")) {
     const n = VOICES[q("test")] ? q("test") : v;
     text = `קול מספר ${NUM[n]}. בעוד עשר דקות, סוף זמן קריאת שמע.`;
-    name = `v${n}_test.mp3`;
+    name = `${VOICES[n]}_test.mp3`;
     return await serve(text, VOICES[n], name);
   }
   const b = MIN[q("b")] ? q("b") : "10";
   const z = q("z");
   if (!NAMES[z]) return json({ ok: false, error: "z לא מוכר" }, 400);
   text = `בעוד ${MIN[b]}, ${NAMES[z]}.`;
-  name = `v${v}_${b}_${z}.mp3`;
+  name = `${VOICES[v]}_${b}_${z}.mp3`;
   return await serve(text, VOICES[v], name);
 });
 
