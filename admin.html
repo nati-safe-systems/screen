@@ -885,13 +885,13 @@ input,select,textarea{border-radius:10px!important}
         </div>
         <div class="field" id="ann-field" style="margin-top:12px;display:none;">
           <label>🔊 הכרזות קוליות מהמסך</label>
-          <div style="font-size:12px;color:#8b949e;margin:4px 0 8px;line-height:1.5;">"בעוד עשר דקות, סוף זמן קריאת שמע" — קול ממוחשב של המכשיר, המוזיקה מונמכת בזמן ההכרזה. בשבת ובחג — שקט.</div>
+          <div style="font-size:12px;color:#8b949e;margin:4px 0 8px;line-height:1.5;">"בעוד עשר דקות, סוף זמן קריאת שמע" — קול גבר ממוחשב מהשרת, המוזיקה מונמכת בזמן ההכרזה. בשבת ובחג — שקט.</div>
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" id="edit-sc-ann-on" onchange="markCustom()"> הכרזות פעילות</label>
-          <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:6px;"><input type="checkbox" id="edit-sc-ann-test" onchange="markCustom()"> 🧪 מצב בדיקת קולות (המסך משמיע כל קול עם מספר — כבה אחרי הבחירה)</label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:6px;"><input type="checkbox" id="edit-sc-ann-test" onchange="markCustom()"> 🧪 מצב בדיקת קולות (המסך משמיע 4 קולות גבר, כל אחד עם המספר שלו — כבה אחרי הבחירה)</label>
           <div style="margin-top:8px;"><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="szM" onchange="markCustom()"> סוף זמן ק"ש מג"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="szG" onchange="markCustom()"> סוף זמן ק"ש גר"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="tfM" onchange="markCustom()"> סוף זמן תפילה מג"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="tfG" onchange="markCustom()"> סוף זמן תפילה גר"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="chatzot" onchange="markCustom()"> חצות</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="shkia" onchange="markCustom()"> שקיעה</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="candle" onchange="markCustom()"> הדלקת נרות (ערב שבת/חג)</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="tz" onchange="markCustom()"> צאת הכוכבים</label></div>
           <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:13px;">
             <span>כמה דקות לפני: <select id="edit-sc-ann-before" onchange="markCustom()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 8px;"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>30</option></select></span>
-            <span>קול (מספר מהבדיקה): <input id="edit-sc-ann-voice" placeholder="אוטומטי — גבר" oninput="markCustom()" style="width:110px;background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 8px;"></span>
+            <span>קול: <select id="edit-sc-ann-voice" onchange="markCustom()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:5px 8px;"><option value="1">גבר 1 (טבעי)</option><option value="2">גבר 2 (טבעי)</option><option value="3">גבר 3</option><option value="4">גבר 4</option></select></span>
             <span>עוצמה: <input type="range" id="edit-sc-ann-vol" min="20" max="100" value="90" oninput="markCustom();document.getElementById('ann-vol-v').textContent=this.value" style="vertical-align:middle"> <b id="ann-vol-v">90</b></span>
           </div>
         </div>
@@ -3668,7 +3668,7 @@ function fillDisplayConfig(cfg){
     var ks=Array.isArray(cfg.ann_keys)?cfg.ann_keys:["szM","szG","tfG","shkia","candle"];
     document.querySelectorAll('.ann-k').forEach(function(x){ x.checked=ks.indexOf(x.value)>-1; });
     document.getElementById('edit-sc-ann-before').value=String(cfg.ann_before||10);
-    document.getElementById('edit-sc-ann-voice').value=cfg.ann_voice||'';
+    document.getElementById('edit-sc-ann-voice').value=(/^[1-4]$/.test(String(cfg.ann_voice||''))?String(cfg.ann_voice):'1');
     document.getElementById('edit-sc-ann-vol').value=cfg.ann_vol!=null?cfg.ann_vol:90; document.getElementById('ann-vol-v').textContent=cfg.ann_vol!=null?cfg.ann_vol:90; })();
   var _hf=document.getElementById('edit-sc-haft'); if(_hf) _hf.value=(cfg.show_haft===true?'ashkenaz':(cfg.show_haft||''));
   (function(c){ c=c||{}; var a=document.getElementById('edit-sc-clkmode'), b=document.getElementById('edit-sc-clkface');
@@ -4401,7 +4401,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.35 · 07.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.36 · 07.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){

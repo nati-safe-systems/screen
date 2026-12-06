@@ -1,7 +1,9 @@
 /* בס"ד
-   נתי SAFE · nsf-announce.js · v1.0 · 07.12.26
+   נתי SAFE · nsf-announce.js · v1.1 · 07.12.26
    הכרזות קוליות מהמסך — "בעוד עשר דקות, סוף זמן קריאת שמע".
-   - קול ממוחשב של המכשיר (Web Speech), עדיפות לקול גברי בעברית.
+   - 1.1: קול גבר מהשרת (פונקציה nsf-tts · Google) — לא תלוי בקולות של המכשיר.
+          4 קולות גבר לבחירה (1–4). אם השרת לא זמין — נופל לקול של המכשיר.
+   - קול ממוחשב של המכשיר (Web Speech) — גיבוי בלבד.
    - צליל פתיחה עדין, והמוזיקה מונמכת בזמן ההכרזה.
    - בשבת ובחג — שקט (המסך שולח muted).
    - מצב בדיקה (display_config.ann_test או ?anntest=1): המסך מציג אילו קולות יש במכשיר
@@ -12,7 +14,7 @@
      ann_keys    ["szM","szG","tfG","chatzot","shkia","candle","tz"]
      ann_before  כמה דקות לפני (ברירת מחדל 10)
      ann_vol     עוצמת ההכרזה 0–100 (ברירת מחדל 90)
-     ann_voice   מספר הקול מהבדיקה, או חלק משמו (ריק = גבר אוטומטי)
+     ann_voice   קול גבר 1–4 (ברירת מחדל 1)
      ann_rate    מהירות דיבור (ברירת מחדל 0.95)
 */
 (function(root){
@@ -79,9 +81,28 @@
     }catch(e){ done && done(false); }
   }
 
-  function announce(text){
+  /* ---------- 1.1: קול גבר מהשרת ---------- */
+  var FN="https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-tts";
+  function vnum(){ var n=parseInt(CFG.ann_voice,10); return (n>=1&&n<=4)?n:1; }
+  var NEEDTAP=false;
+  function playCloud(qs, done){
+    var fin=false, end=function(ok,why){ if(fin) return; fin=true; done && done(ok,why); };
+    try{
+      var a=new Audio(FN+"?"+qs);
+      a.volume=Math.max(0,Math.min(1,(CFG.ann_vol!=null?+CFG.ann_vol:90)/100));
+      a.onended=function(){ end(true); };
+      a.onerror=function(){ end(false,"err"); };
+      var p=a.play(); if(p && p.catch) p.catch(function(e){ if(e && e.name==="NotAllowedError"){ NEEDTAP=true; end(false,"tap"); } else end(false,"err"); });
+      setTimeout(function(){ end(true); }, 25000);
+    }catch(e){ end(false,"err"); }
+  }
+  function announce(text, qs){
     if(BUSY) return; BUSY=true; duck(true);
-    chime(function(){ speak(text, pick(), function(){ setTimeout(function(){ duck(false); BUSY=false; }, 500); }); });
+    var fin=function(){ setTimeout(function(){ duck(false); BUSY=false; }, 500); };
+    chime(function(){
+      if(!qs){ speak(text, pick(), fin); return; }
+      playCloud(qs, function(ok){ if(ok) fin(); else speak(text, pick(), fin); });
+    });
   }
 
   var MIN={5:"חמש דקות",10:"עשר דקות",15:"רבע שעה",20:"עשרים דקות",30:"חצי שעה"};
@@ -99,39 +120,42 @@
       var t=it.at.getTime()-before*60000, id=it.key+"|"+it.at.toDateString();
       if(now>=t && now<t+120000 && !SAID[id]){
         SAID[id]=1;
-        announce("בעוד "+(MIN[before]||before+" דקות")+", "+(NAMES[it.key]||it.key));
+        var b=MIN[before]?before:10;
+        announce("בעוד "+MIN[b]+", "+(NAMES[it.key]||it.key), "b="+b+"&z="+encodeURIComponent(it.key)+"&v="+vnum());
       }
     });
   }
 
-  /* ---------- מצב בדיקה: אילו קולות יש, וכל קול משמיע את עצמו ---------- */
+  /* ---------- מצב בדיקה: 4 קולות גבר מהשרת, כל אחד אומר את המספר שלו ---------- */
+  var VN=["גבר 1 · WaveNet B (טבעי)","גבר 2 · WaveNet D (טבעי)","גבר 3 · Standard B","גבר 4 · Standard D"];
   function test(){
     if(TEST) return;
     var box=document.createElement("div");
     box.id="nsf-anntest";
-    box.style.cssText="position:fixed;inset:6vh 8vw;z-index:99999;background:rgba(10,8,8,.92);color:#fff;border:3px solid #E8C77A;border-radius:24px;padding:3vh 3vw;font:600 2vw/1.45 Heebo,Arial,sans-serif;direction:rtl;overflow:hidden";
+    box.style.cssText="position:fixed;inset:6vh 8vw;z-index:99999;background:rgba(10,8,8,.94);color:#fff;border:3px solid #E8C77A;border-radius:24px;padding:3vh 3vw;font:600 2vw/1.45 Heebo,Arial,sans-serif;direction:rtl;overflow:hidden";
     document.body.appendChild(box);
-    TEST={i:0};
+    TEST={i:0, st:"בודק חיבור לשרת הקול…", ok:null};
     function draw(cur){
-      var all=voices(), hv=heVoices();
-      var h='<div style="font-size:2.6vw;color:#E8C77A;font-weight:800">🔊 בדיקת קולות להכרזות</div>';
-      h+='<div>דיבור ממוחשב במכשיר: '+(HAS?'✅ נתמך':'❌ לא נתמך')+' · קולות בעברית: <b>'+hv.length+'</b> (מתוך '+all.length+')</div>';
-      if(!HAS || !hv.length) h+='<div style="margin-top:2vh;color:#ffb3b3">'+(HAS?'אין במכשיר קול בעברית. מנסה להשמיע בקול ברירת המחדל.':'המכשיר לא תומך בדיבור ממוחשב — נצטרך הקלטות מוכנות.')+'</div>';
-      h+='<div style="margin-top:2vh;font-size:1.7vw">'+hv.map(function(v,i){ return '<div style="'+(cur===i?'color:#7CFFB2;font-weight:800':'opacity:.75')+'">'+(i+1)+'. '+(v.name||"")+' · '+(v.lang||"")+(isMale(v)?' · 👨':'')+'</div>'; }).join("")+'</div>';
+      var h='<div style="font-size:2.6vw;color:#E8C77A;font-weight:800">🔊 בדיקת קולות להכרזות · 1.1</div>';
+      h+='<div style="margin-top:.6vh">'+TEST.st+'</div>';
+      h+='<div style="margin-top:2vh;font-size:1.9vw">'+VN.map(function(n,i){ return '<div style="'+(cur===i?'color:#7CFFB2;font-weight:800':'opacity:.75')+'">'+(cur===i?'▶ ':'')+n+'</div>'; }).join("")+'</div>';
+      if(NEEDTAP) h+='<div style="margin-top:2vh;color:#ffd27a">הדפדפן חוסם צליל — הקש פעם אחת על המסך</div>';
       if(cur!=null && cur>=0) h+='<div style="position:absolute;left:3vw;bottom:3vh;font-size:9vw;font-weight:900;color:#E8C77A">'+(cur+1)+'</div>';
-      h+='<div style="position:absolute;right:3vw;bottom:3vh;font-size:1.4vw;opacity:.7">רשום את מספר הקול שאהבת · באדמין: הכרזות ← קול</div>';
+      h+='<div style="position:absolute;right:3vw;bottom:3vh;font-size:1.4vw;opacity:.7">בחר את הקול שאהבת · באדמין: הכרזות ← קול</div>';
       box.innerHTML=h;
     }
     function next(){
-      var hv=heVoices();
-      if(!hv.length){ draw(-1); speak("בדיקה. בעוד עשר דקות, סוף זמן קריאת שמע.", null, function(){ setTimeout(next, 8000); }); return; }
-      var i=TEST.i % hv.length; TEST.i++; draw(i);
+      if(!TEST) return;
+      var i=TEST.i % 4; TEST.i++; draw(i);
       duck(true);
-      chime(function(){ speak("קול מספר "+(i+1)+". בעוד עשר דקות, סוף זמן קריאת שמע.", hv[i], function(){ duck(false); setTimeout(next, 4000); }); });
+      chime(function(){ playCloud("test="+(i+1)+"&v="+(i+1), function(ok){ duck(false); if(!ok && !NEEDTAP) TEST.st='<span style="color:#ffb3b3">❌ לא הצלחתי להשמיע מהשרת</span>'; draw(i); setTimeout(next, ok?4000:8000); }); });
     }
+    document.addEventListener("click", function(){ if(NEEDTAP){ NEEDTAP=false; draw(null); } }, true);
     draw(null);
-    if(HAS && root.speechSynthesis.onvoiceschanged!==undefined) root.speechSynthesis.onvoiceschanged=function(){ draw(null); };
-    setTimeout(next, 2500);
+    fetch(FN+"?ping=1").then(function(r){ return r.json(); }).then(function(j){
+      TEST.st = j && j.key ? '✅ שרת הקול מחובר (nsf-tts '+(j.ver||"")+')' : '<span style="color:#ffb3b3">❌ שרת הקול עלה, אבל חסר המפתח GOOGLE_TTS_KEY ב-Secrets</span>';
+      draw(null); setTimeout(next, 1500);
+    }).catch(function(){ TEST.st='<span style="color:#ffb3b3">❌ שרת הקול (nsf-tts) עדיין לא פרוס</span>'; draw(null); setTimeout(next, 3000); });
   }
   function stopTest(){ TEST=null; var b=document.getElementById("nsf-anntest"); if(b) b.remove(); try{ root.speechSynthesis.cancel(); }catch(e){} duck(false); }
 
@@ -142,5 +166,5 @@
   }
   if(HAS){ try{ root.speechSynthesis.getVoices(); }catch(e){} }
 
-  root.NatiAnnounce={ setConfig:setConfig, tick:tick, announce:announce, test:test, voices:heVoices, VERSION:"1.0" };
+  root.NatiAnnounce={ setConfig:setConfig, tick:tick, announce:announce, test:test, voices:heVoices, VERSION:"1.1" };
 })(window);
