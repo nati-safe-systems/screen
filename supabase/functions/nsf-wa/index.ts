@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.34 · 06.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.35 · 06.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -88,6 +88,9 @@
 //   • 3.34: תיקון — "tv" זוהה בטעות בתוך שמות מתועתקים (רדיאטור חובר כמסך). עכשיו רק ישויות שהשם שלהן
 //     באמת מסך/FocSign/Screen; החיבור השגוי נמחק. "חפש ב-HA מילה" — חיפוש בכל הישויות (גם סקריפטים).
 //     "חבר <entity_id> ל<שם מסך>" · "נתק את <שם מסך>".
+//   • 3.35: שליטה במסכים דרך החבילה של FocSign ב-HA (sensor.focsign_screens + script.focsign_volume /
+//     script.focsign_action). "מסכים ב-HA" = רשימת מסכי FocSign לפי מספר; "חבר מסכים" = התאמה לבד לפי שם;
+//     "חבר 2 לתורה מציון 17" = ידני. העורך: "תנמיך את המסך" וכו' — לפי ההרשאות (ברירת מחדל: עוצמה).
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -99,8 +102,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.34", VER_DATE = "06.12.26";
+const VER = "3.35", VER_DATE = "06.12.26";
 const VER_NEW = [
+  "שליטה במסכים דרך FocSign ב-HA: \"מסכים ב-HA\", \"חבר מסכים\", \"חבר 2 ל...\"",
   "תוקן חיבור מסכים ל-HA (רדיאטור זוהה כמסך) · \"חפש ב-HA ...\"",
   "\"מסכים ב-HA\" ו\"חבר מסכים\" — חיבור מסכים ל-HA בשתי מילים",
   "הרשאות שליטה במסך לכל מסך/מורשה: עוצמה · הדלקה-כיבוי · ניגון · הפעלה מחדש (ברירת מחדל: עוצמה)",
@@ -368,6 +372,7 @@ async function calendar(site: Any) {
 const SCR_OPS = ["scr_message", "scr_clear", "scr_schedule", "scr_unschedule"];
 /* 3.30: עוצמת מוזיקה/שמע במסכים — לכל מורשה, מיד */
 const AUD_OPS = ["audio"];
+const FS_OPS = ["screen_ctl"];   /* 3.35: שליטה במסך הפיזי דרך FocSign */
 const dcParse = (v: Any) => { try { return typeof v === "string" ? JSON.parse(v || "{}") : (v ?? {}); } catch { return {}; } };
 async function audioScreens(cur: Any) {
   if (!cur) return [];
@@ -643,6 +648,7 @@ async function chatHistory(phone: string, current: string, from?: string) {
 async function agent(text: string, who: Any, file: { url: string; kind: string } | null, hist: string) {
   who.lastText = text;
   if (who.isSuper) { who.haMap = await haScreenMap(); who.haPerms = await haScreenPerms(); }
+  if (HA_URL && HA_TOKEN && who.fs === undefined) who.fs = await fsFor(who).catch(() => []);
   if (who.haUser && HA_URL && HA_TOKEN && who.ha === undefined) { try { who.ha = await haStates(); } catch (e) { who.ha = null; who.haErr = String((e as Error).message ?? e); } }
   if (!who.haUser && HA_URL && HA_TOKEN && who.scrHa === undefined) {
     who.scrHa = await screenHaFor(who).catch(() => []);
@@ -670,7 +676,10 @@ ${!who.haUser && (who.scrHa ?? []).length ? `*שליטה במסך עצמו* (Hom
 פעולה שאין עליה הרשאה → אל תשלח op; אמור בנימוס "אין לך הרשאה לזה — אפשר לבקש מנתי".
 ${who.scrHa.map((x: Any) => `${x.entity_id} | ${x.st?.name ?? x.entity_id} | מסך: ${x.screen} | מותר: ${x.perms.map((k: string) => SCR_PERMS[k]).join(", ")} | מצב: ${x.st ? x.st.state + (x.st.extra ? " · " + x.st.extra : "") : "לא ידוע"}`).join("\n")}
 "תכבה/תדליק את המסך", "תנמיך את המסך" → כאן (המסך הפיזי). "תנמיך את המוזיקה" בלי מסך פיזי → op audio.
-` : ""}${!who.haUser && who.scrHaErr ? `שליטה במסך הפיזי לא זמינה כרגע (המערכת בבית לא עונה). אמור זאת אם מבקשים.\n` : ""}עוצמת שמע/מוזיקה במסכים — *אפשרי ומותר לכל מורשה (גם עורך)*. אל תגיד שאי אפשר. "ווליום/עוצמה/להנמיך/להגביר/חזק/חלש/להשתיק/בלי מוזיקה/תחזיר מוזיקה" → op "audio": volume (0–100) או delta (למשל -15 / +15 ל"קצת"), enabled true/false להפעלה/השתקה, screen = חלק משם המסך אם ביקשו מסך מסוים (אחרת כל מסכי היעד). מתבצע מיד, בלי אישור.
+` : ""}${!who.haUser && who.scrHaErr ? `שליטה במסך הפיזי לא זמינה כרגע (המערכת בבית לא עונה). אמור זאת אם מבקשים.\n` : ""}${(who.fs ?? []).length ? `*שליטה במסך הפיזי* (FocSign): "תנמיך/תגביר את המסך", "ווליום 30", "תכבה/תדליק את המסך", "תפעיל מחדש" → op screen_ctl {action: volume (volume 0–100 או delta ±) / power_on / power_off / play / stop / reboot, screen = חלק משם המסך אם יש כמה}. מתבצע מיד. מותר רק לפי ההרשאות ברשימה; אין הרשאה → אמור בנימוס "אין לך הרשאה לזה — אפשר לבקש מנתי", בלי op.
+${who.fs.map((x: Any) => `${x.name} | מותר: ${x.perms.map((k: string) => SCR_PERMS[k]).join(", ") || "כלום"} | ${x.t ? (x.t.online ? "מחובר" : "מנותק") + (x.t.volume !== "" && x.t.volume != null ? " · עוצמה " + x.t.volume : "") : "מצב לא ידוע"}`).join("\n")}
+"עוצמה/ווליום של המסך" = screen_ctl (הרמקול של המסך). "עוצמת המוזיקה" בלבד = audio.
+` : ""}עוצמת שמע/מוזיקה במסכים — *אפשרי ומותר לכל מורשה (גם עורך)*. אל תגיד שאי אפשר. "ווליום/עוצמה/להנמיך/להגביר/חזק/חלש/להשתיק/בלי מוזיקה/תחזיר מוזיקה" → op "audio": volume (0–100) או delta (למשל -15 / +15 ל"קצת"), enabled true/false להפעלה/השתקה, screen = חלק משם המסך אם ביקשו מסך מסוים (אחרת כל מסכי היעד). מתבצע מיד, בלי אישור.
 ${aud ? "מצב השמע עכשיו:\n" + aud : ""}
 ${who.isSuper ? "" : `מיקוד: דבר רק על מה שבהרשאה של השולח (המסכים שלו${who.haUser ? ", הבית החכם" : ""}, תזכורות לעצמו) ועל שירותי נתי Safe מערכות. נושאים אחרים (רפואה, משפט, כספים, עצות כלליות) — משפט אדיב אחד שזה לא התחום, וחזרה לעניין. בלי ייעוץ שעלול ליצור אחריות. חוות דעת על נתי → לפרגן ולהפנות לביקורות בגוגל ולאתר natisafe.co.il.`}
 עכשיו: ${today} ${hhmm} (שעון ישראל).
@@ -760,7 +769,8 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
       input_schema: { type: "object", properties: {
         switch_to: { type: "string" }, answer: { type: "string" }, question: { type: "string" },
         ops: { type: "array", items: { type: "object", properties: {
-          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS, ...MSG_OPS, ...REM_OPS, ...HA_OPS, ...AUD_OPS, "design"] },
+          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS, ...MSG_OPS, ...REM_OPS, ...HA_OPS, ...AUD_OPS, ...FS_OPS, "design"] },
+          action: { type: "string", enum: Object.keys(FS_ACT) },
           volume: { type: "number" }, delta: { type: "number" }, enabled: { type: "boolean" }, screen: { type: "string" },
           screen_id: { type: "string" }, entity_ids: { type: "array", items: { type: "string" } }, perms: { type: "array", items: { type: "string", enum: Object.keys(SCR_PERMS) } },
           domain: { type: "string" }, service: { type: "string" }, entity_id: { type: "string" }, data: { type: "object" },
@@ -891,6 +901,7 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
       if (!who.isSuper) o.target = o.target || cur?.key;
       return !!o.target && !!o.phone;
     }
+    if (FS_OPS.includes(o.op)) return (who.fs ?? []).length > 0 && !!FS_ACT[o.action];
     if (AUD_OPS.includes(o.op)) return !!cur && (o.volume != null || o.delta != null || o.enabled === true || o.enabled === false);
     if (SCR_OPS.includes(o.op)) {
       if (cur?.kind !== "screen") return false;
@@ -1215,6 +1226,82 @@ async function strangerQuota(phone: string) {
   if (n === 1000) for (const s of ALERT) await send(s, "ℹ️ נתבוט: היום כבר 1,000 תשובות AI לפונים לא מוכרים. הבוט ממשיך לעבוד — רק לידיעה.").catch(() => {});
   return "ok";
 }
+/* ---------------- 3.35: מסכי FocSign דרך HA ---------------- */
+async function fsTerminals(): Promise<Any[]> {
+  if (!HA_URL || !HA_TOKEN) return [];
+  const r = await haFetch("/api/states/sensor.focsign_screens"); if (!r.ok) throw new Error("לא מצאתי ב-HA את sensor.focsign_screens");
+  const j = await r.json(); return (j.attributes?.terminals ?? []).map((t: Any) => ({ ...t, id: Number(t.id) }));
+}
+async function fsMap(): Promise<Record<string, number>> { try { return JSON.parse(await cfgStr("focsign_map", "{}")) || {}; } catch { return {}; } }
+async function fsListText(who: Any) {
+  const T = await fsTerminals(); const map = await fsMap();
+  if (!T.length) return "לא מצאתי מסכים ב-FocSign (sensor.focsign_screens ריק).";
+  const back: Record<number, string> = {}; for (const [sid, tid] of Object.entries(map)) back[tid] = who.targets.find((t: Any) => t.kind === "screen" && String(t.id) === sid)?.name ?? sid;
+  return `🖥️ *מסכי FocSign* (${T.length})\n\n` + T.map((t: Any) => `*${t.id}.* ${t.name}${t.area ? " · " + t.area : ""} ${t.online ? "🟢" : "🔴"}${t.volume !== "" && t.volume != null ? " · 🔊" + t.volume : ""}${back[t.id] ? "\n    🔗 " + back[t.id] : ""}`).join("\n") +
+    `\n\n🔗 = מחובר למסך שילוט.\nחיבור אוטומטי לפי שמות: *חבר מסכים*\nידני: *חבר 2 לתורה מציון 17* (המספר מהרשימה)`;
+}
+async function fsAutoLink(who: Any) {
+  const T = await fsTerminals(); const map = await fsMap();
+  const screens = who.targets.filter((t: Any) => t.kind === "screen");
+  const done: string[] = [], miss: string[] = [];
+  for (const sc of screens) {
+    if (map[sc.id] != null) { done.push(`🔗 *${sc.name}* ← כבר מחובר ל-${map[sc.id]}`); continue; }
+    const words = normName(sc.name).split(" ").filter((w: string) => w.length >= 2 && !/^(מסך|בניין|רחוב|שילוט|בית)$/.test(w));
+    let best: Any = null, score = 0;
+    for (const t of T) { const hay = normName(t.name + " " + (t.area ?? "")); const hit = words.filter((w: string) => hay.includes(w)).length; const s2 = words.length ? hit / words.length : 0; if (s2 > score) { score = s2; best = t; } }
+    if (best && score >= 0.6) { map[sc.id] = best.id; done.push(`✅ *${sc.name}* ← ${best.id}. ${best.name}`); } else miss.push(sc.name);
+  }
+  await cfgSet("focsign_map", JSON.stringify(map));
+  return `🔗 *חיבור מסכי שילוט ל-FocSign*\n\n${done.join("\n") || "לא נמצאו התאמות לפי שמות."}${miss.length ? `\n\n❓ בלי התאמה: ${miss.join(", ")}\nשלח *מסכים ב-HA* וחבר ידנית: *חבר 2 לשם המסך*` : ""}\n\nהרשאה לעורכים: *עוצמה בלבד* (לשינוי: "תן לדודי גם הדלקה וכיבוי").`;
+}
+async function fsManualLink(who: Any, tid: number, name: string) {
+  const T = await fsTerminals(); const t = T.find((x: Any) => x.id === tid);
+  if (!t) return `אין מסך FocSign מספר ${tid}. שלח *מסכים ב-HA* לרשימה.`;
+  const n = normName(name); const sc = who.targets.filter((x: Any) => x.kind === "screen").find((x: Any) => normName(x.name).includes(n) || n.includes(normName(x.name)));
+  if (!sc) return `לא מצאתי מסך שילוט בשם "${name}".`;
+  const map = await fsMap(); map[sc.id] = tid; await cfgSet("focsign_map", JSON.stringify(map));
+  return `✅ *${sc.name}* חובר למסך FocSign ${tid} (${t.name}).\nהעורכים של המסך יכולים עכשיו לשלוט בעוצמה.`;
+}
+/* המסכים שהשולח רשאי לשלוט בהם (עם מספר FocSign והרשאות) */
+async function fsFor(who: Any) {
+  const map = await fsMap(); if (!Object.keys(map).length) return [];
+  const scr: Any[] = who.targets.filter((t: Any) => t.kind === "screen").map((t: Any) => ({ id: String(t.id), name: t.name }));
+  const sites = who.targets.filter((t: Any) => t.kind === "site").map((t: Any) => enc(String(t.id)));
+  if (sites.length) { const ss = await db(`screens?site_id=in.(${sites.join(",")})&select=screen_id,building_name,purpose`).catch(() => []); for (const x of ss) scr.push({ id: String(x.screen_id), name: x.building_name || x.purpose || x.screen_id }); }
+  const P = await haScreenPerms(); let T: Any[] = []; try { T = await fsTerminals(); } catch { /* */ }
+  return scr.filter((x) => map[x.id] != null).map((x) => ({ ...x, tid: map[x.id], perms: who.isSuper ? Object.keys(SCR_PERMS) : permsFor(P, who.phone, x.id), t: T.find((t: Any) => t.id === map[x.id]) }));
+}
+const FS_ACT: Record<string, { perm: string; action?: string; he: string }> = {
+  volume: { perm: "volume", he: "עוצמה" }, power_on: { perm: "power", action: "powerOn", he: "הדלקה" }, power_off: { perm: "power", action: "powerOff", he: "כיבוי" },
+  play: { perm: "play", action: "startPlay", he: "ניגון" }, stop: { perm: "play", action: "stopPlay", he: "עצירה" }, reboot: { perm: "restart", action: "reboot", he: "הפעלה מחדש" } };
+async function fsApply(who: Any, ops: Any[]) {
+  const out: string[] = [];
+  for (const o of ops) {
+    const want = normName(o.screen ?? "");
+    const list = (who.fs ?? []).filter((x: Any) => !want || normName(x.name).includes(want) || want.includes(normName(x.name)));
+    if (!list.length) { out.push("❌ לא מצאתי מסך מחובר בשם הזה"); continue; }
+    const A = FS_ACT[o.action]; if (!A) { out.push("❌ פעולה לא מוכרת"); continue; }
+    for (const x of list) {
+      if (!x.perms.includes(A.perm)) { out.push(`🔐 אין לך הרשאה ל${SCR_PERMS[A.perm]} ב*${x.name}*`); continue; }
+      try {
+        if (o.action === "volume") {
+          const known = x.t && x.t.volume !== "" && x.t.volume != null && isFinite(Number(x.t.volume));
+          const before = known ? Number(x.t.volume) : 50; let v = o.volume != null ? +o.volume : before + (+o.delta || 0);
+          v = Math.max(0, Math.min(100, Math.round(v)));
+          const r = await haFetch("/api/services/script/focsign_volume", { method: "POST", body: JSON.stringify({ id: x.tid, volume: v }) });
+          if (!r.ok) throw new Error("HA " + r.status);
+          out.push(`🔊 *${x.name}* — עוצמה ${known ? before + " ← " : ""}${v}`);
+        } else {
+          const r = await haFetch("/api/services/script/focsign_action", { method: "POST", body: JSON.stringify({ id: x.tid, action: A.action }) });
+          if (!r.ok) throw new Error("HA " + r.status);
+          out.push(`📺 *${x.name}* — ${A.he}${o.action === "reboot" ? " (לוקח כדקה)" : ""}`);
+        }
+      } catch (e) { out.push(`❌ *${x.name}* — ${String((e as Error).message ?? e)}`); }
+    }
+  }
+  return out;
+}
+
 /* ---------------- 3.33: חיבור מסכים ל-HA בלי AI ---------------- */
 const normName = (x: string) => String(x ?? "").toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
 async function haScreenCandidates() {
@@ -1707,10 +1794,10 @@ async function handle(m: Any, profile: string) {
   if (who.isSuper && shm) { await say(phone, await threadText(normPhone(shm[1].replace(/\D/g, "")))); return; }
 
   /* ===== 3.33: חיבור מסכים ל-HA ===== */
-  if (who.isSuper && /^(מסכים ב[- ]?(ha|הום|home assistant)|אילו מסכים יש(?: לי)? ב.*|רשימת מסכים ב[- ]?ha)\??$/i.test(clean)) { await say(phone, await haScreensText().catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
-  if (who.isSuper && /^(חבר|תחבר) (את ה)?מסכים( ל[- ]?(ha|הום אסיסטנט))?$/i.test(clean)) { await say(phone, await haAutoLink(who).catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
+  if (who.isSuper && /^(מסכים ב[- ]?(ha|הום|home assistant|focsign|פוקסיין)|אילו מסכים יש(?: לי)? ב.*|רשימת מסכים ב[- ]?ha)\??$/i.test(clean)) { await say(phone, await fsListText(who).catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
+  if (who.isSuper && /^(חבר|תחבר) (את ה)?מסכים( ל[- ]?(ha|הום אסיסטנט|focsign|פוקסיין))?$/i.test(clean)) { await say(phone, await fsAutoLink(who).catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
   const ml = clean.match(/^(?:חבר|תחבר)\s+(\d{1,3})\s+(?:ל|למסך\s+|ל-)\s*(.+)$/);
-  if (who.isSuper && ml) { await say(phone, await haManualLink(who, Number(ml[1]), ml[2]).catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
+  if (who.isSuper && ml) { await say(phone, await fsManualLink(who, Number(ml[1]), ml[2]).catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
   const me = txt.trim().match(/^(?:חבר|תחבר)\s+([a-z_]+\.[a-z0-9_]+)\s+(?:ל|למסך\s+|ל-)\s*(.+)$/i);
   if (who.isSuper && me) { await say(phone, await haManualLink(who, me[1].toLowerCase(), me[2]).catch((e) => "❌ " + String((e as Error).message ?? e))); return; }
   const hs = clean.match(/^(?:חפש|תחפש) ב[- ]?(?:ha|הום אסיסטנט|בית)\s+(.+)$/i);
@@ -1718,7 +1805,7 @@ async function handle(m: Any, profile: string) {
   const un = clean.match(/^(?:נתק|תנתק)(?: את)?(?: המסך)?\s+(.+?)(?: מ[- ]?(?:ha|הום אסיסטנט))?$/i);
   if (who.isSuper && un && !/^(הכל)$/.test(un[1])) {
     const n = normName(un[1]); const sc = who.targets.filter((t: Any) => t.kind === "screen").find((t: Any) => normName(t.name).includes(n) || n.includes(normName(t.name)));
-    if (sc) { const map = await haScreenMap(); delete map[sc.id]; await cfgSet("ha_screen_map", JSON.stringify(map)); await say(phone, `🔗 *${sc.name}* נותק מ-Home Assistant.`); return; }
+    if (sc) { const map = await haScreenMap(); delete map[sc.id]; await cfgSet("ha_screen_map", JSON.stringify(map)); const fm = await fsMap(); delete fm[sc.id]; await cfgSet("focsign_map", JSON.stringify(fm)); await say(phone, `🔗 *${sc.name}* נותק.`); return; }
   }
 
   /* ===== 3.28: מסכים ===== */
@@ -1939,6 +2026,15 @@ async function handle(m: Any, profile: string) {
     if (r.question && sess.menu) { sess.menu = false; await putSess(); }   /* שאלה עם מספרים — לא לבלבל עם התפריט */
     if (r.file) file = r.file;
     if (r.preview) await sendMedia(phone, r.preview, "🎨 העיצוב מוכן" + (r.ops.length ? " — אם הוא מוצא חן בעיניך, אשר בהודעה הבאה." : ""));
+    /* 3.35: מסך פיזי (FocSign) — מיד */
+    const fsNow = r.ops.filter((o: Any) => FS_OPS.includes(o.op));
+    if (fsNow.length) {
+      r.ops = r.ops.filter((o: Any) => !FS_OPS.includes(o.op));
+      let res: string[] = []; try { res = await fsApply(who, fsNow); } catch (e) { res = ["❌ " + String((e as Error).message ?? e)]; }
+      await db("nsf_audit", "POST", { source: "נתבוט", who: who.isSuper ? "נתי" : (who.name || "מורשה"), phone, target_kind: "screen", target_name: (who.fs ?? []).map((x: Any) => x.name).join(", ").slice(0, 120), action: "שליטה במסך", details: res.join(" · ") }, { Prefer: "return=minimal" }).catch(() => {});
+      if (!r.ops.length) { await say(phone, [r.answer, res.join("\n"), r.question ? "❓ " + r.question : ""].filter(Boolean).join("\n\n")); sess.acts = (sess.acts || 0) + fsNow.length; await putSess(); return; }
+      await say(phone, res.join("\n"));
+    }
     /* 3.30: עוצמת מוזיקה — מיד */
     const auNow = r.ops.filter((o: Any) => AUD_OPS.includes(o.op));
     if (auNow.length) {
