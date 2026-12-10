@@ -87,6 +87,9 @@ body,html{height:100vh;width:100vw;overflow:hidden;background:#000;display:flex;
 .sho-haft .ho{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:2.3vw}
 .sho-haft .hs{font-size:1.15vw;opacity:.8;margin-top:.3vh}
 .sho-haft .ha{font-size:1vw;opacity:.7;margin-top:.4vh;text-wrap:balance}
+/* 12.41: נר חנוכה במסך שבת */
+.sho-chan{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:2.6vw;color:#ffd97a;margin:-2vh 0 2.6vh;padding:.6vh 2.4vw;border:1.5px solid rgba(255,204,0,.6);border-radius:40px;background:rgba(40,20,4,.45);text-shadow:0 0 18px rgba(255,190,70,.45),0 3px 12px rgba(0,0,0,.8);white-space:nowrap;max-width:86vw;overflow:hidden;text-overflow:ellipsis}
+#sho.has-chan .sho-greeting{font-size:7.2vw;margin-top:15vh;margin-bottom:2vh}#sho.has-chan .sho-parasha{font-size:2.9vw;margin:-1vh 0 2.4vh}#sho.has-chan .sho-card{padding:2.2vh 4vw}
 .sho-parasha{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:3.4vw;color:#ffe9b8;letter-spacing:3px;margin:-1.5vh 0 3vh;text-shadow:0 0 22px rgba(255,200,90,0.35),0 4px 18px rgba(0,0,0,0.85);}
 .sho-greeting{font-size:10vw;font-family:"Frank Ruhl Libre",serif;font-weight:900;color:#ffcc00;text-shadow:0 0 50px rgba(255,190,70,0.4),0 8px 40px rgba(0,0,0,0.85);margin-bottom:3vh;line-height:1;margin-top:11vh;}
 .sho-card{background:rgba(6,10,22,0.62);border:2px solid rgba(255,204,0,0.85);border-radius:26px;padding:3vh 5vw;backdrop-filter:blur(14px);min-width:40vw;box-shadow:0 20px 70px rgba(0,0,0,0.6),inset 0 0 40px rgba(255,204,0,0.06);}
@@ -985,6 +988,7 @@ body.portrait #building-title .bt-orn.l{left:1vw}
   </div>
   <div class="sho-greeting" id="sho-greeting">שבת שלום</div>
   <div class="sho-parasha" id="sho-parasha" style="display:none;"></div>
+  <div class="sho-chan" id="sho-chan" style="display:none;"></div>
   <div class="sho-haft" id="sho-haft" style="display:none;"></div>
   <div class="sho-card">
     <div class="sho-card-title" id="sho-card-title">זמני שבת קודש</div>
@@ -5009,6 +5013,19 @@ function upd(){
     }
     if(_parTxt){ _parEl.textContent=_parTxt; _parEl.style.display="block"; }
     else{ _parEl.style.display="none"; }
+    /* 12.41: חנוכה בשבת — "נר שמיני דחנוכה · זאת חנוכה" (מהדלקת נרות בערב שבת ועד צאת השבת) */
+    var _chEl=document.getElementById("sho-chan"), _chN=0;
+    try{
+      var _sd=new Date(now.getFullYear(),now.getMonth(),now.getDate()+(now.getDay()===5?1:0),12,0,0);
+      var _hf2=new Intl.DateTimeFormat("he-u-ca-hebrew",{day:"numeric",month:"long"});
+      for(var _k=0;_k<8;_k++){
+        var _pp={}; _hf2.formatToParts(new Date(_sd.getFullYear(),_sd.getMonth(),_sd.getDate()-_k,12)).forEach(function(q){ _pp[q.type]=q.value; });
+        if(String(_pp.month||"").indexOf("כסל")===0 && parseInt(String(_pp.day).replace(/\D/g,""),10)===25){ _chN=_k+1; break; }
+      }
+    }catch(e){ _chN=0; }
+    var _ORD=["","ראשון","שני","שלישי","רביעי","חמישי","שישי","שביעי","שמיני"];
+    if(isSh && _chN){ _chEl.textContent="🕎 נר "+_ORD[_chN]+" דחנוכה"+(_chN===8?" · זאת חנוכה":""); _chEl.style.display="block"; sho.classList.add("has-chan"); }
+    else{ _chEl.style.display="none"; sho.classList.remove("has-chan"); }
     /* 12.32: הפטרה — רק אם הופעלה באדמין (display_config.show_haft, ברירת מחדל כבוי) */
     var esc=function(x){ return String(x==null?"":x).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); };
     var _hfEl=document.getElementById("sho-haft"), _hfOn=window.DC&&DC.show_haft, _hf=null;
@@ -5605,7 +5622,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.40 · 07.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.41 · 10.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו

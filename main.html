@@ -3500,7 +3500,8 @@ setInterval(mkNextMinyan, 20000);
       var tl=String(x.time).length;
       var cls="chip"+(x.text?(" tx"+(tl>20?" wide":(tl>10?" txt":""))):"");
       var dt=nowMin-x.minutes, sub=roomName(x.room_id)||x.label||"";
-      if(x.minutes<=nowMin && dt<20){ cls+=" now"; sub="התחיל"+(sub?" · "+sub.replace(/^שטיבל\s+/,""):""); }
+      if(x.text){ /* 4.63: שורת טקסט (למשל "רצף מניינים מ-17:00 עד ר״ת") — אין לה שעה אמיתית, לכן לא "עוברת" ולא נצבעת אפור */ }
+      else if(x.minutes<=nowMin && dt<20){ cls+=" now"; sub="התחיל"+(sub?" · "+sub.replace(/^שטיבל\s+/,""):""); }
       else if(x.minutes<nowMin) cls+=" past";
       else if(nxId && x===nxId) cls+=" nx";
       h+='<div class="'+cls+'"><b>'+E(x.time)+'</b><span>'+E(sub)+'</span></div>';
@@ -3709,7 +3710,7 @@ setInterval(mkNextMinyan, 20000);
     if(!ON) return; ON=false; document.body.classList.remove("spinka");
   }
   setInterval(render,1000);
-  window.NatiRoyal={start:start,stop:stop,render:render,VERSION:"1.0"};
+  window.NatiRoyal={start:start,stop:stop,render:render,VERSION:"1.1"};
 })();
 </script>
 <script src="nsf-font.js?v=2.2-021226"></script>
@@ -4774,6 +4775,7 @@ function hc_mevMolad(info){
 
   /* מצב כל מניין: עבר / עכשיו / הבא */
   function stOf(x,nowMin,nx){
+    if(x && x.text) return "";   /* 4.63: שורת טקסט לא נצבעת אפור */
     if(nx && x===nx) return "nx";
     if(x.minutes<=nowMin && nowMin-x.minutes<20) return "nw";
     if(x.minutes<nowMin) return "p";
@@ -5175,7 +5177,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.62 · 07.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.65 · 10.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
@@ -5459,10 +5461,16 @@ body.merkaz #nsf-slide.nsf-al::after{
     return h || '<div class="sn">לוח התפילות יעודכן בקרוב</div>';
   }
   var ZL=[["alotHashachar","עלות השחר"],["netz","נץ החמה"],["sofZmanShmaMGA",'סו"ז ק"ש מג"א'],["sofZmanShmaGRA",'סו"ז ק"ש גר"א'],
-          ["sofZmanTfilaGRA",'סו"ז תפילה גר"א'],["chatzot","חצות היום"],["minchaGedola","מנחה גדולה"],["plagHamincha","פלג המנחה"],["shkia","שקיעה"]];
+          ["sofZmanTfilaMGA",'סו"ז תפילה מג"א'],["sofZmanTfilaGRA",'סו"ז תפילה גר"א'],["chatzot","חצות היום"],["minchaGedola","מנחה גדולה"],["plagHamincha","פלג המנחה"],["shkia","שקיעה"]];
   function zmanim(day){
     var Z=zFor(day); if(!Z) return "";
     return ZL.map(function(a){ return Z[a[0]]==null?"":'<div class="zr"><span>'+a[1]+'</span><b>'+fm(Z[a[0]],a[0])+'</b></div>'; }).join("");
+  }
+  /* 4.65: זמני היום גם במסך השבת "כמו בבניינים" (בבית כנסת) */
+  var ZS=[["sofZmanShmaMGA",'סו"ז ק"ש מג"א'],["sofZmanShmaGRA",'סו"ז ק"ש גר"א'],["sofZmanTfilaMGA",'סו"ז תפילה מג"א'],["sofZmanTfilaGRA",'סו"ז תפילה גר"א'],["chatzot","חצות היום"],["shkia","שקיעה"]];
+  function zmanimShort(day){
+    var Z=zFor(day); if(!Z) return "";
+    return ZS.map(function(a){ return Z[a[0]]==null?"":'<div class="zr"><span>'+a[1]+'</span><b>'+fm(Z[a[0]],a[0])+'</b></div>'; }).join("");
   }
   function board(){
     var A=(window.ANN||[]).filter(function(a){ return a && (a.title||a.body); }).slice(0,6);
@@ -5474,9 +5482,11 @@ body.merkaz #nsf-slide.nsf-al::after{
     try{ par=(typeof weekLabel==="function"?weekLabel(day):"")||""; }catch(e){}
     if(!par && typeof PARASHA==="string") par=PARASHA||"";
     var names=[]; try{ if(sh && window.NatiAutoNotes) names=NatiAutoNotes.shabbatNames(day)||[]; }catch(e){}
+    /* 4.64: חנוכה — "נר שמיני דחנוכה · זאת חנוכה" */
+    var chan=""; try{ var cn=window.NatiAutoNotes&&NatiAutoNotes.chanukahOn(day); if(cn){ var O=["","ראשון","שני","שלישי","רביעי","חמישי","שישי","שביעי","שמיני"]; chan="🕎 נר "+O[cn]+" דחנוכה"+(cn===8?" · זאת חנוכה":""); } }catch(e){}
     return {greet: yt && !sh ? "חג שמח" : (yt ? "שבת שלום · חג שמח" : "שבת שלום"),
             sub: yt ? yt : (par ? (par.indexOf("פרשת")===0?"שבת "+par:par) : "שבת קודש"),
-            names: names, yt: yt, sh: sh};
+            names: names, yt: yt, sh: sh, chan: chan};
   }
   function hebDate(d){ try{ return NatiHebDate.format(d,{prefix:false}); }catch(e){ return ""; } }
   var root=null, lastSig="", lastDay="";
@@ -5494,10 +5504,13 @@ body.merkaz #nsf-slide.nsf-al::after{
     '#nsm .lg img{max-width:280px;max-height:190px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}',
     '#nsm .lg .nm{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:40px;color:#f2d38a;line-height:1.1}',
     '#nsm .ce{flex:1;text-align:center}',
+    '#nsm .ce.c2 .gr{font-size:84px}#nsm .ce.c2 .sb{font-size:38px;margin-top:2px}#nsm .ce.c2 .nn{font-size:24px;margin-top:2px}',
     '#nsm .gr{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:110px;line-height:1;color:#f7d47c;text-shadow:0 0 40px rgba(247,212,124,.35),0 6px 22px rgba(0,0,0,.6)}',
     '#nsm .sb{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:46px;color:#fff0cc;margin-top:6px}',
     '#nsm .nn{font-size:28px;font-weight:800;color:#e9b96a;margin-top:6px;letter-spacing:1px}',
     '#nsm .ck{width:300px;text-align:left}',
+    '#nsm .nch{display:inline-block;margin-top:6px;font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:30px;color:#ffd97a;padding:2px 22px;border:1.5px solid rgba(247,212,124,.6);border-radius:30px;background:rgba(0,0,0,.25);white-space:nowrap}',
+    '#nsm .bw .bch{margin-top:12px;font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:44px;color:#ffd97a;padding:4px 34px;border:2px solid rgba(255,204,0,.6);border-radius:40px;background:rgba(40,20,4,.45);white-space:nowrap}',
     '#nsm .ck b{display:block;font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:96px;line-height:1;color:#fff3d6;direction:ltr;text-align:left}',
     '#nsm .ck span{display:block;font-size:26px;color:#e2c48a;margin-top:6px}',
     '#nsm .bd{position:absolute;top:280px;left:60px;right:60px;bottom:200px;display:flex;gap:28px}',
@@ -5532,7 +5545,13 @@ body.merkaz #nsf-slide.nsf-al::after{
     '#nsm .bw .bc{margin-top:46px;background:rgba(6,10,22,.62);border:2px solid rgba(255,204,0,.85);border-radius:26px;padding:26px 80px;min-width:760px;box-shadow:0 20px 70px rgba(0,0,0,.6)}',
     '#nsm .bw .bc .zr{border-bottom-color:rgba(255,204,0,.25)}',
     '#nsm .bw .bc .zr span{font-size:38px;color:#ffe9b8}',
-    '#nsm .bw .bc .zr b{font-size:52px;color:#fff}'
+    '#nsm .bw .bc .zr b{font-size:52px;color:#fff}',
+    '#nsm .bw .bcs{display:flex;gap:30px;align-items:stretch;justify-content:center;margin-top:46px}',
+    '#nsm .bw .bcs .bc{margin-top:0}',
+    '#nsm .bw .bct{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:34px;color:#ffcc00;text-align:center;padding-bottom:6px;margin-bottom:4px;border-bottom:1px solid rgba(255,204,0,.35)}',
+    '#nsm .bw.wz .bt{font-size:92px}#nsm .bw.wz .bdt{font-size:36px}#nsm .bw.wz .bg{font-size:130px;margin-top:22px}#nsm .bw.wz .bp{font-size:48px;margin-top:4px}#nsm .bw.wz .bn{font-size:28px}#nsm .bw.wz .bch{font-size:36px;margin-top:8px}',
+    '#nsm .bw.wz .bcs{margin-top:26px}#nsm .bw.wz .bc{min-width:0;width:640px;padding:16px 46px}#nsm .bw.wz .bc .zr{padding:5px 0}#nsm .bw.wz .bc .zr span{font-size:31px}#nsm .bw.wz .bc .zr b{font-size:40px}',
+    '#nsm .bw.wz .bc{display:flex;flex-direction:column}#nsm .bw.wz .bc:not(.bz) .bct{margin-bottom:auto}#nsm .bw.wz .bc:not(.bz) .zr:last-child{margin-bottom:auto}#nsm .bw.wz .bc:not(.bz) .zr{padding:12px 0}#nsm .bw.wz .bc:not(.bz) .zr span{font-size:38px}#nsm .bw.wz .bc:not(.bz) .zr b{font-size:54px}'
     ].join("\n"); document.head.appendChild(s);
   }
   function scale(){ if(!root) return; var st=root.firstChild, k=Math.min(innerWidth/1920,innerHeight/1080);
@@ -5544,16 +5563,18 @@ body.merkaz #nsf-slide.nsf-al::after{
     var T=title(day), ev=noon(day,-1), Ze=zFor(ev), Zd=zFor(day);
     var endLbl=(T.yt&&!T.sh)?"צאת החג":"צאת השבת";
     if(CFG.mode==="building"){
-      return '<div class="st"><div class="bw">'+
+      return '<div class="st"><div class="bw'+(CFG.zmanim?' wz':'')+'">'+
         ((window.SITE&&SITE.logo_url)?'<img class="blg" src="'+E(SITE.logo_url)+'" alt="">':'')+
         '<div class="bt" id="nsm-ck"></div><div class="bdt">'+E(hebDate(day))+'</div>'+
         '<div class="bg">'+E(T.greet)+'</div><div class="bp">'+E(T.sub)+'</div>'+
         (T.names.length?'<div class="bn">'+E(T.names.join(" · "))+'</div>':'')+
-        '<div class="bc">'+
+        (T.chan?'<div class="bch">'+E(T.chan)+'</div>':'')+
+        '<div class="bcs">'+(CFG.zmanim?'<div class="bc bz"><div class="bct">זמני היום</div>'+zmanimShort(day)+'</div>':'')+
+        '<div class="bc">'+(CFG.zmanim?'<div class="bct">'+(T.yt&&!T.sh?"זמני החג":"זמני שבת קודש")+'</div>':'')+
           (Ze&&Ze.candleLighting!=null?'<div class="zr"><span>'+(T.yt&&!T.sh?"כניסת החג":"כניסת שבת")+'</span><b>'+fm(Ze.candleLighting,"candleLighting")+'</b></div>':'')+
           (Zd?'<div class="zr"><span>'+endLbl+'</span><b>'+fm(Zd.tzeitHakochavim,"tzeitHakochavim")+'</b></div>':'')+
           (Zd&&Zd.tzeitRT!=null?'<div class="zr"><span>רבנו תם</span><b>'+fm(Zd.tzeitRT,"tzeitRT")+'</b></div>':'')+
-        '</div></div></div>';
+        '</div></div></div></div>';
     }
     var lg=(window.SITE&&SITE.logo_url)?'<img src="'+E(SITE.logo_url)+'" alt="">':'<div class="nm">'+E((window.SITE&&SITE.name)||"")+'</div>';
     var cols='<div class="pn w"><div class="pt">'+(T.yt&&!T.sh?"תפילות החג":"תפילות השבת")+'</div><div class="pb">'+tefilot(day)+'</div></div>';
@@ -5561,8 +5582,9 @@ body.merkaz #nsf-slide.nsf-al::after{
     if(CFG.board) cols+='<div class="pn"><div class="pt">לוח מודעות</div><div class="pb">'+board()+'</div></div>';
     return '<div class="st"><div class="fr"></div>'+
       '<div class="hd"><div class="lg">'+lg+'</div>'+
-        '<div class="ce"><div class="gr">'+E(T.greet)+'</div><div class="sb">'+E(T.sub)+'</div>'+
-          (T.names.length?'<div class="nn">'+E(T.names.join(" · "))+'</div>':'')+'</div>'+
+        '<div class="ce'+(T.chan?' c2':'')+'"><div class="gr">'+E(T.greet)+'</div><div class="sb">'+E(T.sub)+'</div>'+
+          (T.names.length?'<div class="nn">'+E(T.names.join(" · "))+'</div>':'')+
+          (T.chan?'<div class="nch">'+E(T.chan)+'</div>':'')+'</div>'+
         '<div class="ck">'+(CFG.clock?'<b id="nsm-ck"></b>':'')+'<span>'+E(hebDate(day))+'</span></div></div>'+
       '<div class="bd">'+cols+'</div>'+
       '<div class="ft">'+
@@ -5595,7 +5617,7 @@ body.merkaz #nsf-slide.nsf-al::after{
   }
   setFrom({});
   setInterval(tick,1000);
-  window.NatiShabbatMode={setFrom:setFrom,tick:tick,active:active,VERSION:"1.0"};
+  window.NatiShabbatMode={setFrom:setFrom,tick:tick,active:active,VERSION:"1.1"};
 })();
 </script>
 <script src="nsf-beat.js?v=1.1-071226"></script>
