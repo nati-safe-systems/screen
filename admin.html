@@ -917,7 +917,7 @@ input,select,textarea{border-radius:10px!important}
             <select id="edit-sc-shmend" onchange="markCustom()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:7px 10px;font:inherit;font-size:13px;"><option value="rt">צאת רבנו תם</option><option value="tz">צאת הכוכבים</option></select>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmchag" onchange="markCustom()" checked> גם בחגים</label>
             <label class="shm-shul" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmclock" onchange="markCustom()" checked> שעון</label>
-            <label class="shm-shul" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmzm" onchange="markCustom()" checked> זמני היום</label>
+            <label class="shm-zm" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmzm" onchange="markCustom()" checked> זמני היום</label>
             <label class="shm-shul" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmboard" onchange="markCustom()" checked> לוח הקהילה</label>
           </div>
         </div>
@@ -3279,6 +3279,7 @@ function shmUi(){
   var m=(document.getElementById('edit-sc-shm')||{}).value||'off', o=document.getElementById('shm-opts');
   if(o) o.style.display = m==='off' ? 'none' : 'flex';
   [].forEach.call(document.querySelectorAll('.shm-shul'),function(l){ l.style.display = m==='shul' ? 'flex' : 'none'; });
+  [].forEach.call(document.querySelectorAll('.shm-zm'),function(l){ l.style.display = (m==='shul'||m==='building') ? 'flex' : 'none'; });   /* 4.40: זמני היום גם במצב "כמו בבניינים" */
 }
 /* 4.39: כריזה חיצונית */
 function annOutUi(){ var o=(document.getElementById('edit-sc-ann-out')||{}).value||'screen', b=document.getElementById('ann-pa-box'); if(b) b.style.display=(o==='screen')?'none':''; }
@@ -4421,7 +4422,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.39 · 07.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.40 · 11.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){
