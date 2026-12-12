@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.38 · 12.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.39 · 12.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -109,6 +109,8 @@
 //     הגדרות, הרשאות לכל אדם/מסך (צ'קבוקסים + שעות פעילות), אנשי קשר/משפחה/שליטה בבית, מילון,
 //     מאגר ידע + "שאלות שהבוט למד" (הצעות מתשובות לפונים — לאישור ועריכה), תזכורות, לידים, חיבור FocSign.
 //     שעות פעילות למורשה (wa_user_hours): מחוץ לשעות — אין שינויים במסכים.
+//   • 3.39: תיקון שפה — לחיצה על לחצן (שבו Twilio שולח מזהה באנגלית) העבירה את השיחה לאנגלית.
+//     עכשיו: השפה נקבעת רק ממה שהלקוח *כתב*. עברית → עברית, אנגלית → אנגלית. לחצנים לא משנים שפה.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -120,8 +122,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.38", VER_DATE = "12.12.26";
+const VER = "3.39", VER_DATE = "12.12.26";
 const VER_NEW = [
+  "תוקן: לחיצה על לחצן העבירה את הבוט לאנגלית — עכשיו עונה בשפה שהלקוח כתב בה",
   "ממשק ניהול לבוט (bot.html): הגדרות, הרשאות בצ'קבוקסים, אנשי קשר, מאגר ידע, תזכורות, לידים ושיחות",
   "הבוט שומר שאלות של לקוחות ואת התשובות שלו — לאישור ועריכה בממשק",
   "שעות פעילות למורשה — מחוץ לשעות אין שינויים במסכים",
@@ -1305,7 +1308,7 @@ async function stranger(phone: string, profile: string, text: string, hist: stri
   const reviewUrl = await cfgStr("google_review_url", "");
   const minCams = await cfgNum("wa_min_cams", 3, 1, 20);
   const system = `אתה "נתבוט" — הנציג הדיגיטלי של "נתי Safe מערכות" בוואטסאפ. כשמציגים את עצמך: "נתבוט · העוזר החכם של נתי Safe מערכות".
-אתה מדבר עם פונה מהציבור (לא מוכר במערכת). ${EN ? "The user writes in English — answer in English." : "ענה בעברית."}
+אתה מדבר עם פונה מהציבור (לא מוכר במערכת). ${EN ? "The user writes in English — answer in English, and write the choices in English." : "*ענה רק בעברית* — גם הטקסט וגם האפשרויות (choices). גם אם בהיסטוריה יש אנגלית."}
 
 ${BUSINESS_KB}
 ${know.length ? "\nידע נוסף מהעסק (עדיפות עליונה):\n" + know.map((k: Any) => `• ${k.title}: ${k.body}`).join("\n") : ""}
@@ -1418,7 +1421,11 @@ async function holyNow() {
   const endH = HOLY.h.find((x) => x > lastC); return !!endH && endH > now;
 }
 /* ---------------- 3.9: שפה, שעות, מכסות ---------------- */
-function isEn(t: string) { const he = (t.match(/[\u0590-\u05FF]/g) ?? []).length, en = (t.match(/[A-Za-z]/g) ?? []).length; return en > 3 && en > he * 2; }
+function isEn(t: string) {
+  t = String(t ?? "").trim(); if (/^[a-z]+:[\w-]*$/i.test(t)) return false;   /* מזהה לחצן (m:alarm / c:1) — לא שפה */
+  const he = (t.match(/[\u0590-\u05FF]/g) ?? []).length, en = (t.match(/[A-Za-z]/g) ?? []).length;
+  return he === 0 && en > 3 && /[A-Za-z]{2,}\s+[A-Za-z]{2,}|^(hi|hello|hey)\b/i.test(t);
+}
 async function cfgStr(k: string, d: string) { const r = await db(`nsf_config?k=eq.${k}&select=v`).catch(() => []); return String(r[0]?.v ?? "") || d; }
 async function cfgSet(k: string, v: string) { await db("nsf_config", "POST", { k, v }, { Prefer: "resolution=merge-duplicates,return=minimal" }).catch(() => {}); }
 // שעות נציג: א׳–ה׳ 08:00–20:00, שישי 08:00–12:00 (ניתן לשינוי ב-nsf_config: wa_hours = "08:00-20:00|08:00-12:00")
@@ -2222,7 +2229,9 @@ async function handle(m: Any, profile: string) {
   const greetOnly = /^🌐\s*שלום,?\s*הגעתי מהאתר$/.test(clean) || /^(היי+|הי|שלום|שלום לך|שלום רב|בוקר טוב|צהריים טובים|ערב טוב|לילה טוב|הלו|אהלן|מה נשמע|hi|hello|hey|תפריט|התחלה|start)$/i.test(clean);
   const sess: Any = sessOpen ? { ...S0 } : { open: true, started: new Date().toISOString(), n: 0, acts: 0 };
   sess.last_in = new Date().toISOString(); sess.n = (sess.n || 0) + 1; delete sess.choices;
-  if (txt) sess.lang = isEn(txt) ? "en" : (/[\u0590-\u05FF]/.test(txt) ? "he" : (sess.lang ?? "he"));
+  /* 3.39: שפה — רק ממה שהלקוח כתב בעצמו (לא מלחיצה על לחצן) */
+  if (txt && !m.btn) sess.lang = isEn(txt) ? "en" : (/[\u0590-\u05FF]/.test(txt) ? "he" : (sess.lang ?? "he"));
+  if (m.btn && /[\u0590-\u05FF]/.test(txt)) sess.lang = "he";
   const EN = sess.lang === "en";
   if (/^🌐|הגעתי מהאתר|from the website/i.test(txt)) sess.src = "site";
   if (!who.targets.length && !who.haUser) {
@@ -2435,7 +2444,7 @@ function fromTwilio(p: URLSearchParams) {
   /* 3.36: לחיצה על לחצן — ButtonPayload (כפתור) / ListId (רשימה) */
   const btn = p.get("ButtonPayload") || p.get("ListId") || "";
   return { id: p.get("MessageSid") ?? p.get("SmsMessageSid") ?? "", from: phone, type,
-    text: { body: p.get("Body") || p.get("ButtonText") || p.get("ListTitle") || "" }, media: n > 0 ? { url: p.get("MediaUrl0") ?? "", mime } : null,
+    text: { body: (btn ? (p.get("ListTitle") || p.get("ButtonText")) : "") || p.get("Body") || "" }, media: n > 0 ? { url: p.get("MediaUrl0") ?? "", mime } : null,
     replyTo: p.get("OriginalRepliedMessageSid") ?? "", btn };
 }
 
