@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.46 · 12.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.48 · 12.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -131,6 +131,13 @@
 //     את השיחות מוואן-קום) ושולח הודעה לכל שיחה נכנסת חדשה. מפתח ה-CRM נשמר מהממשק (crm_key)
 //     או בסוד CRM_KEY. בהפעלה הראשונה רק מסמן איפה עומדים — לא שולח לשיחות ישנות.
 //   • 3.46: תמיכה במפתחות החדשים של Supabase (sb_publishable_...).
+//   • 3.47: (א) שיחה → וואטסאפ גם למספרים נייחים (עמותות, חברות ומוסדות עם וואטסאפ עסקי על קו נייח).
+//     (ב) הצעות מחיר מהקלטה — מנהל-על בלבד (052/058). "הצעת מחיר לכהן מבית שמש: ארון תקשורת 10,
+//     6 מצלמות מיני כיפה 1143..." → מזהה לקוח קיים ב-CRM או מציע להקים חדש, מתאים מוצרים מהקטלוג לפי
+//     ההצעות הקודמות (בלי דגם → 2–3 אפשרויות בלחצנים), מוסיף אביזר נלווה, יוצר טיוטה ב-CRM ושולח סיכום
+//     + קישור. תיקונים בהקלטה ("תוריד מצלמה, תוסיף דיסק 4 טרה"). "שלח ללקוח" → קישור חתימה ללקוח מ-058.
+//     דורש סוד CRM_KEY (sb_secret). תבנית "הצעת מחיר מוכנה" נוצרת מהממשק (tpl_quote).
+//   • 3.48: תבנית שעוד לא אושרה — לא שולחים ומדווחים "ממתינה לאישור" (קודם Twilio "קיבל" והלקוח לא קיבל כלום).
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -142,8 +149,11 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.46", VER_DATE = "12.12.26";
+const VER = "3.48", VER_DATE = "12.12.26";
 const VER_NEW = [
+  "תוקן: בדיקה \"נשלחה\" כשהתבנית עוד לא אושרה — עכשיו מדווח שהיא ממתינה לאישור",
+  "הצעות מחיר מהקלטה: לקוח מה-CRM, מוצרים מהקטלוג, טיוטה + קישור, תיקונים בקול ושליחה ללקוח",
+  "שיחה → וואטסאפ גם למספרים נייחים (עמותות, חברות, מוסדות)",
   "חיבור ל-CRM עם המפתח החדש של Supabase (sb_publishable)",
   "שיחה טלפונית → וואטסאפ ישירות מה-CRM (בלי לשנות כלום במרכזייה)",
   "שיחה טלפונית → הודעת וואטסאפ אוטומטית מהבוט (דרך המרכזייה), פעם ב-30 יום",
@@ -2470,6 +2480,8 @@ async function handle(m: Any, profile: string) {
     if (!file && st.pending?.file && st.pending_at && Date.now() - new Date(st.pending_at).getTime() < 60 * 60e3) file = st.pending.file;   /* 3.8: שעה */
   } catch (e) { await say(phone, "⚠️ " + String((e as Error).message ?? e)); return; }
 
+  /* 3.47: הצעות מחיר — מנהל-על בלבד */
+  if (who.isSuper && !file && (text || m.btn) && await quoteFlow(phone, text || "", String(m.btn ?? ""), sess)) return;
   if (pick?.k === "luach") text = "מה זמני היום והלוח העברי להיום?";
   if (pick?.k === "quote") text = EN ? "I'd like a price quote" : "אני רוצה הצעת מחיר";
   if (pick?.k === "service") text = EN ? "I have a problem with a system, I need service" : "יש לי תקלה במערכת, אני צריך שירות";
@@ -2603,10 +2615,19 @@ function fromTwilio(p: URLSearchParams) {
 
 
 /* ---------------- 3.44: שיחה נכנסת → וואטסאפ ---------------- */
+/* 3.47: תבנית שעוד לא אושרה — Twilio מקבל את ההודעה אבל וואטסאפ לא מוסר אותה. בודקים לפני שליחה. */
+async function tplApproved(key: string) {
+  const sid = (await cfgStr(key, "")).trim(); if (!sid) return "";
+  if ((await cfgStr(key + "_ok", "")).trim() === sid) return sid;
+  const r = await fetch(`https://content.twilio.com/v1/Content/${sid}/ApprovalRequests`, { headers: { Authorization: TW_AUTH } }).catch(() => null);
+  const j = r ? await r.json().catch(() => ({})) : {};
+  if (j?.whatsapp?.status === "approved") { await cfgSet(key + "_ok", sid); return sid; }
+  return "";
+}
 async function callHook(target: string, caller: string, test: boolean): Promise<{ sent: boolean; reason: string; to?: string; say?: string }> {
   const p = normPhone(String(target ?? "").replace(/\D/g, "").replace(/^00/, ""));
   if (!test && (await cfgStr("call_enabled", "1")).trim() === "0") return { sent: false, reason: "disabled" };
-  if (!/^9725\d{8}$/.test(p)) return { sent: false, reason: "not_mobile" };   // קווי / חסוי — אין וואטסאפ
+  if (!/^972\d{8,9}$/.test(p)) return { sent: false, reason: "not_mobile" };   /* 3.47: נייד וגם נייח (וואטסאפ עסקי על קו נייח). חסוי / לא תקין — לא */
   if (!test && await holyNow().catch(() => false)) return { sent: false, reason: "shabbat" };
   if (!test && (SUPER.includes(p) || (await cfgStr("wa_family", "")).split(",").map((x) => x.trim()).includes(p))) return { sent: false, reason: "family" };
   const days = await cfgNum("wa_call_days", 30, 0, 365);
@@ -2615,8 +2636,8 @@ async function callHook(target: string, caller: string, test: boolean): Promise<
   if (await inWindow(p)) {
     await sendMenu(p, strangerMenu(), false, "שלום 👋 כאן *נתבוט* — העוזר החכם של נתי Safe מערכות.\nראינו שהתקשרת אלינו — אפשר להמשיך כאן בוואטסאפ, בלי להמתין 🙂");
   } else {
-    const tpl = (await cfgStr("tpl_call", "")).trim();
-    if (!tpl) return { sent: false, reason: "no_template", to: p };
+    const tpl = await tplApproved("tpl_call");
+    if (!tpl) return { sent: false, reason: (await cfgStr("tpl_call", "")).trim() ? "template_pending" : "no_template", to: p };
     if (!(await sendTpl(p, tpl, {}))) return { sent: false, reason: "twilio_error", to: p };
     await logMsg(null, p, null, "out", "[שיחה נכנסת → הודעת פתיחה מהבוט]" + note);
   }
@@ -2658,6 +2679,241 @@ async function runCrmCalls() {
     if (r.sent) n++;
   }
   return n;
+}
+
+
+/* ===================================================================
+   3.47: הצעות מחיר מהקלטה — מנהל-על בלבד. עובד מול ה-CRM (CRM_KEY).
+   מצב בשיחה: sess.qd = { client, newClient, items[], ask[], quote_id, quote_number, at }
+   =================================================================== */
+const CRM_APP = "https://powertech-crm.vercel.app";
+async function crm(path: string, method = "GET", body?: unknown, prefer = "") {
+  const key = await crmKey(); if (!key) throw new Error("ה-CRM לא מחובר (חסר הסוד CRM_KEY)");
+  const h: Record<string, string> = key.startsWith("sb_") ? { apikey: key } : { apikey: key, Authorization: "Bearer " + key };
+  h["Content-Type"] = "application/json"; if (prefer) h.Prefer = prefer;
+  const r = await fetch(`${CRM_URL}/rest/v1/${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+  const t = await r.text();
+  if (!r.ok) throw new Error("CRM " + r.status + " " + clip(t, 200));
+  return t ? JSON.parse(t) : null;
+}
+const PROD_SEL = "id,sku,name,image_url,description,installer_price,custom_discount_percent,custom_profit_percent,is_labor,companion_product_id,categories(name,supplier_discount_percent,profit_percent)";
+const num = (v: Any) => { const n = Number(v); return isFinite(n) ? n : 0; };
+function prodCost(p: Any) { const c = p.categories ?? {}; const d = p.custom_discount_percent != null && p.custom_discount_percent !== "" ? num(p.custom_discount_percent) : num(c.supplier_discount_percent); return num(p.installer_price) * (1 - d / 100); }
+function prodPrice(p: Any) { const c = p.categories ?? {}; const pr = p.custom_profit_percent != null && p.custom_profit_percent !== "" ? num(p.custom_profit_percent) : num(c.profit_percent); return Math.round(prodCost(p) * (1 + pr / 100)); }
+function toItem(p: Any, qty: number) { return { product_id: p.id, sku: p.sku ?? "", name: p.name ?? "", qty, unit_price: prodPrice(p), cost: p.is_labor ? 0 : prodCost(p), is_labor: !!p.is_labor, category_name: p.categories?.name ?? "אחר", description: p.description ?? "", image_url: p.image_url ?? "" }; }
+let USAGE: { at: number; m: Record<string, number> } = { at: 0, m: {} };
+async function usage() {
+  if (Date.now() - USAGE.at < 30 * 60e3) return USAGE.m;
+  const rows = await crm("quote_items?select=product_id&product_id=not.is.null&limit=8000").catch(() => []);
+  const m: Record<string, number> = {}; for (const r of rows) m[r.product_id] = (m[r.product_id] ?? 0) + 1;
+  USAGE = { at: Date.now(), m }; return m;
+}
+async function findProducts(kws: string[], model: string) {
+  const terms = [...new Set([model, ...kws].map((x) => String(x ?? "").trim()).filter((x) => x.length >= 2))].slice(0, 6);
+  if (!terms.length) return [];
+  const esc = (t: string) => "*" + t.replace(/[,()*]/g, " ").trim() + "*";
+  const or = terms.flatMap((t) => [`name.ilike.${esc(t)}`, `sku.ilike.${esc(t)}`]).join(",");
+  const rows: Any[] = await crm(`products?select=${PROD_SEL}&or=(${encodeURIComponent(or)})&limit=60`).catch(() => []);
+  const U = await usage();
+  return rows.map((p) => ({ ...p, uses: U[p.id] ?? 0, hit: terms.filter((t) => (String(p.name) + " " + String(p.sku)).toLowerCase().includes(t.toLowerCase())).length }))
+    .sort((a, b) => b.hit - a.hit || b.uses - a.uses).slice(0, 15);
+}
+async function crmSettings() { return (await crm("app_settings?select=vat_percent,default_payment_terms,quote_validity_days&id=eq.1").catch(() => []))[0] ?? {}; }
+async function saveQuoteToCrm(qd: Any) {
+  const st = await crmSettings(); const vat = st.vat_percent != null ? num(st.vat_percent) : 18;
+  let total = 0, eqRev = 0, eqCost = 0, inRev = 0;
+  for (const it of qd.items) { const line = num(it.qty) * num(it.unit_price); total += line; if (it.is_labor) inRev += line; else { eqRev += line; eqCost += num(it.qty) * num(it.cost); } }
+  const payload: Any = { client_id: qd.client.id, client_name: qd.client.name, status: "draft", total_amount: Math.round(total), total_with_vat: Math.round(total * (1 + vat / 100) * 100) / 100,
+    profit_equipment: Math.round(eqRev - eqCost), profit_installation: Math.round(inRev), profit_total: Math.round(eqRev - eqCost + inRev), cost_total: Math.round(eqCost), updated_at: new Date().toISOString() };
+  if (!qd.quote_id) {
+    Object.assign(payload, { payment_terms: st.default_payment_terms ?? "", notes: qd.notes ?? "", discount_percent: 0, discount_type: "percent", discount_amount: 0, category_discounts: {}, validity_days: st.quote_validity_days ?? 14 });
+    const [q] = await crm("quotes?select=id,quote_number", "POST", payload, "return=representation");
+    qd.quote_id = q.id; qd.quote_number = q.quote_number ?? null;
+  } else {
+    if (qd.notes) payload.notes = qd.notes;
+    await crm(`quotes?id=eq.${qd.quote_id}`, "PATCH", payload, "return=minimal");
+    await crm(`quote_items?quote_id=eq.${qd.quote_id}`, "DELETE");
+  }
+  if (qd.items.length) await crm("quote_items", "POST", qd.items.map((it: Any, i: number) => ({ quote_id: qd.quote_id, product_id: it.product_id ?? null, sku: it.sku ?? "", name: it.name, quantity: num(it.qty),
+    unit_price: num(it.unit_price), line_total: num(it.qty) * num(it.unit_price), sort_order: i, description: it.description ?? "", image_url: it.image_url ?? "" })), "return=minimal");
+  return { total, withVat: total * (1 + vat / 100), profit: eqRev - eqCost + inRev };
+}
+const shekel = (n: number) => "₪" + Math.round(n).toLocaleString("en-US");
+async function crmPush(title: string, body: string, url = "/") { await fetch(CRM_APP + "/api/send-push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, body, url }) }).catch(() => {}); }
+
+async function quoteParse(text: string, qd: Any) {
+  const cur = (qd.items ?? []).map((it: Any, i: number) => `${i + 1}. ${it.qty} × ${it.name}${it.sku ? " (" + it.sku + ")" : ""}`).join("\n") || "אין עדיין פריטים";
+  const system = `אתה עוזר של נתי (מתקין מערכות אבטחה ובית חכם) לבניית הצעת מחיר ב-CRM מתוך הודעה או הקלטה מתומללת.
+לקוח נוכחי: ${qd.client ? qd.client.name : qd.newClient ? "לקוח חדש מוצע: " + JSON.stringify(qd.newClient) : "עוד לא נקבע"}
+פריטים נוכחיים בהצעה:
+${cur}
+
+החזר דרך הכלי parse:
+- client: אם הוזכר לקוח (שם, טלפון, עיר, כתובת) או תיקון לפרטי הלקוח. רק מה שנאמר.
+- add: פריטים להוספה. לכל פריט: text (כמו שנאמר), qty (ברירת מחדל 1), model (דגם/מק"ט אם נאמר, אחרת ריק), keywords: 2–5 מילות חיפוש לקטלוג בעברית *ובאנגלית* (למשל "פאץ' פאנל" → ["patch panel","פאץ","פנל"], "מיני כיפה" → ["dome","כיפה","מיני"], "ארון תקשורת 10" → ["ארון","rack","10U"]).
+- remove: פריטים להסרה/הפחתה לפי מספר השורה ברשימה (item) ו-qty להפחתה (בלי qty = הסרה מלאה).
+- set_qty / set_price: שינוי כמות / מחיר ליחידה לפי מספר שורה.
+- notes: טקסט שנתי ביקש להוסיף להערות ההצעה.
+- intent: "items" לשינוי/בנייה, "send" אם ביקש לשלוח ללקוח, "cancel" אם ביקש לבטל/לצאת, "other" אם זה לא קשור להצעה.
+אל תמציא פריטים שלא נאמרו. מספרים שנשמעים כמו דגם (1143, 2143) הם model, לא כמות.`;
+  const tool = { name: "parse", description: "פירוק בקשה להצעת מחיר", input_schema: { type: "object", properties: {
+    intent: { type: "string", enum: ["items", "send", "cancel", "other"] },
+    client: { type: "object", properties: { name: { type: "string" }, phone: { type: "string" }, city: { type: "string" }, address: { type: "string" } } },
+    add: { type: "array", items: { type: "object", properties: { text: { type: "string" }, qty: { type: "number" }, model: { type: "string" }, keywords: { type: "array", items: { type: "string" } } } } },
+    remove: { type: "array", items: { type: "object", properties: { item: { type: "integer" }, qty: { type: "number" } } } },
+    set_qty: { type: "array", items: { type: "object", properties: { item: { type: "integer" }, qty: { type: "number" } } } },
+    set_price: { type: "array", items: { type: "object", properties: { item: { type: "integer" }, price: { type: "number" } } } },
+    notes: { type: "string" },
+  }, required: ["intent"] } };
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 2000, system, tools: [tool], tool_choice: { type: "auto" }, messages: [{ role: "user", content: text }] }) });
+  const j = await r.json(); if (!r.ok) throw new Error("AI: " + (j?.error?.message ?? r.status));
+  return (j.content ?? []).find((c: Any) => c.type === "tool_use")?.input ?? { intent: "other" };
+}
+/* התאמת מוצר: דגם שנאמר → מוצר שמכיל אותו; אחרת לפי השימוש בהצעות קודמות; לא ברור → לשאול */
+async function quoteMatch(adds: Any[]) {
+  const out: { add: Any; pick: Any | null; options: Any[] }[] = [];
+  for (const a of adds) {
+    const c = await findProducts(a.keywords ?? [], a.model ?? "");
+    const model = String(a.model ?? "").trim().toLowerCase();
+    const byModel = model ? c.filter((p) => (String(p.sku) + " " + String(p.name)).toLowerCase().includes(model)) : [];
+    if (byModel.length === 1 || (byModel.length > 1 && byModel[0].uses >= 2 * (byModel[1].uses || 0) && byModel[0].uses > 0)) { out.push({ add: a, pick: byModel[0], options: [] }); continue; }
+    const pool = byModel.length ? byModel : c.filter((p) => p.hit > 0);
+    if (!pool.length) { out.push({ add: a, pick: null, options: [] }); continue; }
+    const top = [...pool].sort((x, y) => y.uses - x.uses);
+    if (pool.length === 1 || (top[0].uses >= 5 && top[0].uses >= 3 * (top[1]?.uses || 0))) { out.push({ add: a, pick: top[0], options: [] }); continue; }
+    out.push({ add: a, pick: null, options: top.slice(0, 3) });
+  }
+  return out;
+}
+/* המצב נשמר בנפרד מהשיחה (nsf_config wa_qd_<טלפון>) — לא נמחק כשהשיחה נסגרת */
+async function qdSave(phone: string, qd: Any) { await cfgSet("wa_qd_" + phone, JSON.stringify({ ...qd, at: Date.now() })); }
+async function qdLoad(phone: string) { try { const v = JSON.parse(await cfgStr("wa_qd_" + phone, "")); return v && Date.now() - (v.at ?? 0) < 6 * 3600e3 ? v : null; } catch { return null; } }
+async function qdClear(phone: string) { await cfgSet("wa_qd_" + phone, " "); }
+async function addWithCompanion(qd: Any, p: Any, qty: number) {
+  qd.items.push(toItem(p, qty));
+  if (p.companion_product_id) { const [cp] = await crm(`products?select=${PROD_SEL}&id=eq.${p.companion_product_id}`).catch(() => []); if (cp) qd.items.push(toItem(cp, qty)); }
+}
+async function askNext(phone: string, qd: Any) {
+  const a = qd.ask[0];
+  await sendChoices(phone, `❓ *${a.text}*${a.qty > 1 ? " × " + a.qty : ""} — איזה דגם?`, [...a.options.map((p: Any) => ({ id: "qp:" + p.id, title: clip(p.sku || p.name, 24), desc: clip(`${p.sku ? p.name + " · " : ""}${shekel(prodPrice(p))}${p.uses ? " · בשימוש " + p.uses + " פעמים" : ""}`, 72) })), { id: "qp:skip", title: "לדלג על הפריט" }], "דגמים");
+}
+async function quoteSummary(phone: string, qd: Any, tot: Any, unmatched: string[]) {
+  const lines = qd.items.map((it: Any, i: number) => `${i + 1}. ${it.qty} × ${it.name}${it.unit_price ? " — " + shekel(it.qty * it.unit_price) : " — ⚠️ בלי מחיר"}`).join("\n");
+  const body = `📄 *טיוטת הצעה${qd.quote_number ? " #" + qd.quote_number : ""}* · ${qd.client.name}\n\n${lines}\n\nסה״כ לפני מע״מ: *${shekel(tot.total)}*\nכולל מע״מ: *${shekel(tot.withVat)}*\nרווח משוער: ${shekel(tot.profit)}${unmatched.length ? "\n\n⚠️ לא מצאתי בקטלוג: " + unmatched.join(", ") : ""}\n\n✏️ לעריכה ב-CRM:\n${CRM_APP}/?view=quote&id=${qd.quote_id}\n\nאפשר לתקן בהקלטה ("תוריד מצלמה אחת", "תוסיף דיסק 4 טרה").`;
+  await sendChoices(phone, body, [{ id: "qs:send", title: "✅ שלח ללקוח" }, { id: "qs:done", title: "💾 השאר כטיוטה" }]);
+}
+async function processAdds(qd: Any, adds: Any[]) {
+  const unmatched: string[] = [];
+  if (!adds.length) return unmatched;
+  const M = await quoteMatch(adds);
+  for (const m of M) {
+    const qty = Math.max(1, Math.round(num(m.add.qty) || 1));
+    if (m.pick) await addWithCompanion(qd, m.pick, qty);
+    else if (m.options.length) qd.ask.push({ text: m.add.text || (m.add.keywords ?? []).join(" "), qty, options: m.options });
+    else { unmatched.push(m.add.text); qd.items.push({ product_id: null, sku: "", name: m.add.text, qty, unit_price: 0, cost: 0, is_labor: false, category_name: "אחר" }); }
+  }
+  return unmatched;
+}
+async function finishIfReady(phone: string, qd: Any, unmatched: string[] = []) {
+  /* פריטים שחיכו עד שהלקוח ייקבע */
+  if (qd.client && (qd.pendingAdds ?? []).length) { const pa = qd.pendingAdds; qd.pendingAdds = []; unmatched = [...unmatched, ...(await processAdds(qd, pa))]; }
+  if (qd.ask.length) { await qdSave(phone, qd); await askNext(phone, qd); return; }
+  if (!qd.client) { await qdSave(phone, qd); return; }
+  if (!qd.items.length) { await qdSave(phone, qd); await say(phone, "📄 הלקוח מוכן. אילו פריטים להכניס להצעה?"); return; }
+  const tot = await saveQuoteToCrm(qd); await qdSave(phone, qd);
+  await quoteSummary(phone, qd, tot, unmatched);
+}
+async function resolveClient(phone: string, qd: Any, c: Any) {
+  if (!c || !(c.name || c.phone)) return false;
+  const ph = c.phone ? normPhone(String(c.phone).replace(/\D/g, "")) : "";
+  const local = ph ? "0" + ph.replace(/^972/, "") : "";
+  const ors = [c.name ? `full_name.ilike.*${String(c.name).replace(/[,()*]/g, " ").trim()}*` : "", local ? `phone.ilike.*${local.slice(-9)}*` : ""].filter(Boolean).join(",");
+  const rows: Any[] = await crm(`clients?select=id,full_name,phone,city&or=(${encodeURIComponent(ors)})&limit=6`).catch(() => []);
+  const exact = rows.filter((r) => (local && String(r.phone ?? "").replace(/\D/g, "").endsWith(local.slice(-9))) || String(r.full_name).trim() === String(c.name ?? "").trim());
+  if (exact.length === 1 || rows.length === 1) { const r = exact[0] ?? rows[0]; qd.client = { id: r.id, name: r.full_name, phone: r.phone ?? "" }; qd.newClient = null; await say(phone, `👤 לקוח קיים: *${r.full_name}*${r.city ? " · " + r.city : ""}${r.phone ? " · " + r.phone : ""}`); return false; }
+  qd.newClient = { name: c.name ?? "", phone: local, city: c.city ?? "", address: c.address ?? "" };
+  if (rows.length) {
+    await qdSave(phone, qd);
+    await sendChoices(phone, `👤 למי הכוונה?`, [...rows.slice(0, 5).map((r) => ({ id: "qc:" + r.id, title: clip(r.full_name, 24), desc: clip([r.city, r.phone].filter(Boolean).join(" · "), 72) })), { id: "qc:new", title: "➕ לקוח חדש" }], "לקוחות");
+    return true;
+  }
+  await qdSave(phone, qd);
+  await sendChoices(phone, `👤 לא מצאתי את "${c.name || local}" ב-CRM. להקים לקוח חדש?\n\nשם: *${qd.newClient.name || "—"}*\nטלפון: ${qd.newClient.phone || "—"}\nעיר: ${qd.newClient.city || "—"}\n\n(לתיקון — פשוט כתוב או הקלט את הפרטים הנכונים)`, [{ id: "qn:yes", title: "✅ כן, להקים" }, { id: "qn:cancel", title: "❌ בטל" }]);
+  return true;
+}
+async function createClient(phone: string, qd: Any) {
+  const n = qd.newClient; if (!n?.name) { await say(phone, "צריך לפחות שם ללקוח החדש 🙂"); return false; }
+  const [r] = await crm("clients?select=id,full_name,phone", "POST", { full_name: n.name, phone: n.phone || null, whatsapp_number: n.phone || null, city: n.city || null, address: n.address || null, status: "ליד", lead_source: "נתבוט" }, "return=representation");
+  qd.client = { id: r.id, name: r.full_name, phone: r.phone ?? "" }; qd.newClient = null;
+  await crmPush("🆕 לקוח חדש (נתבוט)", `${r.full_name}${n.phone ? " · " + n.phone : ""}${n.city ? " · " + n.city : ""}`);
+  await say(phone, `✅ הלקוח *${r.full_name}* הוקם ב-CRM.`); return true;
+}
+async function quoteSend(phone: string, qd: Any) {
+  const c = (await crm(`clients?select=id,full_name,phone,whatsapp_number&id=eq.${qd.client.id}`).catch(() => []))[0] ?? {};
+  const to = normPhone(String(c.whatsapp_number || c.phone || qd.client.phone || "").replace(/\D/g, ""));
+  if (!/^972\d{8,9}$/.test(to)) { await say(phone, `❌ אין טלפון ללקוח *${qd.client.name}*. כתוב: *טלפון 05...* ואשלח.`); qd.needPhone = true; await qdSave(phone, qd); return; }
+  const link = `${CRM_APP}/?sign=${qd.quote_id}`; const nm = String(c.full_name || qd.client.name || "").trim();
+  const text = `שלום ${nm} 👋\nהצעת המחיר שלך מנתי Safe מערכות מוכנה 📄\nלצפייה ולחתימה דיגיטלית:\n${link}\n\nלכל שאלה — אפשר לכתוב כאן 🙂`;
+  const how = await reach(to, text, await tplApproved("tpl_quote"), { "1": nm || "לקוח יקר", "2": link });
+  if (!how) { await say(phone, `⚠️ לא נשלח: ${nm} לא כתב לבוט ב-24 השעות האחרונות, ותבנית "הצעת מחיר מוכנה" עוד לא מאושרת (ממשק ← הגדרות).\nבינתיים אפשר לשלוח לו בעצמך:\n${link}`); return; }
+  await crm(`quotes?id=eq.${qd.quote_id}`, "PATCH", { status: "sent", updated_at: new Date().toISOString() }, "return=minimal").catch(() => {});
+  await qdClear(phone);
+  await say(phone, `📨 ההצעה${qd.quote_number ? " #" + qd.quote_number : ""} נשלחה ל*${nm}* (0${to.replace(/^972/, "")}). כשהוא יפתח ויחתום — תקבל התראה מה-CRM.`);
+}
+/* נקודת הכניסה — מחזיר true אם ההודעה טופלה כאן */
+async function quoteFlow(phone: string, text: string, btn: string, _sess: Any): Promise<boolean> {
+  let qd: Any = await qdLoad(phone);
+  const trigger = /הצעת מחיר|הצעה (ל|עבור)|תכין (לי )?הצעה|הצעה חדשה/.test(text);
+  if (!qd && !trigger && !/^q[spcn]:/.test(btn)) return false;
+  if (!(await crmKey())) { await say(phone, "❌ ה-CRM לא מחובר לבוט (חסר הסוד CRM_KEY בפרויקט המסכים)."); return true; }
+  if (!qd || (trigger && qd.quote_id && !btn && /הצעה חדשה|הצעת מחיר ל/.test(text))) qd = { client: null, newClient: null, items: [], ask: [], quote_id: null, quote_number: null };
+  try {
+    await typing();
+    /* לחצנים */
+    if (btn.startsWith("qp:")) {
+      const a = qd.ask.shift();
+      if (a && btn !== "qp:skip") { const [p] = await crm(`products?select=${PROD_SEL}&id=eq.${btn.slice(3)}`); if (p) await addWithCompanion(qd, p, a.qty); }
+      await finishIfReady(phone, qd); return true;
+    }
+    if (btn.startsWith("qc:")) {
+      if (btn === "qc:new") { await createClient(phone, qd); }
+      else { const [r] = await crm(`clients?select=id,full_name,phone&id=eq.${btn.slice(3)}`); if (r) { qd.client = { id: r.id, name: r.full_name, phone: r.phone ?? "" }; qd.newClient = null; await say(phone, `👤 *${r.full_name}*`); } }
+      await finishIfReady(phone, qd); return true;
+    }
+    if (btn === "qn:yes" || (qd.newClient && !qd.client && /^(כן|כן,? להקים|✅ כן, להקים|תקים|להקים)$/.test(text.trim()))) { if (await createClient(phone, qd)) await finishIfReady(phone, qd); else await qdSave(phone, qd); return true; }
+    if (btn === "qn:cancel" || /^(בטל|ביטול) (הצעה|את ההצעה)$/.test(text.trim())) { await qdClear(phone); await say(phone, qd.quote_id ? "✗ יצאתי מההצעה. הטיוטה נשארה ב-CRM." : "✗ בוטל."); return true; }
+    if (btn === "qs:done" || /^(השאר|תשאיר) (כ)?טיוטה$/.test(text.trim())) { await qdClear(phone); await say(phone, `💾 הטיוטה${qd.quote_number ? " #" + qd.quote_number : ""} שמורה ב-CRM.`); return true; }
+    if (btn === "qs:send" || (qd.quote_id && /^(שלח|תשלח|שלח ללקוח|✅ שלח ללקוח|תשלח ללקוח)$/.test(text.trim()))) { await quoteSend(phone, qd); return true; }
+    const tp = text.match(/^טלפון\s+([\d\- +]{9,})$/);
+    if (tp && qd.client) { const ph = "0" + normPhone(tp[1].replace(/\D/g, "")).replace(/^972/, ""); await crm(`clients?id=eq.${qd.client.id}`, "PATCH", { phone: ph, whatsapp_number: ph }, "return=minimal"); qd.client.phone = ph; if (qd.needPhone) { qd.needPhone = false; await quoteSend(phone, qd); } else { await qdSave(phone, qd); await say(phone, "📞 הטלפון עודכן."); } return true; }
+
+    /* טקסט / הקלטה */
+    const P = await quoteParse(text, qd);
+    if (P.intent === "other" && !trigger) return false;
+    if (P.intent === "cancel") { await qdClear(phone); await say(phone, qd.quote_id ? "✗ יצאתי מההצעה. הטיוטה נשארה ב-CRM." : "✗ בוטל."); return true; }
+    if (P.intent === "send" && qd.quote_id) { await quoteSend(phone, qd); return true; }
+    if (P.notes) qd.notes = [qd.notes, P.notes].filter(Boolean).join("\n");
+    /* תיקונים לפי מספר שורה */
+    for (const x of P.set_qty ?? []) { const it = qd.items[x.item - 1]; if (it && x.qty > 0) it.qty = x.qty; }
+    for (const x of P.set_price ?? []) { const it = qd.items[x.item - 1]; if (it && x.price >= 0) it.unit_price = Math.round(x.price); }
+    const rm = [...(P.remove ?? [])].sort((a: Any, b: Any) => b.item - a.item);
+    for (const x of rm) { const it = qd.items[x.item - 1]; if (!it) continue; if (x.qty && x.qty < it.qty) it.qty -= x.qty; else qd.items.splice(x.item - 1, 1); }
+    /* לקוח */
+    if (P.client && (P.client.name || P.client.phone)) {
+      if (qd.newClient && !qd.client) { Object.assign(qd.newClient, Object.fromEntries(Object.entries(P.client).filter(([, v]) => v))); if (P.client.phone) qd.newClient.phone = "0" + normPhone(String(P.client.phone).replace(/\D/g, "")).replace(/^972/, ""); }
+      else if (!qd.client) { const waiting = await resolveClient(phone, qd, P.client); if (waiting) { qd.pendingAdds = [...(qd.pendingAdds ?? []), ...(P.add ?? [])]; await qdSave(phone, qd); return true; } }
+    }
+    let unmatched: string[] = [];
+    if (qd.client) { const adds = [...(qd.pendingAdds ?? []), ...(P.add ?? [])]; qd.pendingAdds = []; unmatched = await processAdds(qd, adds); }
+    else qd.pendingAdds = [...(qd.pendingAdds ?? []), ...(P.add ?? [])];
+    if (!qd.client) {
+      if (qd.newClient) { await qdSave(phone, qd); await sendChoices(phone, `👤 לקוח חדש:\nשם: *${qd.newClient.name || "—"}*\nטלפון: ${qd.newClient.phone || "—"}\nעיר: ${qd.newClient.city || "—"}`, [{ id: "qn:yes", title: "✅ כן, להקים" }, { id: "qn:cancel", title: "❌ בטל" }]); return true; }
+      await qdSave(phone, qd); await say(phone, "📄 לאיזה לקוח ההצעה? (שם, ואם יש — טלפון ועיר)"); return true;
+    }
+    await finishIfReady(phone, qd, unmatched);
+  } catch (e) { console.error("quote", e); await say(phone, "❌ " + String((e as Error).message ?? e)); }
+  return true;
 }
 
 /* ---------------- 3.38: ממשק ניהול (bot.html) ---------------- */
@@ -2807,6 +3063,21 @@ async function adminApi(b: Any) {
   if (act === "crm_test") {
     const rows = await crmCallRows(8);
     return { ok: true, cols: Object.keys(rows[0] ?? {}), rows: rows.map((x) => ({ at: callTs(x), phone: callPhone(x), inbound: callInbound(x) })), started: !!(await cfgStr("crm_call_last", "")) };
+  }
+  if (act === "quote_tpl_create") {
+    const body = "שלום {{1}} 👋\nהצעת המחיר שלך מנתי Safe מערכות מוכנה 📄\nלצפייה ולחתימה דיגיטלית:\n{{2}}\n\nלכל שאלה — אפשר לכתוב כאן 🙂";
+    const nm = "nsf_quote_ready_" + Date.now().toString(36);
+    const r = await fetch("https://content.twilio.com/v1/Content", { method: "POST", headers: { Authorization: TW_AUTH, "Content-Type": "application/json" },
+      body: JSON.stringify({ friendly_name: nm, language: "he", variables: { "1": "משה", "2": "https://powertech-crm.vercel.app/?sign=example" }, types: { "twilio/text": { body } } }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok || !j?.sid) throw new Error("יצירת תבנית נכשלה: " + clip(JSON.stringify(j), 200));
+    const a = await fetch(`https://content.twilio.com/v1/Content/${j.sid}/ApprovalRequests/whatsapp`, { method: "POST", headers: { Authorization: TW_AUTH, "Content-Type": "application/json" }, body: JSON.stringify({ name: nm, category: "UTILITY" }) });
+    const aj = await a.json().catch(() => ({})); if (!a.ok) throw new Error("שליחה לאישור נכשלה: " + clip(JSON.stringify(aj), 200));
+    await cfgSet("tpl_quote", j.sid); return { ok: true, sid: j.sid };
+  }
+  if (act === "quote_tpl_status") {
+    const sid = (await cfgStr("tpl_quote", "")).trim(); if (!sid) return { ok: true, status: "none" };
+    const r = await fetch(`https://content.twilio.com/v1/Content/${sid}/ApprovalRequests`, { headers: { Authorization: TW_AUTH } });
+    const j = await r.json().catch(() => ({})); return { ok: true, sid, status: j?.whatsapp?.status ?? "unknown", reason: j?.whatsapp?.rejection_reason ?? "" };
   }
   if (act === "call_test") { return { ok: true, ...(await callHook(String(b.phone ?? ""), "", true)) }; }
   if (act === "balance") { const B = await twBalance(); return { ok: true, ...B, lim: Number(await cfgStr("wa_balance_alert", "10")) }; }

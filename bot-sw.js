@@ -1,6 +1,6 @@
-// בס"ד · נתי SAFE · ממשק ניהול נתבוט · Service Worker · v1.7 · 12.12.26
+// בס"ד · נתי SAFE · ממשק ניהול נתבוט · Service Worker · v1.8 · 12.12.26
 // הממשק עצמו נשמר לפתיחה מהירה; נתונים מהשרת (Supabase) לעולם לא נשמרים — תמיד טריים.
-const C = "nsf-bot-v1.7";
+const C = "nsf-bot-v1.8";
 const FILES = ["bot.html", "bot-manifest.json", "bot-icon-192.png", "bot-icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(C).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("nsf-bot-") && k !== C).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

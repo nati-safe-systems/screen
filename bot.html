@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.7 · 12.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.8 · 12.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.7 · 12.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.8 · 12.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.7 · 12.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.8 · 12.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.7 · 12.12.26";
+const UI_VER = "v1.8 · 12.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -184,7 +184,7 @@ function render() {
   const f = { home, chats, kb, users, people, screens, rems, leads, settings }[TAB];
   $("#main").innerHTML = f ? f() : "";
   if (TAB === "chats") loadChats();
-  if (TAB === "settings") tplStatus();
+  if (TAB === "settings") { tplStatus(); qtplStatus(); }
 }
 function go(t) { TAB = t; window.scrollTo(0, 0); render(); }
 
@@ -426,6 +426,8 @@ function settings() {
       <div class="tiny" style="margin-top:4px">רק אם תרצה בעתיד שלוחת "הקש מספר אחר" לטלפונים כשרים: <span dir="ltr">&wa=</span> עם המספר שהוקש.</div></details>
     <label class="f">תבנית ההודעה <span class="tiny">(וואטסאפ מחייב אישור מראש להודעה ראשונה ללקוח)</span></label>
     <div class="row"><span id="tplSt" class="grow mut">בודק...</span><button class="btn sec sm" onclick="tplStatus()">רענון</button><button class="btn sm" id="tplBtn" onclick="tplCreate()">צור תבנית ושלח לאישור</button></div>
+    <label class="f">תבנית "הצעת מחיר מוכנה" <span class="tiny">(לשליחת הצעות מחיר ללקוחות מהבוט)</span></label>
+    <div class="row"><span id="qtplSt" class="grow mut">בודק...</span><button class="btn sec sm" onclick="qtplStatus()">רענון</button><button class="btn sm" id="qtplBtn" onclick="qtplCreate()">צור תבנית ושלח לאישור</button></div>
     <label class="f">בדיקה <span class="tiny">(שולח למספר — כאילו התקשר עכשיו)</span></label>
     <div class="row"><input type="tel" id="callTest" placeholder="05X-XXXXXXX" class="grow"><button class="btn sec sm" onclick="callTest()">שלח בדיקה</button></div>
   </div>
@@ -449,7 +451,9 @@ async function crmTest() {
     b.innerHTML = j.rows.length ? `✅ מחובר. שיחות אחרונות ב-CRM:<br>${j.rows.map((r) => `${r.inbound ? "⬅️" : "➡️"} ${esc(r.phone || "— לא זוהה מספר —")} · ${dt(r.at)}`).join("<br>")}${j.rows.some((r) => !r.phone) ? `<br>⚠️ בחלק מהשיחות לא זוהה מספר. העמודות: ${esc(j.cols.join(", "))} — שלח לי צילום מסך` : ""}` : "✅ מחובר, אבל אין עדיין שיחות בטבלה.";
   } catch (e) { b.textContent = "❌ " + e.message + " — ייתכן שצריך מפתח אחר; שלח לי צילום מסך"; }
 }
-async function callTest() { const p = $("#callTest").value; if (!p) return; try { const j = await api("call_test", { phone: p }); const R = { ok: "נשלחה ✓", not_mobile: "זה לא מספר נייד", no_template: "אין עדיין תבנית מאושרת — המספר לא דיבר עם הבוט ב-24 השעות האחרונות", twilio_error: "Twilio סירב — כנראה התבנית עוד לא אושרה" }; toast(j.sent ? "✅ " + R.ok : "❌ " + (R[j.reason] || j.reason), !j.sent); } catch (e) { toast("❌ " + e.message, true); } }
+async function qtplStatus() { const e = $("#qtplSt"); if (!e) return; e.textContent = "בודק..."; try { const j = await api("quote_tpl_status"); e.textContent = (TPL_ST[j.status] || j.status) + (j.reason ? " — " + j.reason : ""); $("#qtplBtn").classList.toggle("hidden", ["approved", "pending", "received"].includes(j.status)); } catch (x) { e.textContent = "❌ " + x.message; } }
+async function qtplCreate() { if (!confirm("ליצור את תבנית \"הצעת מחיר מוכנה\" ולשלוח לאישור של וואטסאפ?")) return; try { await api("quote_tpl_create"); toast("נשלחה לאישור ✓"); qtplStatus(); } catch (e) { toast("❌ " + e.message, true); } }
+async function callTest() { const p = $("#callTest").value; if (!p) return; try { const j = await api("call_test", { phone: p }); const R = { ok: "נשלחה ✓", not_mobile: "זה לא מספר נייד", no_template: "אין עדיין תבנית — המספר לא דיבר עם הבוט ב-24 השעות האחרונות", template_pending: "התבנית עוד ממתינה לאישור של וואטסאפ — אחרי האישור זה יגיע", family: "זה מספר של המשפחה — לא שולחים להם", twilio_error: "Twilio סירב — כנראה התבנית עוד לא אושרה" }; toast(j.sent ? "✅ " + R.ok : "❌ " + (R[j.reason] || j.reason), !j.sent); } catch (e) { toast("❌ " + e.message, true); } }
 async function saveSettings() {
   const g = (id) => ($("#" + id)?.value || "").trim();
   const values = { crm_key: g("c_crm_key"), call_enabled: $("#c_call_enabled")?.checked ? "1" : "0", wa_call_days: g("c_wa_call_days"), wa_hours: `${g("w1")}-${g("w2")}|${g("f1")}-${g("f2")}`, wa_quiet: `${g("q1")}-${g("q2")}`, google_review_url: g("c_google_review_url") };
