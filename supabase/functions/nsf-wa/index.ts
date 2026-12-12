@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.42 · 12.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.43 · 12.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -117,6 +117,11 @@
 //     קובץ שהלקוח שולח אחרי שהליד כבר נשלח — מועבר לנתי מיד.
 //   • 3.42: עברית תקנית — כללי כתיבה ברורים בכל ההנחיות, ו"הגהה" אוטומטית לכל תשובת AI לפני שליחה
 //     (מודל מהיר: PROOF_MODEL, ברירת מחדל claude-haiku-5-5). אם ההגהה נכשלת — נשלח הטקסט המקורי.
+//   • 3.43: ליד מקצועי ומסודר:
+//     - "כמה מערכות יחד" בתפריט → בחירה מרובה (מסמנים אחת-אחת ✓, "סיימתי לבחור").
+//     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
+//     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
+//     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -128,8 +133,10 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.42", VER_DATE = "12.12.26";
+const VER = "3.43", VER_DATE = "12.12.26";
 const VER_NEW = [
+  "\"כמה מערכות יחד\" — בחירה מרובה בלחצנים, ושאלון מסודר לכל מערכת",
+  "סיכום לאישור הלקוח לפני שליחת הליד · כרטיס ליד מפורט עם דירוג חום ולוח זמנים",
   "עברית תקנית: כללי כתיבה + הגהה אוטומטית לכל תשובה לפני שליחה",
   "הליד מגיע עם הקבצים עצמם — תמונות ו-PDF של דוח הסוקר, ישר בוואטסאפ",
   "אזעקה: הבוט מבקש דוח סוקר ביטוח, קורא אותו (PDF/צילום) ומוציא רשימת דרישות מסודרת לליד",
@@ -1381,8 +1388,20 @@ ${EN ? "" : HEB_RULES + "\n\n"}*סגנון:*
 • רשת/Wi-Fi: איפה חלש → גודל הבית/עסק → כמה קומות
 • סאונד: איזה חללים → סאונד רקע / קולנוע / כריזה
 • שילוט: בית כנסת / בניין / עסק → כמה מסכים
-ואז: עיר (choices: בית שמש / ירושלים / אחר) → שם → מתי נוח שנתי יחזור (בוקר / צהריים / ערב). הצע לשלוח תמונה של המקום (עוזר להעריך).
-כשיש שם, עיר, תחום ופרטים → lead עם ready=true (details = סיכום מסודר של כל מה שנאסף), וב-answer תודה קצרה: "נתי יחזור אליך בהקדם".
+${sess.systems?.length ? `\n*הלקוח בחר כמה מערכות:* ${sess.systems.map((x: string) => DOMAINS[x]).join(", ")}.
+- קודם שאלה משותפת אחת: סוג הנכס (בית פרטי / דירה / עסק / בניין / מוסד) ומצבו (בנייה / שיפוץ / קיים) — פעם אחת, לא לכל מערכת.
+- אחר כך מערכת אחרי מערכת, לפי הסדר: 2–4 שאלות ממוקדות לכל אחת (עם choices). בתחילת כל מערכת — שורה קצרה "עכשיו לגבי *<המערכת>*".
+- אזעקה ברשימה → עדיין לבקש דוח סוקר ביטוח (אחרי השאלה המשותפת).
+- שים לב לחיבורים בין המערכות והזכר אותם בקצרה כשרלוונטי (למשל: אינטרקום ומצלמות באותה אפליקציה, אזעקה שמדליקה תאורה) — זה מראה מקצועיות.
+` : ""}
+אחרי שאלות התחום — סיום קבוע, שאלה אחת בכל פעם:
+1. מתי מתכננים? (choices: מיידי / תוך חודש / תוך 3 חודשים / רק בודק כרגע)
+2. עיר (choices: בית שמש / ירושלים / אחר)
+3. שם
+4. מתי נוח שנתי יחזור? (choices: בוקר / צהריים / ערב)
+הצע לשלוח תמונה של המקום (קיר, ארון תקשורת, לוח) — זה עוזר להעריך.
+*לפני שליחת הליד — סיכום לאישור:* כשיש את כל הפרטים, שלח ב-answer סיכום מסודר וקצר ("📋 *סיכום הבקשה*" ושורה לכל נושא) עם choices: "נכון, שלחו לנתי" / "יש תיקון". *רק* אחרי שהלקוח אישר → lead עם ready=true, וב-answer תודה קצרה: "נתי יחזור אליך בהקדם".
+מילוי ה-lead: systems = רשימת המערכות, property = סוג הנכס ומצבו, details = פירוט מסודר לכל מערכת (כותרת *מערכת* ושורות קצרות מתחתיה), timeline = מתי מתכננים, priority = hot (מיידי/תוך חודש + פרויקט ברור) / warm / cold (רק בודק), note = הערה קצרה לנתי (מה חשוב ללקוח, הזדמנות למכירה משלימה, חששות).
 *עבודה קטנה:* אם כל מה שהלקוח צריך זה התקנת מצלמות בלבד ופחות מ-${minCams} מצלמות (ובלי מערכת נוספת) → decline=true, וב-answer משפט אדיב ומקצועי: אנחנו מתמחים כרגע בפרויקטים בהיקף רחב יותר, ונשמח לעמוד לשירותך בהזדמנות אחרת. בלי ליד.
 *תקלה בלקוח קיים:* 1–2 בדיקות פשוטות ובטוחות (חשמל למכשיר, כיבוי והדלקה, אינטרנט), ואם לא עזר — שם, עיר, מה המערכת, מה קורה, כמה דחוף → lead kind=service.
 *חוות דעת על נתי:* מקצועי, אמין, זמין, עבודה נקייה ושירות אישי — "אפשר לראות מה לקוחות כותבים בגוגל ובאתר natisafe.co.il". בלי להמציא ציונים.
@@ -1402,7 +1421,9 @@ ${hist ? "\nהשיחה עד עכשיו:\n" + hist : ""}
     off_topic: { type: "boolean" }, decline: { type: "boolean" },
     survey: { type: "string", description: "דרישות סוקר הביטוח שהוצאו מהדוח — רשימה מסודרת" },
     lead: { type: "object", properties: { ready: { type: "boolean" }, kind: { type: "string", enum: ["quote", "service", "info"] }, name: { type: "string" }, city: { type: "string" },
-      topic: { type: "string" }, details: { type: "string" }, urgency: { type: "string" }, callback: { type: "string" } } },
+      topic: { type: "string" }, details: { type: "string" }, urgency: { type: "string" }, callback: { type: "string" },
+      systems: { type: "array", items: { type: "string" } }, property: { type: "string" }, timeline: { type: "string" },
+      priority: { type: "string", enum: ["hot", "warm", "cold"] }, note: { type: "string" } } },
   } } };
   const content: Any[] = [];
   if (img && img.mime.includes("pdf")) content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: b64(img.bytes) } });
@@ -1882,11 +1903,14 @@ async function sendLeadFiles(to: string, urls: string[], who: string, survey: bo
   }
 }
 async function saveLead(phone: string, L: Any, sess: Any) {
-  const row = { phone, name: L.name || null, city: L.city || null, kind: L.kind || "quote", topic: L.topic || null,
-    details: [L.details || "", sess.survey ? "📋 דרישות סוקר הביטוח:\n" + sess.survey : ""].filter(Boolean).join("\n\n") || null,
-    urgency: L.urgency || null, photos: sess.photos ?? [], source: sess.src || "whatsapp", callback_pref: L.callback || null, status: "new" };
+  const PR: Any = { hot: "🔥 חם", warm: "🙂 פושר", cold: "❄️ קר" };
+  const sys = (L.systems ?? []).length ? L.systems.join(", ") : (sess.systems ?? []).map((x: string) => DOMAINS[x] ?? x).join(", ");
+  const row = { phone, name: L.name || null, city: L.city || null, kind: L.kind || "quote", topic: sys || L.topic || null,
+    details: [L.priority ? "דירוג: " + (PR[L.priority] ?? L.priority) : "", L.property ? "🏠 נכס: " + L.property : "", L.details || "",
+      sess.survey ? "📋 דרישות סוקר הביטוח:\n" + sess.survey : "", L.note ? "💡 הערה לנתי: " + L.note : ""].filter(Boolean).join("\n\n") || null,
+    urgency: L.timeline || L.urgency || null, photos: sess.photos ?? [], source: sess.src || "whatsapp", callback_pref: L.callback || null, status: "new" };
   await db("wa_leads", "POST", row, { Prefer: "return=minimal" }).catch((e) => console.error("lead", e));
-  const K: Any = { quote: "💼 ליד חדש — הצעת מחיר", service: "🛠️ קריאת שירות", info: "ℹ️ פנייה" };
+  const K: Any = { quote: `💼 ליד חדש${L.priority ? " " + (PR[L.priority] ?? "") : ""} — הצעת מחיר`, service: "🛠️ קריאת שירות", info: "ℹ️ פנייה" };
   const card = `${K[row.kind] ?? K.quote}${row.source === "site" ? " · 🌐 מהאתר" : ""}\n\n👤 ${row.name ?? "—"} · +${phone}\n📍 ${row.city ?? "—"}\n🏷️ ${row.topic ?? "—"}${row.urgency ? "\n⏱️ " + row.urgency : ""}\n\n${row.details ?? ""}${row.callback_pref ? "\n\n📞 נוח לחזור: " + row.callback_pref : ""}${row.photos.length ? "\n\n📎 " + row.photos.length + " קבצים מצורפים — בהודעות הבאות" : ""}`;
   for (const s of ALERT) {
     const sids = await send(s, card + `\n\n↩️ לענות ללקוח: החלק את ההודעה ימינה (השב), או כתוב *ענה 0${phone.replace(/^972/, "")} התשובה*`); for (const sid of sids) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {});
@@ -1948,7 +1972,18 @@ function strangerMenu() {
   const D: Record<string, string> = { cams: "הקלטה מקומית, צפייה מהנייד", alarm: "כולל אישור לביטוח", intercom: "וידאו, קודנים, פתיחה מהנייד", smart: "תאורה, תריסים, מיזוג, שבת",
     net: "כיסוי מלא בבית ובעסק", audio: "סאונד, כריזה, קולנוע", signage: "בתי כנסת, בניינים, עסקים" };
   return [...Object.entries(DOMAINS).map(([k, t]) => ({ k, t, d: D[k] ?? "" })),
+    { k: "multi", t: "כמה מערכות יחד", d: "למשל מצלמות + אזעקה + בית חכם" },
     { k: "service", t: "תקלה / קריאת שירות", d: "ללקוחות קיימים" }, { k: "human", t: "שיחה עם נתי", d: "" }];
+}
+/* 3.43: בחירה מרובה — מסמנים אחת-אחת, הרשימה נשלחת מחדש עם ✓ */
+const multiTitles = (sel: string[]) => [...Object.entries(DOMAINS).map(([k, t]) => (sel.includes(k) ? "✓ " : "") + t), ...(sel.length ? ["✅ סיימתי לבחור"] : [])];
+async function sendMulti(to: string, sel: string[], en = false) {
+  const items = Object.entries(DOMAINS).map(([k, t]) => ({ id: "ms:" + k, title: (sel.includes(k) ? "✓ " : "") + (en ? (MENU_EN[k] ?? t) : t), desc: sel.includes(k) ? (en ? "Selected — tap to remove" : "נבחר — לחיצה מבטלת") : "" }));
+  if (sel.length) items.push({ id: "ms:done", title: en ? "✅ Done selecting" : "✅ סיימתי לבחור", desc: en ? `${sel.length} selected` : `נבחרו ${sel.length}` });
+  const names = sel.map((k) => en ? (MENU_EN[k] ?? k) : DOMAINS[k]).join(", ");
+  await sendChoices(to, en
+    ? (sel.length ? `Selected: *${names}*\nAdd more, or tap "Done selecting".` : "Which systems are you interested in? Pick them one at a time 👇")
+    : (sel.length ? `נבחרו: *${names}*\nאפשר להוסיף עוד, או ללחוץ "סיימתי לבחור".` : "אילו מערכות מעניינות אותך? אפשר לסמן כמה, אחת אחרי השנייה 👇"), items, en ? "Systems" : "מערכות");
 }
 function menuFor(who: Any) {
   if (!who.targets.length && !who.haUser) return strangerMenu();
@@ -1965,7 +2000,7 @@ function menuFor(who: Any) {
   M.push({ k: "human", t: "שיחה עם נתי", d: "", reply: "" });
   return M;
 }
-const MENU_EN: Any = { update: "Update a screen", file: "Upload image or file", status: "Screens status", luach: "Zmanim & calendar", rem: "Reminders",
+const MENU_EN: Any = { multi: "Several systems", update: "Update a screen", file: "Upload image or file", status: "Screens status", luach: "Zmanim & calendar", rem: "Reminders",
   quote: "Quote / advice", service: "Report a problem", human: "Talk to Nati", cams: "Security cameras", alarm: "Alarm systems", intercom: "Intercom & access",
   smart: "Smart home", net: "Networks & Wi-Fi", audio: "Sound & home cinema", signage: "Digital signage" };
 async function sendMenu(to: string, M: Any[], en = false, head = "") {
@@ -2324,6 +2359,25 @@ async function handle(m: Any, profile: string) {
     if (/^(לא|לא תודה|לא צריך|סיימתי|זהו|ביי|תודה|no|no thanks|bye|thanks)$/i.test(clean)) { await closeSess(phone, sess, "הלקוח סיים", true); return; }
     if (/^(כן|כן כן|כן תודה|עדיין|אני כאן|כאן|yes|yes please|still here)$/i.test(clean)) { await putSess(); await say(phone, EN ? "Great 🙂 let's continue. How can I help?" : "מעולה 🙂 ממשיכים. במה אפשר לעזור?"); return; }
   }
+  /* ===== 3.43: בחירה מרובה של מערכות ===== */
+  {
+    const ms = String(m.btn ?? "").startsWith("ms:") ? String(m.btn).slice(3) : "";
+    const byText = !ms && S0.multi ? (Object.entries(DOMAINS).find(([, t]) => clean.replace(/^✓\s*/, "") === t)?.[0] ?? (/^(✅\s*)?(סיימתי|סיימתי לבחור|זהו|done|done selecting)$/i.test(clean) ? "done" : "")) : "";
+    const k = ms || byText;
+    if (k && (sessOpen || ms)) {
+      const sel: string[] = [...(S0.multi?.sel ?? [])];
+      if (k !== "done") {
+        if (DOMAINS[k]) { const i = sel.indexOf(k); if (i >= 0) sel.splice(i, 1); else sel.push(k); }
+        sess.multi = { sel }; sess.menu = false; sess.choices = multiTitles(sel); await putSess(); await sendMulti(phone, sel, EN); return;
+      }
+      if (!sel.length) { await sendMulti(phone, sel, EN); return; }
+      sess.multi = null; sess.systems = sel; sess.leadMode = true; sess.lead_sent = false; sess.menu = false; await putSess();
+      await typing(m.id);
+      const h1 = await chatHistory(phone, m.text?.body || m.type, sess.started);
+      await stranger(phone, profile, EN ? `I'm interested in several systems: ${sel.map((x) => MENU_EN[x] ?? x).join(", ")}` : `אני מעוניין בכמה מערכות: ${sel.map((x) => DOMAINS[x]).join(", ")}`, h1, sess);
+      return;
+    }
+  }
   // מעבר לנציג — מילה או בחירה בתפריט
   const menu = menuFor(who);
   /* 3.36: בחירה מהתפריט — לחיצה על לחצן (m:...) או מספר */
@@ -2354,6 +2408,7 @@ async function handle(m: Any, profile: string) {
     sess.menu = false; await putSess();
     if (pick.k === "quote" || pick.k === "service" || DOMAINS[pick.k]) { sess.leadMode = true; sess.lead_sent = false; await putSess(); }
     if (pick.k === "status") { await say(phone, await screensStatus(who)); return; }
+    if (pick.k === "multi") { sess.multi = { sel: [] }; sess.choices = multiTitles([]); await putSess(); await sendMulti(phone, [], EN); return; }
     if (pick.k === "luach" || pick.k === "quote" || pick.k === "service" || DOMAINS[pick.k]) { /* ממשיך לסוכן עם בקשה מלאה */ }
     else { await say(phone, pick.reply || "במה אפשר לעזור?"); return; }
   } else if (greetOnly && /^(תפריט|התחלה|start)$/i.test(clean)) {
