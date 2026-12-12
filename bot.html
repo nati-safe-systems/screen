@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.1 · 12.12.26 -->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#f6f1e8">
+<title>ניהול נתבוט · נתי SAFE</title>
+<link rel="manifest" href="bot-manifest.json">
+<link rel="icon" href="bot-icon-192.png">
+<link rel="apple-touch-icon" href="bot-icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="נתבוט">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f1e8;--card:#fffdf9;--ink:#2b2219;--mut:#8a7b6a;--line:#e8ddcc;--acc:#7a5636;--gold:#b48a4f;--ok:#2f7d4f;--bad:#b23b33;--warn:#c58a1d;--soft:#f1e8da;--r:16px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Assistant,system-ui,sans-serif;font-size:16px}
+button,input,select,textarea{font-family:inherit;font-size:16px;color:inherit}
+header{position:sticky;top:0;z-index:20;background:rgba(246,241,232,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:12px 14px 0}
+.top{display:flex;align-items:center;gap:10px}
+.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#8c6440,#c19a5f);display:grid;place-items:center;color:#fff;font-weight:800;font-size:18px;box-shadow:0 3px 10px rgba(122,86,54,.25)}
+.top h1{font-size:19px;margin:0;font-weight:800;line-height:1.1}
+.top small{display:block;color:var(--mut);font-size:12px;font-weight:600}
+.top .sp{flex:1}
+.ib{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 11px;cursor:pointer;font-weight:600}
+nav{display:flex;gap:6px;overflow-x:auto;padding:12px 0 10px;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-weight:700;color:var(--mut);cursor:pointer;position:relative}
+nav button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+nav .bd{position:absolute;top:-5px;left:-4px;background:var(--bad);color:#fff;font-size:11px;border-radius:999px;padding:1px 6px}
+main{padding:14px;max-width:880px;margin:0 auto 90px}
+h2{font-size:18px;margin:4px 0 12px;font-weight:800}
+h3{font-size:15px;margin:0 0 8px;font-weight:800}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px;box-shadow:0 1px 0 rgba(0,0,0,.02)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;cursor:pointer}
+.stat b{display:block;font-size:28px;font-weight:800;color:var(--acc)}
+.stat span{color:var(--mut);font-weight:600;font-size:14px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>.grow{flex:1;min-width:140px}
+.mut{color:var(--mut);font-size:14px}
+.tiny{font-size:12px;color:var(--mut)}
+input[type=text],input[type=tel],input[type=time],input[type=number],input[type=password],select,textarea{width:100%;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(180,138,79,.15)}
+textarea{min-height:90px;resize:vertical;line-height:1.5}
+label.f{display:block;font-weight:700;font-size:14px;margin:10px 0 5px}
+label.f .tiny{font-weight:400}
+.btn{border:none;border-radius:12px;padding:10px 14px;font-weight:700;cursor:pointer;background:var(--acc);color:#fff}
+.btn.sec{background:var(--soft);color:var(--acc)}
+.btn.bad{background:#fbe9e7;color:var(--bad)}
+.btn.ok{background:var(--ok)}
+.btn.sm{padding:7px 10px;font-size:14px}
+.btn:disabled{opacity:.5}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-weight:700;font-size:14px;cursor:pointer;color:var(--mut)}
+.chip.on{background:var(--soft);color:var(--acc);border-color:var(--gold)}
+.tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;background:var(--soft);color:var(--acc)}
+.tag.g{background:#e6f3ea;color:var(--ok)}.tag.r{background:#fbe9e7;color:var(--bad)}.tag.y{background:#fdf2dc;color:var(--warn)}
+.sw{position:relative;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:14px;user-select:none}
+.sw input{display:none}
+.sw i{width:42px;height:24px;border-radius:999px;background:#d9cdbb;position:relative;transition:.2s;flex:0 0 auto}
+.sw i:after{content:"";position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw input:checked+i{background:var(--ok)}
+.sw input:checked+i:after{right:21px}
+.cb{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px;font-weight:700;cursor:pointer;background:#fff;user-select:none}
+.cb input{width:18px;height:18px;accent-color:var(--acc)}
+.cb.on{background:#eef6f0;border-color:#b9dcc5}
+.trow{border-top:1px dashed var(--line);padding-top:10px;margin-top:10px}
+.list .it{padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.list .it:last-child{border-bottom:none}
+.bub{max-width:85%;padding:9px 12px;border-radius:14px;margin:6px 0;white-space:pre-wrap;line-height:1.45;font-size:15px}
+.bub.in{background:#fff;border:1px solid var(--line);margin-left:auto;border-top-right-radius:4px}
+.bub.out{background:#efe4d3;margin-right:auto;border-top-left-radius:4px}
+.bub .t{display:block;font-size:11px;color:var(--mut);margin-top:3px}
+.empty{text-align:center;color:var(--mut);padding:30px 10px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(30px);background:#2b2219;color:#fff;padding:11px 18px;border-radius:12px;font-weight:700;opacity:0;transition:.25s;z-index:99;max-width:92vw;text-align:center}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.err{background:var(--bad)}
+.login{max-width:380px;margin:12vh auto;padding:20px}
+.login .card{padding:22px}
+.sticky-save{position:sticky;bottom:12px;display:flex;justify-content:center;margin-top:10px}
+.sticky-save .btn{box-shadow:0 6px 18px rgba(122,86,54,.3);padding:12px 26px}
+.help{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:14px;color:#5d4a37;margin-bottom:12px;line-height:1.5}
+a{color:var(--acc)}
+.pre{white-space:pre-wrap;line-height:1.5;font-size:14px}
+details summary{cursor:pointer;font-weight:700;color:var(--acc)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="login" class="login hidden">
+  <div class="card">
+    <div class="row" style="margin-bottom:14px"><div class="logo">נ</div><div><h1 style="margin:0;font-size:20px">ניהול נתבוט</h1><div class="tiny">נתי SAFE מערכות</div></div></div>
+    <label class="f">קוד גישה <span class="tiny">(אותו קוד של דף השיחות)</span></label>
+    <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
+    <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.1 · 12.12.26</div>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+<header>
+  <div class="top">
+    <div class="logo">נ</div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.1 · 12.12.26</small></div>
+    <div class="sp"></div>
+    <button class="ib hidden" id="instBtn" onclick="installApp()">📲 התקנה</button>
+    <button class="ib" onclick="reload()" title="רענון">↻</button>
+    <button class="ib" onclick="logout()">יציאה</button>
+  </div>
+  <nav id="nav"></nav>
+</header>
+<main id="main"></main>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
+const UI_VER = "v1.1 · 12.12.26";
+let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
+let S = null, TAB = "home", SUB = {};
+const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
+const SCOPES = { public: "לקוחות חדשים (ציבור)", all: "כל המורשים", super: "רק אני", synagogues: "בתי כנסת", buildings: "בניינים" };
+const LEAD_ST = { new: "חדש", contacted: "דיברנו", quoted: "נשלחה הצעה", won: "נסגר ✓", lost: "לא רלוונטי", declined: "נדחה (קטן)" };
+
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ph0 = (p) => p ? "0" + String(p).replace(/^972/, "") : "";
+const norm = (p) => { const d = String(p ?? "").replace(/\D/g, ""); return d.startsWith("0") ? "972" + d.slice(1) : d; };
+const dt = (s) => s ? new Date(s).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+function toast(t, err) { const x = $("#toast"); x.textContent = t; x.className = "toast on" + (err ? " err" : ""); clearTimeout(x._t); x._t = setTimeout(() => x.className = "toast", 2600); }
+
+async function api(act, data = {}) {
+  const r = await fetch(FN + "?admin=1", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ key: KEY, act, ...data }) });
+  const j = await r.json().catch(() => ({ ok: false, err: "אין תשובה מהשרת" }));
+  if (r.status === 403) { logout(true); throw new Error("קוד גישה שגוי"); }
+  if (!j.ok) throw new Error(j.err || "שגיאה");
+  return j;
+}
+async function act(a, data, okMsg, reloadAfter = true) {
+  try { const j = await api(a, data); if (okMsg) toast(okMsg); if (j.msg) toast(j.msg.split("\n")[0]); if (reloadAfter) await reload(true); return j; }
+  catch (e) { toast("❌ " + e.message, true); return null; }
+}
+
+function login() { KEY = $("#keyIn").value.trim(); if (!KEY) return; try { localStorage.setItem("nsf_bot_key", KEY); } catch (e) {} start(); }
+function logout(bad) { try { localStorage.removeItem("nsf_bot_key"); } catch (e) {} KEY = ""; $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); if (bad) toast("קוד גישה שגוי", true); }
+async function start() {
+  if (!KEY) { $("#login").classList.remove("hidden"); return; }
+  try { S = await api("load"); $("#login").classList.add("hidden"); $("#app").classList.remove("hidden"); render(); }
+  catch (e) { if (KEY) toast("❌ " + e.message, true); $("#login").classList.remove("hidden"); }
+}
+async function reload(silent) { try { const y = window.scrollY; S = await api("load"); render(); window.scrollTo(0, y); if (!silent) toast("עודכן"); } catch (e) { toast("❌ " + e.message, true); } }
+
+/* ---------- שמות ---------- */
+function nameOf(p) {
+  const c = (S.contacts || []).find((x) => x.phone === p); if (c?.name) return c.name;
+  const u = (S.users || []).find((x) => x.phone === p && x.name); if (u) return u.name;
+  if ((S.super || []).includes(p)) return "נתי";
+  return "";
+}
+function targets() {
+  return [...(S.sites || []).map((s) => ({ key: "site:" + s.id, kind: "site", id: String(s.id), name: s.name, label: "🕍 " + s.name })),
+    ...(S.screens || []).map((s) => ({ key: "screen:" + s.screen_id, kind: "screen", id: String(s.screen_id), name: s.building_name || s.screen_id, label: "🏢 " + (s.building_name || s.screen_id) }))];
+}
+function tgtOf(u) { return u.site_id ? "site:" + u.site_id : "screen:" + u.screen_id; }
+function tgtName(key) { return targets().find((t) => t.key === key)?.name || key; }
+function sidsOf(key) { const [k, id] = key.split(":"); return k === "screen" ? [id] : (S.screens || []).filter((s) => String(s.site_id) === id).map((s) => String(s.screen_id)); }
+function permsFor(phone, sid) { const P = S.perms || {}; const k = [`${phone}|${sid}`, `${phone}|*`, `*|${sid}`, "*|*"].find((x) => P[x]); return { perms: k ? P[k] : ["volume"], src: k || "default" }; }
+
+/* ---------- ניווט ---------- */
+const TABS = [["home", "סקירה"], ["chats", "שיחות"], ["kb", "ידע ושאלות"], ["users", "הרשאות"], ["people", "אנשים"], ["screens", "מסכים"], ["rems", "תזכורות"], ["leads", "לידים"], ["settings", "הגדרות"]];
+function render() {
+  $("#verLbl").textContent = `ממשק ${UI_VER} · בוט ${S.ver} · ${S.ver_date}`;
+  const sug = (S.brain || []).filter((b) => b.scope === "faq_suggest").length;
+  const nl = (S.leads || []).filter((l) => (l.status || "new") === "new").length;
+  const bd = { kb: sug, leads: nl };
+  $("#nav").innerHTML = TABS.map(([k, t]) => `<button class="${TAB === k ? "on" : ""}" onclick="go('${k}')">${t}${bd[k] ? `<span class="bd">${bd[k]}</span>` : ""}</button>`).join("");
+  const f = { home, chats, kb, users, people, screens, rems, leads, settings }[TAB];
+  $("#main").innerHTML = f ? f() : "";
+  if (TAB === "chats") loadChats();
+}
+function go(t) { TAB = t; window.scrollTo(0, 0); render(); }
+
+/* ---------- סקירה ---------- */
+function home() {
+  const sug = (S.brain || []).filter((b) => b.scope === "faq_suggest").length;
+  const kb = (S.brain || []).filter((b) => b.scope !== "faq_suggest").length;
+  const nl = (S.leads || []).filter((l) => (l.status || "new") === "new").length;
+  const users = new Set((S.users || []).map((u) => u.phone)).size;
+  return `<h2>שלום נתי 👋</h2>
+  <div class="grid">
+    <div class="stat" onclick="go('leads')"><b>${nl}</b><span>לידים חדשים</span></div>
+    <div class="stat" onclick="go('kb')"><b>${sug}</b><span>שאלות לאישור</span></div>
+    <div class="stat" onclick="go('kb')"><b>${kb}</b><span>פריטים במאגר הידע</span></div>
+    <div class="stat" onclick="go('users')"><b>${users}</b><span>מורשים</span></div>
+    <div class="stat" onclick="go('rems')"><b>${(S.rems || []).length}</b><span>תזכורות פעילות</span></div>
+    <div class="stat" onclick="go('people')"><b>${(S.contacts || []).length}</b><span>אנשי קשר</span></div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <div class="row"><h3 class="grow" style="margin:0">💳 יתרת Twilio</h3><button class="btn sm sec" onclick="bal()">בדוק עכשיו</button></div>
+    <div id="balBox" class="mut" style="margin-top:6px">לחץ "בדוק עכשיו"</div>
+  </div>
+  ${S.last_err ? `<div class="card"><h3>⚠️ תקלה אחרונה בבוט</h3><div class="mut pre">${esc(S.last_err)}</div></div>` : ""}
+  <div class="card"><h3>🤖 הבוט</h3><div class="mut">גרסה ${esc(S.ver)} · עודכן ${esc(S.ver_date)}<br>כל מה שמשנים כאן נכנס לתוקף מיד — גם בבוט וגם בפקודות בוואטסאפ.</div></div>`;
+}
+async function bal() { $("#balBox").textContent = "בודק..."; try { const j = await api("balance"); const m = (n) => isFinite(n) ? "$" + Number(n).toFixed(2) : "—"; $("#balBox").innerHTML = `<b style="font-size:22px;color:${j.bal < j.lim ? "var(--bad)" : "var(--ok)"}">${m(j.bal)}</b> · היום ${m(j.today)} · החודש ${m(j.month)}<br><span class="tiny">התראה מתחת ל-${m(j.lim)}</span>`; } catch (e) { $("#balBox").textContent = "❌ " + e.message; } }
+
+/* ---------- שיחות ---------- */
+let CH = null;
+function chats() {
+  if (SUB.thread) return `<button class="btn sec sm" onclick="SUB.thread=null;render()">→ חזרה לשיחות</button><div id="thr" class="card" style="margin-top:10px"><div class="empty">טוען...</div></div>`;
+  return `<div class="row" style="margin-bottom:10px"><input class="grow" type="text" id="chQ" placeholder="חיפוש שם / מספר / טקסט" oninput="drawChats()"><select id="chD" style="width:auto" onchange="CH=null;loadChats()"><option value="2">יומיים</option><option value="7">שבוע</option><option value="30" selected>חודש</option><option value="90">3 חודשים</option></select></div><div id="chList" class="card list"><div class="empty">טוען...</div></div>`;
+}
+async function loadChats() {
+  if (SUB.thread) { const r = await fetch(`${FN}?chats=thread&key=${encodeURIComponent(KEY)}&phone=${SUB.thread}`).then((x) => x.json()).catch(() => null);
+    const b = $("#thr"); if (!b) return; if (!r?.ok) { b.innerHTML = `<div class="empty">❌ ${esc(r?.err || "שגיאה")}</div>`; return; }
+    b.innerHTML = `<div class="row" style="margin-bottom:8px"><h3 class="grow" style="margin:0">${esc(r.who?.name || ph0(r.phone))} <span class="tag">${esc(r.who?.kind || "פונה")}</span></h3><a class="btn sm sec" href="https://wa.me/${r.phone}" target="_blank">וואטסאפ</a></div>` +
+      (r.rows || []).map((m) => `<div class="bub ${m.dir}">${esc(m.body)}<span class="t">${dt(m.created_at)}</span></div>`).join("");
+    window.scrollTo(0, document.body.scrollHeight); return; }
+  if (!CH) { const d = $("#chD")?.value || 30; const r = await fetch(`${FN}?chats=list&key=${encodeURIComponent(KEY)}&days=${d}`).then((x) => x.json()).catch(() => null); CH = r?.ok ? r.list : []; }
+  drawChats();
+}
+function drawChats() {
+  const q = ($("#chQ")?.value || "").trim(); const b = $("#chList"); if (!b) return;
+  const L = (CH || []).filter((x) => !q || (x.name || "").includes(q) || ph0(x.phone).includes(q.replace(/\D/g, "") || "§") || (x.last_body || "").includes(q)).sort((a, b) => b.last_at.localeCompare(a.last_at));
+  b.innerHTML = L.length ? L.map((x) => `<div class="it" onclick="SUB.thread='${x.phone}';render()"><div class="row"><b class="grow">${x.handoff ? "🔴 " : ""}${esc(x.name || ph0(x.phone))}</b><span class="tag">${esc(x.kind)}</span><span class="tiny">${dt(x.last_at)}</span></div><div class="mut" style="margin-top:3px">${x.last_dir === "in" ? "← " : "→ "}${esc(String(x.last_body || "").slice(0, 90))}</div></div>`).join("") : `<div class="empty">אין שיחות</div>`;
+}
+
+/* ---------- ידע ושאלות ---------- */
+function scopeOpts(cur) {
+  const T = targets(); const o = Object.entries(SCOPES).map(([k, v]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${v}</option>`).join("");
+  return o + `<optgroup label="מסך / בית כנסת מסוים">${T.map((t) => `<option value="${t.key}" ${cur === t.key ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</optgroup>`;
+}
+function scopeName(s) { return SCOPES[s] || tgtName(s); }
+function kb() {
+  const mode = SUB.kb || "sug";
+  const sug = (S.brain || []).filter((b) => b.scope === "faq_suggest");
+  const base = (S.brain || []).filter((b) => b.scope !== "faq_suggest");
+  let h = `<div class="chips"><span class="chip ${mode === "sug" ? "on" : ""}" onclick="SUB.kb='sug';render()">שאלות שהבוט למד (${sug.length})</span><span class="chip ${mode === "base" ? "on" : ""}" onclick="SUB.kb='base';render()">מאגר הידע (${base.length})</span></div>`;
+  if (mode === "sug") {
+    h += `<div class="help">כאן נכנסות שאלות אמיתיות של לקוחות והתשובה שהבוט נתן. ערוך, לחץ <b>✨ שפר</b> אם רוצים ניסוח מקצועי יותר, ואז <b>✅ אשר</b> — מאותו רגע הבוט יענה ככה לכל הלקוחות. מה שלא מתאים — מחק.</div>`;
+    if (!sug.length) return h + `<div class="card empty">אין שאלות חדשות 🙂</div>`;
+    h += `<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn bad sm" onclick="if(confirm('למחוק את כל ההצעות?'))act('brain_del_many',{ids:${JSON.stringify(sug.map((b) => b.id))}},'נמחק')">מחק הכל</button></div>`;
+    return h + sug.map((b) => `<div class="card" id="sg${b.id}">
+      <div class="tiny">${dt(b.created_at)}</div>
+      <label class="f">❓ שאלת הלקוח</label><input type="text" id="sq${b.id}" value="${esc(b.title)}">
+      <label class="f">💬 התשובה</label><textarea id="sa${b.id}">${esc(b.body)}</textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="btn sec sm" onclick="polish(${b.id})">✨ שפר עם AI</button>
+        <span class="grow"></span>
+        <button class="btn bad sm" onclick="act('brain_del',{id:${b.id}},'נמחק')">🗑️ מחק</button>
+        <button class="btn ok sm" onclick="approve(${b.id})">✅ אשר ללקוחות</button>
+      </div></div>`).join("");
+  }
+  const q = SUB.kbq || "", sc = SUB.kbs || "";
+  const L = base.filter((b) => (!sc || b.scope === sc) && (!q || (b.title + " " + b.body).includes(q)));
+  h += `<div class="help">זה מה שהבוט יודע. <b>לקוחות חדשים (ציבור)</b> = מה שפונים מהאתר רואים. <b>כל המורשים</b> = גבאים וועדי בית. <b>רק אני</b> = הנחיות בשבילך.</div>
+  <div class="row" style="margin-bottom:10px"><input class="grow" type="text" placeholder="חיפוש במאגר" value="${esc(q)}" oninput="SUB.kbq=this.value;clearTimeout(window._kt);window._kt=setTimeout(render,300)"><button class="btn" onclick="SUB.kbNew=1;render()">+ ידע חדש</button></div>
+  <div class="chips"><span class="chip ${!sc ? "on" : ""}" onclick="SUB.kbs='';render()">הכל</span>${Object.entries(SCOPES).map(([k, v]) => `<span class="chip ${sc === k ? "on" : ""}" onclick="SUB.kbs='${k}';render()">${v}</span>`).join("")}</div>`;
+  if (SUB.kbNew) h += kbForm({ id: 0, scope: "public", title: "", body: "", active: true });
+  return h + (L.length ? L.map((b) => SUB.kbEdit === b.id ? kbForm(b) : `<div class="card" onclick="SUB.kbEdit=${b.id};render()" style="cursor:pointer">
+    <div class="row"><b class="grow">${esc(b.title || "(בלי כותרת)")}</b><span class="tag">${esc(scopeName(b.scope))}</span>${b.active === false ? `<span class="tag r">כבוי</span>` : ""}</div>
+    <div class="mut pre" style="margin-top:6px">${esc(String(b.body || "").slice(0, 220))}${String(b.body || "").length > 220 ? "…" : ""}</div></div>`).join("") : `<div class="card empty">אין פריטים</div>`);
+}
+function kbForm(b) {
+  const id = b.id || 0;
+  return `<div class="card" style="border-color:var(--gold)">
+    <label class="f">כותרת / שאלה</label><input type="text" id="kt${id}" value="${esc(b.title)}" placeholder="למשל: למה הקלטה מקומית עדיפה על ענן?">
+    <label class="f">תוכן / תשובה / הנחיה לבוט</label><textarea id="kb${id}" style="min-height:130px" placeholder="מה הבוט צריך לדעת או לענות">${esc(b.body)}</textarea>
+    <div class="row"><div class="grow"><label class="f">למי זה מיועד</label><select id="ks${id}">${scopeOpts(b.scope)}</select></div>
+    <label class="sw" style="margin-top:26px"><input type="checkbox" id="ka${id}" ${b.active !== false ? "checked" : ""}><i></i>פעיל</label></div>
+    <div class="row" style="margin-top:12px"><button class="btn sec sm" onclick="polishKb(${id})">✨ שפר עם AI</button><span class="grow"></span>
+    ${id ? `<button class="btn bad sm" onclick="if(confirm('למחוק?'))act('brain_del',{id:${id}},'נמחק').then(()=>{SUB.kbEdit=0;render()})">מחק</button>` : ""}
+    <button class="btn sec sm" onclick="SUB.kbEdit=0;SUB.kbNew=0;render()">ביטול</button>
+    <button class="btn sm" onclick="saveKb(${id})">שמירה</button></div></div>`;
+}
+async function saveKb(id) {
+  const r = await act("brain_save", { id: id || undefined, title: $("#kt" + id).value, body: $("#kb" + id).value, scope: $("#ks" + id).value, active: $("#ka" + id).checked }, "נשמר ✓");
+  if (r) { SUB.kbEdit = 0; SUB.kbNew = 0; render(); }
+}
+async function polish(id) { const a = $("#sa" + id); a.disabled = true; const old = a.value; a.value = "✨ משפר..."; try { const j = await api("ai_polish", { q: $("#sq" + id).value, a: old }); a.value = j.text; toast("נוסח מחדש — אפשר לערוך ולאשר"); } catch (e) { a.value = old; toast("❌ " + e.message, true); } a.disabled = false; }
+async function polishKb(id) { const a = $("#kb" + id); a.disabled = true; const old = a.value; a.value = "✨ משפר..."; try { const j = await api("ai_polish", { q: $("#kt" + id).value, a: old }); a.value = j.text; } catch (e) { a.value = old; toast("❌ " + e.message, true); } a.disabled = false; }
+function approve(id) { act("brain_save", { id, scope: "public", title: $("#sq" + id).value, body: $("#sa" + id).value, active: true }, "אושר ✓ — הבוט יענה כך ללקוחות"); }
+
+/* ---------- הרשאות ---------- */
+function users() {
+  const T = targets(); const by = {};
+  for (const u of S.users || []) (by[u.phone] ??= []).push(u);
+  const q = SUB.uq || "";
+  const P = Object.entries(by).filter(([p, rows]) => !q || ph0(p).includes(q.replace(/\D/g, "") || "§") || rows.some((r) => (r.name || "").includes(q) || tgtName(tgtOf(r)).includes(q)))
+    .sort((a, b) => (a[1][0].name || "").localeCompare(b[1][0].name || "", "he"));
+  let h = `<div class="help">כל אדם וההרשאות שלו. <b>עורך</b> = מעדכן תוכן. <b>מנהל</b> = גם מוסיף/מסיר אנשים. הצ'קבוקסים = שליטה במסך עצמו (עוצמה, הדלקה וכו'). כל שינוי נשמר מיד ונרשם בלוג.</div>
+  <div class="row" style="margin-bottom:10px"><input class="grow" type="text" placeholder="חיפוש שם / מספר / מסך" value="${esc(q)}" oninput="SUB.uq=this.value;clearTimeout(window._ut);window._ut=setTimeout(render,300)"><button class="btn" onclick="SUB.uNew=!SUB.uNew;render()">+ מורשה חדש</button></div>`;
+  if (SUB.uNew) h += `<div class="card" style="border-color:var(--gold)"><h3>מורשה חדש</h3>
+    <div class="row"><div class="grow"><label class="f">שם</label><input type="text" id="nuN" placeholder="דודי"></div><div class="grow"><label class="f">טלפון</label><input type="tel" id="nuP" placeholder="05X-XXXXXXX"></div></div>
+    <label class="f">מסך / בית כנסת</label><select id="nuT">${T.map((t) => `<option value="${t.key}">${esc(t.label)}</option>`).join("")}</select>
+    <label class="f">תפקיד</label><select id="nuR"><option value="editor">עורך — מעדכן תוכן</option><option value="admin">מנהל — גם מוסיף/מסיר אנשים</option></select>
+    <label class="cb" style="margin-top:10px"><input type="checkbox" id="nuW" checked> לשלוח לו הודעת פתיחה בוואטסאפ</label>
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec sm" onclick="SUB.uNew=0;render()">ביטול</button><button class="btn sm" onclick="addUser()">הוספה</button></div></div>`;
+  if (!P.length) return h + `<div class="card empty">אין מורשים</div>`;
+  return h + P.map(([p, rows]) => {
+    const nm = rows.find((r) => r.name)?.name || nameOf(p); const alerts = rows.every((r) => r.alerts !== false);
+    const hrs = String((S.hours || {})[p] || ""); const [hf, ht] = hrs ? hrs.split("-") : ["", ""];
+    return `<div class="card">
+      <div class="row"><b class="grow" style="font-size:17px">${esc(nm || "ללא שם")}</b><a class="tiny" href="https://wa.me/${p}" target="_blank">${ph0(p)}</a><button class="btn sec sm" onclick="renameUser('${p}')">✏️ שם</button></div>
+      <div class="row" style="margin-top:10px;gap:14px">
+        <label class="sw"><input type="checkbox" ${alerts ? "checked" : ""} onchange="act('person_save',{phone:'${p}',alerts:this.checked},'נשמר')"><i></i>התראות מסך מנותק</label>
+      </div>
+      <div class="row" style="margin-top:10px"><span class="mut">🕒 שעות פעילות:</span><input type="time" id="hf${p}" value="${esc(hf)}" style="width:118px"><span>–</span><input type="time" id="ht${p}" value="${esc(ht)}" style="width:118px"><button class="btn sec sm" onclick="saveHours('${p}')">שמור</button>${hrs ? `<button class="btn sec sm" onclick="act('person_save',{phone:'${p}',hours:''},'כל היום')">כל היום</button>` : `<span class="tiny">(ריק = כל היום)</span>`}</div>
+      ${rows.map((r) => { const k = tgtOf(r); const sids = sidsOf(k); const pf = sids.length ? permsFor(p, sids[0]) : { perms: [], src: "default" };
+        return `<div class="trow"><div class="row"><b class="grow">${k.startsWith("site") ? "🕍" : "🏢"} ${esc(tgtName(k))}</b>
+          <select style="width:auto" onchange="saveUser('${p}','${k}',{role:this.value})"><option value="editor" ${r.role !== "admin" ? "selected" : ""}>עורך</option><option value="admin" ${r.role === "admin" ? "selected" : ""}>מנהל</option></select>
+          <label class="sw"><input type="checkbox" ${r.active !== false ? "checked" : ""} onchange="saveUser('${p}','${k}',{active:this.checked})"><i></i>פעיל</label>
+          <button class="btn bad sm" onclick="if(confirm('להסיר את ההרשאה ל${esc(tgtName(k))}?'))act('user_del',{phone:'${p}',target:'${k}',target_name:${JSON.stringify(tgtName(k))}},'הוסר')">✕</button></div>
+          ${sids.length ? `<div class="tiny" style="margin:8px 0 5px">שליטה במסך ${pf.src === `${p}|${sids[0]}` || pf.src === `${p}|*` ? "" : "(ברירת מחדל)"}:</div><div class="row">${Object.entries(PERMS).map(([pk, pv]) => `<label class="cb ${pf.perms.includes(pk) ? "on" : ""}"><input type="checkbox" ${pf.perms.includes(pk) ? "checked" : ""} onchange="togPerm('${p}','${k}','${pk}',this.checked)">${pv}</label>`).join("")}</div>` : `<div class="tiny" style="margin-top:6px">אין מסך מחובר ליעד הזה</div>`}
+        </div>`; }).join("")}
+      <div class="trow row"><select id="at${p}" class="grow"><option value="">+ הוסף מסך / בית כנסת...</option>${T.filter((t) => !rows.some((r) => tgtOf(r) === t.key)).map((t) => `<option value="${t.key}">${esc(t.label)}</option>`).join("")}</select><button class="btn sec sm" onclick="addTarget('${p}')">הוסף</button></div>
+    </div>`; }).join("");
+}
+function rowOf(p, k) { return (S.users || []).find((u) => u.phone === p && tgtOf(u) === k) || {}; }
+function saveUser(p, k, ch) { const r = rowOf(p, k); act("user_save", { phone: p, target: k, target_name: tgtName(k), name: r.name || nameOf(p), role: ch.role ?? r.role, active: ch.active ?? (r.active !== false) }, "נשמר ✓"); }
+function addUser() { const p = norm($("#nuP").value); if (!/^972\d{8,9}$/.test(p)) return toast("מספר לא תקין", true); const k = $("#nuT").value;
+  act("user_save", { phone: p, name: $("#nuN").value, target: k, target_name: tgtName(k), role: $("#nuR").value, welcome: $("#nuW").checked }, "נוסף ✓").then((r) => { if (r) { SUB.uNew = 0; render(); } }); }
+function addTarget(p) { const k = $("#at" + p).value; if (!k) return; const r = (S.users || []).find((u) => u.phone === p) || {}; act("user_save", { phone: p, target: k, target_name: tgtName(k), name: r.name || nameOf(p), role: "editor" }, "נוסף ✓"); }
+function renameUser(p) { const n = prompt("שם:", nameOf(p)); if (n === null) return; act("person_save", { phone: p, name: n }, "נשמר ✓"); }
+function saveHours(p) { const f = $("#hf" + p).value, t = $("#ht" + p).value; if (!f || !t) return toast("צריך שעת התחלה וסיום", true); act("person_save", { phone: p, hours: f + "-" + t }, `שעות: ${f}–${t}`); }
+function togPerm(p, k, pk, on) { const sids = sidsOf(k); const cur = permsFor(p, sids[0]).perms; const nx = on ? [...new Set([...cur, pk])] : cur.filter((x) => x !== pk); act("perms_save", { phone: p, sids, perms: nx, target_name: tgtName(k) }, "נשמר ✓"); }
+
+/* ---------- אנשים ---------- */
+function people() {
+  const fam = S.family || [], ha = S.ha_users || [];
+  const C = [...(S.contacts || [])]; for (const p of [...fam, ...ha]) if (!C.some((c) => c.phone === p)) C.push({ phone: p, name: nameOf(p), _no: 1 });
+  const q = SUB.pq || "";
+  const L = C.filter((c) => !q || (c.name || "").includes(q) || ph0(c.phone).includes(q.replace(/\D/g, "") || "§") || (c.note || "").includes(q)).sort((a, b) => (a.name || "").localeCompare(b.name || "", "he"));
+  let h = `<div class="help">אנשי הקשר שהבוט מכיר בשם. <b>משפחה</b> = אתה ואשתך (המשפחה הגרעינית): הבוט מדבר חופשי על כל נושא, בלי תפריט ובלי "עדיין כאן?", וכולל שליטה בבית. <b>שליטה בבית</b> בלבד = רק הבית החכם. מי שלא מסומן (למשל הורים, חברים) — הבוט מכיר אותו בשם בלבד, בלי שום הרשאה. אפשר גם לשלוח לבוט כרטיס איש קשר מהטלפון.</div>
+  <div class="row" style="margin-bottom:10px"><input class="grow" type="text" placeholder="חיפוש" value="${esc(q)}" oninput="SUB.pq=this.value;clearTimeout(window._pt);window._pt=setTimeout(render,300)"><button class="btn" onclick="SUB.pNew=!SUB.pNew;render()">+ איש קשר</button></div>`;
+  if (SUB.pNew) h += `<div class="card" style="border-color:var(--gold)"><div class="row"><div class="grow"><label class="f">שם</label><input type="text" id="pcN"></div><div class="grow"><label class="f">טלפון</label><input type="tel" id="pcP"></div></div><label class="f">הערה</label><input type="text" id="pcO" placeholder="למשל: אבא שלי / ספק / חשמלאי"><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec sm" onclick="SUB.pNew=0;render()">ביטול</button><button class="btn sm" onclick="addContact()">שמירה</button></div></div>`;
+  return h + `<div class="card list">${L.length ? L.map((c) => `<div class="it" style="cursor:default">
+    <div class="row"><b class="grow">${esc(c.name || "ללא שם")} ${c._no ? `<span class="tag y">לא באנשי קשר</span>` : ""}</b><a class="tiny" href="https://wa.me/${c.phone}" target="_blank">${ph0(c.phone)}</a></div>
+    ${c.note ? `<div class="tiny">${esc(c.note)}</div>` : ""}
+    <div class="row" style="margin-top:8px;gap:14px">
+      <label class="sw"><input type="checkbox" ${fam.includes(c.phone) ? "checked" : ""} onchange="togList('wa_family','${c.phone}',this.checked)"><i></i>משפחה</label>
+      <label class="sw"><input type="checkbox" ${ha.includes(c.phone) || fam.includes(c.phone) ? "checked" : ""} ${fam.includes(c.phone) ? "disabled" : ""} onchange="togList('ha_users','${c.phone}',this.checked)"><i></i>שליטה בבית</label>
+      <span class="grow"></span>
+      <button class="btn sec sm" onclick="editContact('${c.phone}')">✏️</button>
+      ${c._no ? "" : `<button class="btn bad sm" onclick="if(confirm('למחוק את ${esc(c.name || ph0(c.phone))}?'))act('contact_del',{phone:'${c.phone}'},'נמחק')">✕</button>`}
+    </div></div>`).join("") : `<div class="empty">אין אנשי קשר</div>`}</div>`;
+}
+function addContact() { act("contact_save", { phone: $("#pcP").value, name: $("#pcN").value, note: $("#pcO").value }, "נשמר ✓").then((r) => { if (r) { SUB.pNew = 0; render(); } }); }
+function editContact(p) { const c = (S.contacts || []).find((x) => x.phone === p) || { phone: p, name: nameOf(p) }; const n = prompt("שם:", c.name || ""); if (n === null) return; const o = prompt("הערה:", c.note || ""); act("contact_save", { phone: p, name: n, note: o ?? c.note }, "נשמר ✓"); }
+function togList(k, p, on) { const cur = k === "wa_family" ? S.family : S.ha_users; const nx = on ? [...new Set([...cur, p])] : cur.filter((x) => x !== p); act("list_save", { k, v: nx }, "נשמר ✓"); }
+
+/* ---------- מסכים ---------- */
+function screens() {
+  const T = S.terminals || []; const M = S.fsmap || {};
+  const g = permsFor("*", "__none__");
+  let h = `<div class="help">חיבור כל מסך שילוט למסך FocSign שלו (לשליטה בעוצמה/הדלקה), וברירת מחדל של הרשאות לכל המורשים של המסך. הרשאה אישית לאדם — בלשונית "הרשאות".</div>
+  <div class="card"><h3>ברירת מחדל לכל המסכים</h3><div class="row">${Object.entries(PERMS).map(([pk, pv]) => `<label class="cb ${g.perms.includes(pk) ? "on" : ""}"><input type="checkbox" ${g.perms.includes(pk) ? "checked" : ""} onchange="togDef('*','${pk}',this.checked)">${pv}</label>`).join("")}</div></div>`;
+  if (!T.length) h += `<div class="card mut">⚠️ לא הצלחתי לקרוא את רשימת מסכי FocSign מ-Home Assistant כרגע. אפשר להזין מספר ידנית.</div>`;
+  const sites = Object.fromEntries((S.sites || []).map((s) => [String(s.id), s.name]));
+  return h + (S.screens || []).map((s) => { const sid = String(s.screen_id); const pf = permsFor("*", sid); const own = (S.perms || {})[`*|${sid}`];
+    return `<div class="card"><div class="row"><b class="grow">${esc(s.building_name || sid)}</b>${s.site_id ? `<span class="tag">🕍 ${esc(sites[String(s.site_id)] || "")}</span>` : ""}${M[sid] != null ? `<span class="tag g">FocSign ${M[sid]}</span>` : `<span class="tag y">לא מחובר</span>`}</div>
+      <div class="row" style="margin-top:8px"><span class="mut">מסך FocSign:</span>${T.length ? `<select class="grow" onchange="act('fsmap_save',{screen_id:'${sid}',tid:this.value},'נשמר ✓')"><option value="">— לא מחובר —</option>${T.map((t) => `<option value="${t.id}" ${M[sid] == t.id ? "selected" : ""}>${t.id}. ${esc(t.name)}${t.area ? " · " + esc(t.area) : ""} ${t.online ? "🟢" : "🔴"}</option>`).join("")}</select>` : `<input type="number" style="width:100px" value="${M[sid] ?? ""}" onchange="act('fsmap_save',{screen_id:'${sid}',tid:this.value},'נשמר ✓')">`}</div>
+      <div class="tiny" style="margin:8px 0 5px">הרשאות לכל המורשים של המסך ${own ? "" : "(לפי ברירת המחדל)"}:</div>
+      <div class="row">${Object.entries(PERMS).map(([pk, pv]) => `<label class="cb ${pf.perms.includes(pk) ? "on" : ""}"><input type="checkbox" ${pf.perms.includes(pk) ? "checked" : ""} onchange="togDef('${sid}','${pk}',this.checked)">${pv}</label>`).join("")}${own ? `<button class="btn sec sm" onclick="act('perms_save',{phone:'*',sids:['${sid}'],reset:true},'חזר לברירת מחדל')">איפוס</button>` : ""}</div></div>`; }).join("");
+}
+function togDef(sid, pk, on) { const cur = permsFor("*", sid === "*" ? "__none__" : sid).perms; const nx = on ? [...new Set([...cur, pk])] : cur.filter((x) => x !== pk); act("perms_save", { phone: "*", sids: [sid], perms: nx }, "נשמר ✓"); }
+
+/* ---------- תזכורות ---------- */
+function rems() {
+  const R = S.rems || [];
+  return `<div class="help">תזכורות פעילות. תזכורת חד-פעמית שלא נענתה "בוצע" — חוזרת לפי מה שהוגדר ב"הגדרות".</div>` +
+    (R.length ? R.map((r) => `<div class="card"><div class="row"><b class="grow">⏰ ${esc(r.text)}</b><button class="btn bad sm" onclick="if(confirm('למחוק את התזכורת?'))act('rem_del',{id:${r.id}},'נמחקה')">מחק</button></div>
+      <div class="mut" style="margin-top:4px">${esc(r.when)} · ל${esc(r.name || nameOf(r.phone) || ph0(r.phone))}</div>
+      ${r.follow ? `<div class="tiny" style="margin-top:4px">🔁 מעקב: נשלחו ${r.follow.n} מתוך ${r.follow.max} תזכורות חוזרות</div>` : ""}</div>`).join("") : `<div class="card empty">אין תזכורות פעילות</div>`) +
+    ((S.followups || []).length ? `<h2 style="margin-top:18px">🔁 מחכות ל"בוצע"</h2>` + S.followups.map((f) => `<div class="card"><b>${esc(f.text)}</b><div class="mut">${esc(nameOf(f.phone) || ph0(f.phone))} · ${f.n}/${f.max} · ${f.n < f.max ? "הבאה: " + dt(f.next) : "הסתיים"}</div><button class="btn bad sm" style="margin-top:8px" onclick="act('rem_del',{id:${JSON.stringify(f.rid)}},'נסגר')">סגור — לא להזכיר עוד</button></div>`).join("") : "");
+}
+
+/* ---------- לידים ---------- */
+function leads() {
+  const st = SUB.ls ?? "new"; const L = (S.leads || []).filter((l) => !st || (l.status || "new") === st);
+  const cnt = (k) => (S.leads || []).filter((l) => (l.status || "new") === k).length;
+  return `<div class="chips"><span class="chip ${!st ? "on" : ""}" onclick="SUB.ls='';render()">הכל</span>${Object.entries(LEAD_ST).map(([k, v]) => `<span class="chip ${st === k ? "on" : ""}" onclick="SUB.ls='${k}';render()">${v} (${cnt(k)})</span>`).join("")}</div>` +
+    (L.length ? L.map((l) => `<div class="card"><div class="row"><b class="grow" style="font-size:17px">${l.kind === "service" ? "🛠️" : "💼"} ${esc(l.name || "ללא שם")}</b><span class="tiny">${dt(l.created_at)}</span></div>
+      <div class="mut" style="margin-top:4px">📍 ${esc(l.city || "—")} · 🏷️ ${esc(l.topic || "—")}${l.source === "site" ? " · 🌐 מהאתר" : ""}${l.urgency ? " · ⏱️ " + esc(l.urgency) : ""}</div>
+      ${l.details ? `<div class="pre" style="margin-top:8px">${esc(l.details)}</div>` : ""}
+      ${l.callback_pref ? `<div class="tiny" style="margin-top:6px">📞 נוח לחזור: ${esc(l.callback_pref)}</div>` : ""}
+      ${(l.photos || []).length ? `<div class="row" style="margin-top:8px">${l.photos.map((u, i) => `<a href="${esc(u)}" target="_blank" class="tag">📷 ${i + 1}</a>`).join("")}</div>` : ""}
+      <div class="row" style="margin-top:10px"><a class="btn sm" href="tel:${ph0(l.phone)}">📞 ${ph0(l.phone)}</a><a class="btn sec sm" href="https://wa.me/${l.phone}" target="_blank">וואטסאפ</a><span class="grow"></span>
+      <select style="width:auto" onchange="act('lead_status',{id:${l.id},status:this.value},'עודכן')">${Object.entries(LEAD_ST).map(([k, v]) => `<option value="${k}" ${(l.status || "new") === k ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>`).join("") : `<div class="card empty">אין לידים</div>`);
+}
+
+/* ---------- הגדרות ---------- */
+function settings() {
+  const c = S.cfg || {}; const v = (k, d) => (c[k] ?? "").trim() || d;
+  const [hw, hf] = v("wa_hours", "08:00-20:00|08:00-12:00").split("|"); const [w1, w2] = (hw || "").split("-"); const [f1, f2] = (hf || "").split("-");
+  const [q1, q2] = v("wa_quiet", "22:00-07:00").split("-");
+  const num = (k, d, label, help, unit) => `<label class="f">${label} <span class="tiny">${help}</span></label><div class="row"><input type="number" id="c_${k}" value="${esc(v(k, d))}" style="width:110px"><span class="mut">${unit}</span></div>`;
+  return `<div class="card"><h3>👤 שעות שאתה זמין כנציג</h3><div class="mut">מחוץ לשעות — לקוח שמבקש נציג מקבל הודעה מתי אתה זמין.</div>
+    <label class="f">א׳–ה׳</label><div class="row"><input type="time" id="w1" value="${esc(w1)}" style="width:120px">–<input type="time" id="w2" value="${esc(w2)}" style="width:120px"></div>
+    <label class="f">שישי</label><div class="row"><input type="time" id="f1" value="${esc(f1)}" style="width:120px">–<input type="time" id="f2" value="${esc(f2)}" style="width:120px"></div>
+    <label class="f">🌙 שקט לילה <span class="tiny">(בלי התראות מסכים ותזכורות חוזרות)</span></label><div class="row"><input type="time" id="q1" value="${esc(q1)}" style="width:120px">–<input type="time" id="q2" value="${esc(q2)}" style="width:120px"></div></div>
+  <div class="card"><h3>⏰ תזכורות</h3>${num("wa_rem_follow", "2", "כמה תזכורות חוזרות", "(עד שעונים \"בוצע\"; 0 = בלי)", "פעמים")}${num("wa_rem_gap_min", "120", "כל כמה זמן", "", "דקות")}</div>
+  <div class="card"><h3>💬 שיחות</h3>${num("wa_idle_min", "15", "לשאול \"עדיין כאן?\" אחרי", "(10–15)", "דקות")}${num("wa_idle_close_min", "5", "לסגור שיחה אחרי עוד", "", "דקות")}</div>
+  <div class="card"><h3>🎯 לקוחות חדשים</h3>${num("wa_min_cams", "3", "מינימום מצלמות לעבודה", "(פחות מזה — דחייה מנומסת)", "מצלמות")}
+    <label class="f">קישור לביקורות בגוגל</label><input type="text" id="c_google_review_url" value="${esc(c.google_review_url || "")}" placeholder="https://g.page/r/..." dir="ltr"></div>
+  <div class="card"><h3>📺 מסכים ותשלומים</h3>${num("wa_offline_min", "10", "מסך נחשב מנותק אחרי", "", "דקות")}${num("wa_balance_alert", "10", "התראה כשיתרת Twilio מתחת ל-", "", "$")}</div>
+  <div class="card"><h3>📖 מילון תמלול</h3><div class="mut">שורה לכל מונח. <b>שגוי=נכון</b> לתיקון (למשל <span dir="ltr">אי ויז'ן=Hikvision</span>), או מילה לבד כמונח שצריך לזהות. שמות מאנשי הקשר ומותגים נפוצים כבר מוכרים אוטומטית.</div>
+    <textarea id="vocab" style="min-height:140px;margin-top:8px">${esc((S.vocab || []).join("\n"))}</textarea></div>
+  <div class="sticky-save"><button class="btn" onclick="saveSettings()">💾 שמירת כל ההגדרות</button></div>`;
+}
+async function saveSettings() {
+  const g = (id) => ($("#" + id)?.value || "").trim();
+  const values = { wa_hours: `${g("w1")}-${g("w2")}|${g("f1")}-${g("f2")}`, wa_quiet: `${g("q1")}-${g("q2")}`, google_review_url: g("c_google_review_url") };
+  for (const k of ["wa_rem_follow", "wa_rem_gap_min", "wa_idle_min", "wa_idle_close_min", "wa_min_cams", "wa_offline_min", "wa_balance_alert"]) values[k] = g("c_" + k);
+  try { await api("cfg_save", { values }); await api("vocab_save", { v: $("#vocab").value.split("\n") }); toast("נשמר ✓"); await reload(true); } catch (e) { toast("❌ " + e.message, true); }
+}
+
+/* ---------- התקנה כאפליקציה ---------- */
+let DEFER = null;
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("bot-sw.js").catch(() => {});
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); DEFER = e; $("#instBtn").classList.remove("hidden"); });
+addEventListener("appinstalled", () => { $("#instBtn").classList.add("hidden"); toast("הותקן ✓ — יש אייקון במסך הבית"); });
+if (!standalone() && isIOS) $("#instBtn").classList.remove("hidden");
+async function installApp() {
+  if (DEFER) { DEFER.prompt(); await DEFER.userChoice.catch(() => {}); DEFER = null; $("#instBtn").classList.add("hidden"); return; }
+  if (isIOS) return alert("להתקנה באייפון:\n1. לחץ על כפתור השיתוף (ריבוע עם חץ) למטה ב-Safari\n2. בחר \"הוסף למסך הבית\"\n3. לחץ \"הוסף\"");
+  alert("להתקנה: בתפריט של הדפדפן (שלוש נקודות) בחר \"התקן אפליקציה\" או \"הוסף למסך הבית\".");
+}
+
+$("#keyIn").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
+start();
+</script>
+</body>
+</html>
