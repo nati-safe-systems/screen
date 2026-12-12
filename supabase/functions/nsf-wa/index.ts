@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.51 · 12.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.52 · 13.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -137,6 +137,8 @@
 //     ההצעות הקודמות (בלי דגם → 2–3 אפשרויות בלחצנים), מוסיף אביזר נלווה, יוצר טיוטה ב-CRM ושולח סיכום
 //     + קישור. תיקונים בהקלטה ("תוריד מצלמה, תוסיף דיסק 4 טרה"). "שלח ללקוח" → קישור חתימה ללקוח מ-058.
 //     דורש סוד CRM_KEY (sb_secret). תבנית "הצעת מחיר מוכנה" נוצרת מהממשק (tpl_quote).
+//   • 3.52: בחירת דגם — האפשרויות כתובות גם בהודעה (שם, מק"ט, מחיר), אפשר לענות במספר או לכתוב/להקליט
+//     דגם ("צנרת מרירון") → חיפוש מחדש בקטלוג; לא נמצא → שורה בלי מחיר עם התראה.
 //   • 3.51: חיפוש לקוח גמיש ב-CRM (כל מילה בנפרד, חלק מהשם, טלפון); "זה לקוח קיים" = חיפוש מחדש עם רשימה לבחירה;
 //     באמצע הצעה הבוט לא בורח לשיחה הכללית.
 //   • 3.50: הצעות מחיר — זיהוי רחב יותר ("הצעה", "הצעות", "להצעה"...), והבוט הכללי לא "רושם לקוחות" בדמיון.
@@ -153,8 +155,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.51", VER_DATE = "12.12.26";
+const VER = "3.52", VER_DATE = "13.12.26";
 const VER_NEW = [
+  "הצעות מחיר: בחירת דגם במספר או בכתיבה/הקלטה חופשית, והאפשרויות מוצגות עם מחיר",
   "הצעות מחיר: חיפוש לקוח גמיש ב-CRM (חלק מהשם / טלפון), \"זה לקוח קיים\" = רשימה לבחירה",
   "הצעות מחיר: מזהה כל ניסוח של \"הצעה\" · תוקן: הבוט הכללי טען שרשם לקוח בלי גישה ל-CRM",
   "שליחת הצעה ללקוח שלא כתב לבוט: קישור שפותח וואטסאפ עם ההודעה מוכנה — רק ללחוץ שלח",
@@ -2805,7 +2808,8 @@ async function addWithCompanion(qd: Any, p: Any, qty: number) {
 }
 async function askNext(phone: string, qd: Any) {
   const a = qd.ask[0];
-  await sendChoices(phone, `❓ *${a.text}*${a.qty > 1 ? " × " + a.qty : ""} — איזה דגם?`, [...a.options.map((p: Any) => ({ id: "qp:" + p.id, title: clip(p.sku || p.name, 24), desc: clip(`${p.sku ? p.name + " · " : ""}${shekel(prodPrice(p))}${p.uses ? " · בשימוש " + p.uses + " פעמים" : ""}`, 72) })), { id: "qp:skip", title: "לדלג על הפריט" }], "דגמים");
+  const lst = a.options.map((p: Any, i: number) => `${i + 1}. ${p.name}${p.sku ? " (" + p.sku + ")" : ""} — ${shekel(prodPrice(p))}${p.uses ? " · בשימוש " + p.uses : ""}`).join("\n");
+  await sendChoices(phone, `❓ *${a.text}*${a.qty > 1 ? " × " + a.qty : ""} — איזה דגם?\n\n${lst}\n\nבחר מהרשימה, כתוב מספר, או כתוב/הקלט את הדגם (למשל "מרירון 20").`, [...a.options.map((p: Any) => ({ id: "qp:" + p.id, title: clip(p.sku || p.name, 24), desc: clip(`${p.sku ? p.name + " · " : ""}${shekel(prodPrice(p))}${p.uses ? " · בשימוש " + p.uses + " פעמים" : ""}`, 72) })), { id: "qp:skip", title: "לדלג על הפריט" }], "דגמים");
 }
 async function quoteSummary(phone: string, qd: Any, tot: Any, unmatched: string[]) {
   const lines = qd.items.map((it: Any, i: number) => `${i + 1}. ${it.qty} × ${it.name}${it.unit_price ? " — " + shekel(it.qty * it.unit_price) : " — ⚠️ בלי מחיר"}`).join("\n");
@@ -2917,6 +2921,23 @@ async function quoteFlow(phone: string, text: string, btn: string, _sess: Any): 
     const tp = text.match(/^טלפון\s+([\d\- +]{9,})$/);
     if (tp && qd.client) { const ph = "0" + normPhone(tp[1].replace(/\D/g, "")).replace(/^972/, ""); await crm(`clients?id=eq.${qd.client.id}`, "PATCH", { phone: ph, whatsapp_number: ph }, "return=minimal"); qd.client.phone = ph; if (qd.needPhone) { qd.needPhone = false; await quoteSend(phone, qd); } else { await qdSave(phone, qd); await say(phone, "📞 הטלפון עודכן."); } return true; }
 
+    /* 3.52: מחכים לבחירת דגם — מספר / טקסט חופשי = חיפוש מחדש בקטלוג */
+    if (qd.ask.length && !btn && !trigger) {
+      const a = qd.ask[0]; const t = text.trim();
+      if (/^(דלג|לדלג|תדלג|לדלג על הפריט)$/.test(t)) { qd.ask.shift(); await finishIfReady(phone, qd); return true; }
+      const n = Number(t);
+      if (/^\d{1,2}$/.test(t) && a.options[n - 1]) { qd.ask.shift(); await addWithCompanion(qd, a.options[n - 1], a.qty); await finishIfReady(phone, qd); return true; }
+      if (Array.from(t).length <= 80) {
+        const words = t.split(/\s+/).filter((w) => w.length >= 2);
+        const c = await findProducts(words, "");
+        const strong = c.filter((p) => p.hit === Math.max(...c.map((x) => x.hit)) && p.hit >= Math.min(2, words.length));
+        if (strong.length === 1 || (strong.length > 1 && strong[0].uses >= 3 * (strong[1].uses || 0) && strong[0].uses >= 3)) { qd.ask.shift(); await addWithCompanion(qd, strong[0], a.qty); await say(phone, `✓ ${strong[0].name}`); await finishIfReady(phone, qd); return true; }
+        if (strong.length || c.length) { a.options = (strong.length ? strong : c).slice(0, 3); a.text = t; await qdSave(phone, qd); await askNext(phone, qd); return true; }
+        qd.ask.shift(); qd.items.push({ product_id: null, sku: "", name: t, qty: a.qty, unit_price: 0, cost: 0, is_labor: false, category_name: "אחר" });
+        await say(phone, `⚠️ "${t}" לא נמצא בקטלוג — הוספתי כשורה בלי מחיר (אפשר להשלים ב-CRM או לכתוב "מחיר בשורה X").`);
+        await finishIfReady(phone, qd); return true;
+      }
+    }
     /* 3.51: מחכים לבחירת לקוח — טקסט קצר = חיפוש מחדש ב-CRM ("פנים מאירים", "זה לקוח קיים") */
     if (!qd.client && !trigger && Array.from(text).length <= 60) {
       const prev = qd.newClient?.name ?? "";
