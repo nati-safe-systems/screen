@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.39 · 12.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.41 · 12.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -111,6 +111,10 @@
 //     שעות פעילות למורשה (wa_user_hours): מחוץ לשעות — אין שינויים במסכים.
 //   • 3.39: תיקון שפה — לחיצה על לחצן (שבו Twilio שולח מזהה באנגלית) העבירה את השיחה לאנגלית.
 //     עכשיו: השפה נקבעת רק ממה שהלקוח *כתב*. עברית → עברית, אנגלית → אנגלית. לחצנים לא משנים שפה.
+//   • 3.40: אזעקה לפי דוח סוקר ביטוח — בית/עסק, ואז בקשת דוח הסוקר (PDF או צילום). ה-AI קורא את הדוח,
+//     מוציא את דרישות הסוקר לרשימה מסודרת, מאשר מול הלקוח וממשיך. הדרישות נכנסות לכרטיס הליד.
+//   • 3.41: הקבצים עצמם מגיעים לנתי בוואטסאפ עם הליד — תמונות כתמונה, PDF (דוח סוקר) כמסמך.
+//     קובץ שהלקוח שולח אחרי שהליד כבר נשלח — מועבר לנתי מיד.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -122,8 +126,10 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.39", VER_DATE = "12.12.26";
+const VER = "3.41", VER_DATE = "12.12.26";
 const VER_NEW = [
+  "הליד מגיע עם הקבצים עצמם — תמונות ו-PDF של דוח הסוקר, ישר בוואטסאפ",
+  "אזעקה: הבוט מבקש דוח סוקר ביטוח, קורא אותו (PDF/צילום) ומוציא רשימת דרישות מסודרת לליד",
   "תוקן: לחיצה על לחצן העבירה את הבוט לאנגלית — עכשיו עונה בשפה שהלקוח כתב בה",
   "ממשק ניהול לבוט (bot.html): הגדרות, הרשאות בצ'קבוקסים, אנשי קשר, מאגר ידע, תזכורות, לידים ושיחות",
   "הבוט שומר שאלות של לקוחות ואת התשובות שלו — לאישור ועריכה בממשק",
@@ -1328,7 +1334,13 @@ ${know.length ? "\nידע נוסף מהעסק (עדיפות עליונה):\n" + 
 *הכוונה עד ליד (העיקר):*
 אחרי שעונים על שאלה — מכוונים בעדינות לפרטים, שאלה אחר שאלה, עם choices:
 • מצלמות: סוג הנכס (בית פרטי / דירה / עסק / בניין / מוסד) → כמה מצלמות (1–2 / 3–4 / 5–8 / 9+ / לא יודע) → פנים/חוץ/שניהם → יש מערכת קיימת? → צפייה מהנייד?
-• אזעקה: בית/עסק → גודל (חדרים/פתחים) → צריך אישור לביטוח?
+• *אזעקה — חובה לפי הסדר הזה:*
+  1. בית או עסק? (choices: בית פרטי / דירה / עסק)
+  2. מיד אחרי — לבקש את *דוח הסוקר של חברת הביטוח*: "כדי להתאים את המערכת בדיוק לדרישות הביטוח — אפשר לשלוח את דוח הסוקר (PDF או צילום של הדפים)" (choices: אשלח עכשיו / אין לי דוח / אין דרישת ביטוח).
+     • שלח דוח → ראה "דוח סוקר" למטה.
+     • אין דוח עדיין → להסביר בקצרה שמקבלים אותו מסוכן הביטוח, ושכדאי לשלוח כשיגיע; בינתיים לשאול גודל (חדרים/פתחים/קומות) ולהמשיך. ב-details: "דוח סוקר: יישלח בהמשך".
+     • אין דרישת ביטוח → גודל (חדרים/פתחים/קומות) → שליטה מהנייד? → חיבור למוקד?
+  אל תשאל על ביטוח לפני ששאלת בית/עסק, ואל תדלג על בקשת הדוח.
 • אינטרקום/בקרת כניסה: בית פרטי/בניין (כמה דירות) → שמע/וידאו → קודן/תג/פתיחה מהנייד?
 • בית חכם: בנייה/שיפוץ/בית קיים → מה לשלוט (תאורה / תריסים / מיזוג / מצב שבת / הכל)
 • רשת/Wi-Fi: איפה חלש → גודל הבית/עסק → כמה קומות
@@ -1340,7 +1352,12 @@ ${know.length ? "\nידע נוסף מהעסק (עדיפות עליונה):\n" + 
 *תקלה בלקוח קיים:* 1–2 בדיקות פשוטות ובטוחות (חשמל למכשיר, כיבוי והדלקה, אינטרנט), ואם לא עזר — שם, עיר, מה המערכת, מה קורה, כמה דחוף → lead kind=service.
 *חוות דעת על נתי:* מקצועי, אמין, זמין, עבודה נקייה ושירות אישי — "אפשר לראות מה לקוחות כותבים בגוגל ובאתר natisafe.co.il". בלי להמציא ציונים.
 ${sess.src === "site" ? "הפונה הגיע מהאתר natisafe.co.il." : ""}
-${img ? "הפונה צירף תמונה — תאר בקצרה מה רואים (ציוד, מצב, מיקום) והוסף ל-details." : ""}
+${img ? (img.mime.includes("pdf") ? "הפונה צירף מסמך PDF." : "הפונה צירף תמונה — תאר בקצרה מה רואים (ציוד, מצב, מיקום) והוסף ל-details.") : ""}
+*דוח סוקר:* אם הקובץ הוא דוח סוקר / דרישות מיגון של חברת ביטוח (גם אם זה רק חלק מהדפים):
+- קרא אותו בעיון והוצא *רק* את דרישות הסוקר הנוגעות לנו, ב-survey, כרשימה מסודרת: רמת/סוג מערכת ותקן, חיבור למוקד ותקשורת (קווית/סלולרית/אלחוטית), גלאים לפי אזורים/חדרים, מגנטים לדלתות/חלונות, סירנה פנימית/חיצונית, לחצני מצוקה, גיבוי סוללה, מצלמות, וכל דרישה נוספת עם המספרים מהדוח. דרישות שאינן בתחום שלנו (סורגים, דלת ביטחון, כספת) — בשורה נפרדת "לא בתחום מערכת האזעקה".
+- ב-answer: סיכום קצר של הדרישות (עד 8 שורות) ושאלה "זה תואם למה שקיבלת?" (choices: כן, נכון / יש עוד דפים / יש תיקון). אחר כך להמשיך: עיר → שם → מתי נוח שנתי יחזור.
+- אל תמציא דרישות שלא כתובות. מה שלא קריא — אמור שלא הצלחת לקרוא ובקש צילום ברור יותר של אותו דף.
+- בלי פרטים אישיים מהדוח ב-answer (מספר פוליסה, ת"ז) — רק הדרישות.
 ${hist ? "\nהשיחה עד עכשיו:\n" + hist : ""}
 
 ענה *תמיד* דרך הכלי reply.`;
@@ -1348,11 +1365,14 @@ ${hist ? "\nהשיחה עד עכשיו:\n" + hist : ""}
     answer: { type: "string" },
     choices: { type: "array", items: { type: "string" }, description: "אפשרויות תשובה ללחצנים — 2 עד 8, עד 20 תווים כל אחת" },
     off_topic: { type: "boolean" }, decline: { type: "boolean" },
+    survey: { type: "string", description: "דרישות סוקר הביטוח שהוצאו מהדוח — רשימה מסודרת" },
     lead: { type: "object", properties: { ready: { type: "boolean" }, kind: { type: "string", enum: ["quote", "service", "info"] }, name: { type: "string" }, city: { type: "string" },
       topic: { type: "string" }, details: { type: "string" }, urgency: { type: "string" }, callback: { type: "string" } } },
   } } };
   const content: Any[] = [];
-  if (img) content.push({ type: "image", source: { type: "base64", media_type: img.mime, data: b64(img.bytes) } });
+  if (img && img.mime.includes("pdf")) content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: b64(img.bytes) } });
+  else if (img) content.push({ type: "image", source: { type: "base64", media_type: img.mime.split(";")[0], data: b64(img.bytes) } });
+  if (sess.survey) content.push({ type: "text", text: "(דרישות הסוקר שכבר הוצאו מהדוח בשיחה הזאת:\n" + sess.survey + ")" });
   content.push({ type: "text", text: text || "(ללא טקסט)" });
   /* 3.15: ניסיון חוזר, ושגיאה לא נבלעת בשקט */
   let j: Any = null, err = "";
@@ -1361,7 +1381,7 @@ ${hist ? "\nהשיחה עד עכשיו:\n" + hist : ""}
       await stillTyping();
       const r = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: MODEL, max_tokens: 1200, system, tools: [tool], tool_choice: { type: "auto" }, messages: [{ role: "user", content }] }),
+        body: JSON.stringify({ model: MODEL, max_tokens: img ? 3000 : 1500, system, tools: [tool], tool_choice: { type: "auto" }, messages: [{ role: "user", content }] }),
       });
       j = await r.json().catch(() => ({}));
       if (r.ok) { err = ""; break; }
@@ -1382,10 +1402,12 @@ ${hist ? "\nהשיחה עד עכשיו:\n" + hist : ""}
     for (const s of ALERT) await send(s, `⚠️ נתבוט לא הצליח לענות ל-+${phone}\nהלקוח כתב: "${clip(text, 300)}"\nשגיאה: ${clip(err, 300)}\n\n↩️ לענות לו: החלק את ההודעה הזאת ימינה (או לחיצה ארוכה ← השב), או כתוב: *ענה ${"0" + phone.replace(/^972/, "")} התשובה שלך*`).then(async (sids: Any) => { for (const sid of sids ?? []) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {}); }).catch(() => {});
     return;
   }
+  /* 3.40: דרישות סוקר — נשמרות בשיחה ונכנסות לליד */
+  if (res.survey && String(res.survey).trim()) { sess.survey = (sess.survey ? sess.survey + "\n\n" : "") + clip(String(res.survey).trim(), 3000); await touchSess(phone, { survey: sess.survey }); }
   /* 3.36: עבודה קטנה — דחייה מנומסת, בלי ליד ובלי התראה */
   if (res.decline) {
     await say(phone, ans);
-    await touchSess(phone, { leadMode: false, lead_sent: true });
+    await touchSess(phone, { leadMode: false, lead_sent: true, declined: true });
     await db("wa_leads", "POST", { phone, name: res.lead?.name || null, city: res.lead?.city || null, kind: "quote", topic: res.lead?.topic || "עבודה קטנה", details: res.lead?.details || clip(text, 500), photos: sess.photos ?? [], source: sess.src || "whatsapp", status: "declined" }, { Prefer: "return=minimal" }).catch(() => {});
     return;
   }
@@ -1817,13 +1839,25 @@ async function balanceWatch() {
 }
 
 /* ---------------- 3.9: לידים וקריאות שירות ---------------- */
+async function sendLeadFiles(to: string, urls: string[], who: string, survey: boolean) {
+  const n = (urls ?? []).length;
+  for (let i = 0; i < n; i++) {
+    const u = urls[i], pdf = /\.pdf($|\?)/i.test(u);
+    await sendMedia(to, u, `${pdf ? (survey ? "📄 דוח סוקר" : "📄 מסמך") : "📷 תמונה"}${n > 1 ? ` ${i + 1}/${n}` : ""} · ${who}`).catch((e) => console.error("lead file", e));
+  }
+}
 async function saveLead(phone: string, L: Any, sess: Any) {
-  const row = { phone, name: L.name || null, city: L.city || null, kind: L.kind || "quote", topic: L.topic || null, details: L.details || null,
+  const row = { phone, name: L.name || null, city: L.city || null, kind: L.kind || "quote", topic: L.topic || null,
+    details: [L.details || "", sess.survey ? "📋 דרישות סוקר הביטוח:\n" + sess.survey : ""].filter(Boolean).join("\n\n") || null,
     urgency: L.urgency || null, photos: sess.photos ?? [], source: sess.src || "whatsapp", callback_pref: L.callback || null, status: "new" };
   await db("wa_leads", "POST", row, { Prefer: "return=minimal" }).catch((e) => console.error("lead", e));
   const K: Any = { quote: "💼 ליד חדש — הצעת מחיר", service: "🛠️ קריאת שירות", info: "ℹ️ פנייה" };
-  const card = `${K[row.kind] ?? K.quote}${row.source === "site" ? " · 🌐 מהאתר" : ""}\n\n👤 ${row.name ?? "—"} · +${phone}\n📍 ${row.city ?? "—"}\n🏷️ ${row.topic ?? "—"}${row.urgency ? "\n⏱️ " + row.urgency : ""}\n\n${row.details ?? ""}${row.callback_pref ? "\n\n📞 נוח לחזור: " + row.callback_pref : ""}${row.photos.length ? "\n\n📷 " + row.photos.length + " תמונות:\n" + row.photos.join("\n") : ""}`;
-  for (const s of ALERT) { const sids = await send(s, card + `\n\n↩️ לענות ללקוח: החלק את ההודעה ימינה (השב), או כתוב *ענה 0${phone.replace(/^972/, "")} התשובה*`); for (const sid of sids) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {}); }
+  const card = `${K[row.kind] ?? K.quote}${row.source === "site" ? " · 🌐 מהאתר" : ""}\n\n👤 ${row.name ?? "—"} · +${phone}\n📍 ${row.city ?? "—"}\n🏷️ ${row.topic ?? "—"}${row.urgency ? "\n⏱️ " + row.urgency : ""}\n\n${row.details ?? ""}${row.callback_pref ? "\n\n📞 נוח לחזור: " + row.callback_pref : ""}${row.photos.length ? "\n\n📎 " + row.photos.length + " קבצים מצורפים — בהודעות הבאות" : ""}`;
+  for (const s of ALERT) {
+    const sids = await send(s, card + `\n\n↩️ לענות ללקוח: החלק את ההודעה ימינה (השב), או כתוב *ענה 0${phone.replace(/^972/, "")} התשובה*`); for (const sid of sids) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {});
+    /* 3.41: הקבצים עצמם — תמונה כתמונה, PDF כמסמך */
+    await sendLeadFiles(s, row.photos, `${row.name ?? "לקוח"} · 0${phone.replace(/^972/, "")}`, !!sess.survey);
+  }
   // ל-CRM (אותה כתובת שטופס האתר שולח אליה)
   try {
     await fetch("https://powertech-crm.vercel.app/api/cron-messages?source=" + (row.source === "site" ? "site_bot" : "wa_bot"), {
@@ -2307,8 +2341,12 @@ async function handle(m: Any, profile: string) {
       if (!who.targets.length) {
         const u = await upload(phone, f.bytes, f.mime);
         sess.photos = [...(sess.photos ?? []), u].slice(-8); await putSess();
+        /* 3.41: קובץ אחרי שהליד כבר נשלח — ישר לנתי */
+        if (sess.lead_sent && !sess.declined) for (const s of ALERT) await sendMedia(s, u, `📎 ${f.mime.includes("pdf") ? (sess.survey ? "דוח סוקר" : "מסמך") : "תמונה"} נוסף/ת מ-${profile || "לקוח"} · 0${phone.replace(/^972/, "")}${txt ? "\n" + clip(txt, 300) : ""}`).catch(() => {});
         const h0 = await chatHistory(phone, m.text?.body || m.type, sess.started);
-        await stranger(phone, profile, txt || (EN ? "(sent a photo)" : "(שלח תמונה)"), h0, sess, f.mime.startsWith("image/") ? { bytes: f.bytes, mime: f.mime } : null);
+        const isPdf = f.mime.includes("pdf");
+        if (f.bytes.length > 25e6) { await say(phone, EN ? "The file is too large — please send it as photos of the pages 🙏" : "הקובץ גדול מדי — אפשר לשלוח צילומים של הדפים 🙏"); return; }
+        await stranger(phone, profile, txt || (isPdf ? (EN ? "(sent a PDF document)" : "(שלח מסמך PDF)") : (EN ? "(sent a photo)" : "(שלח תמונה)")), h0, sess, { bytes: f.bytes, mime: f.mime });
         return;
       }
       file = { url: await upload(phone, f.bytes, f.mime), kind: f.mime.includes("pdf") ? "pdf" : "image" };
