@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.3 · 12.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.4 · 12.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.3 · 12.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.4 · 12.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.3 · 12.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.4 · 12.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.3 · 12.12.26";
+const UI_VER = "v1.4 · 12.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -262,6 +262,7 @@ function kb() {
   const L = base.filter((b) => (!sc || b.scope === sc) && (!q || (b.title + " " + b.body).includes(q)));
   h += `<div class="help">זה מה שהבוט יודע. <b>לקוחות חדשים (ציבור)</b> = מה שפונים מהאתר רואים. <b>כל המורשים</b> = גבאים וועדי בית. <b>רק אני</b> = הנחיות בשבילך.</div>
   <div class="row" style="margin-bottom:10px"><input class="grow" type="text" placeholder="חיפוש במאגר" value="${esc(q)}" oninput="SUB.kbq=this.value;clearTimeout(window._kt);window._kt=setTimeout(render,300)"><button class="btn" onclick="SUB.kbNew=1;render()">+ ידע חדש</button></div>
+  <div class="row" style="margin-bottom:10px"><button class="btn sec sm" id="prfBtn" onclick="proofAll()">✍️ הגהה לעברית תקנית — לכל המאגר</button></div>
   <div class="chips"><span class="chip ${!sc ? "on" : ""}" onclick="SUB.kbs='';render()">הכל</span>${Object.entries(SCOPES).map(([k, v]) => `<span class="chip ${sc === k ? "on" : ""}" onclick="SUB.kbs='${k}';render()">${v}</span>`).join("")}</div>`;
   if (SUB.kbNew) h += kbForm({ id: 0, scope: "public", title: "", body: "", active: true });
   return h + (L.length ? L.map((b) => SUB.kbEdit === b.id ? kbForm(b) : `<div class="card" onclick="SUB.kbEdit=${b.id};render()" style="cursor:pointer">
@@ -286,6 +287,12 @@ async function saveKb(id) {
 }
 async function polish(id) { const a = $("#sa" + id); a.disabled = true; const old = a.value; a.value = "✨ משפר..."; try { const j = await api("ai_polish", { q: $("#sq" + id).value, a: old }); a.value = j.text; toast("נוסח מחדש — אפשר לערוך ולאשר"); } catch (e) { a.value = old; toast("❌ " + e.message, true); } a.disabled = false; }
 async function polishKb(id) { const a = $("#kb" + id); a.disabled = true; const old = a.value; a.value = "✨ משפר..."; try { const j = await api("ai_polish", { q: $("#kt" + id).value, a: old }); a.value = j.text; } catch (e) { a.value = old; toast("❌ " + e.message, true); } a.disabled = false; }
+async function proofAll() {
+  if (!confirm("לעבור על כל המאגר ולתקן ניסוחים לעברית תקנית? (התוכן והמשמעות לא משתנים)")) return;
+  const b = $("#prfBtn"); let total = 0;
+  try { for (let i = 0; i < 20; i++) { b.disabled = true; b.textContent = "✍️ מגיה... (" + total + " תוקנו)"; const j = await api("brain_proof_all"); total += j.changed; if (!j.left) break; } toast(`הסתיים ✓ — ${total} פריטים תוקנו`); await reload(true); }
+  catch (e) { toast("❌ " + e.message, true); b.disabled = false; }
+}
 function approve(id) { act("brain_save", { id, scope: "public", title: $("#sq" + id).value, body: $("#sa" + id).value, active: true }, "אושר ✓ — הבוט יענה כך ללקוחות"); }
 
 /* ---------- הרשאות ---------- */
