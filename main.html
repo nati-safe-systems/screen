@@ -5178,7 +5178,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.66 · 11.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.67 · 12.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
@@ -5555,6 +5555,21 @@ body.merkaz #nsf-slide.nsf-al::after{
     '#nsm .bw{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}',
     '#nsm .bw .blg{position:absolute;top:44px;right:60px;width:230px;max-height:280px;object-fit:contain;filter:drop-shadow(0 8px 24px rgba(0,0,0,.6))}',
     '#nsm .bw .blg.blgl{right:auto;left:60px}',
+    /* 4.67: רקעים לבחירה */
+    '#nsm.m-building.bg-night .st{background:linear-gradient(180deg,#0b1330 0%,#132048 35%,#3a2a5c 62%,#7a4a52 82%,#c98a4e 100%)}',
+    '#nsm.m-building.bg-royal .st{background:repeating-linear-gradient(45deg,rgba(232,196,120,.05) 0 2px,transparent 2px 34px),repeating-linear-gradient(-45deg,rgba(232,196,120,.05) 0 2px,transparent 2px 34px),radial-gradient(ellipse at 50% 18%,#8e2235 0%,#5a1020 45%,#22060d 100%)}',
+    '#nsm.m-building.bg-royal .st:after{background:none}',
+    '#nsm.m-building.bg-emerald .st{background:radial-gradient(ellipse at 50% 18%,#1f7a52 0%,#0b4a32 45%,#03180f 100%)}',
+    '#nsm.m-building.bg-emerald .st:after{background:none}',
+    '#nsm.m-building.bg-stars .st{background:radial-gradient(1.6px 1.6px at 8% 12%,rgba(255,255,255,0.9),transparent),radial-gradient(1.2px 1.2px at 22% 30%,rgba(255,255,255,0.7),transparent),radial-gradient(1.8px 1.8px at 35% 8%,rgba(255,255,255,0.9),transparent),radial-gradient(1.1px 1.1px at 47% 22%,rgba(255,255,255,0.6),transparent),radial-gradient(1.5px 1.5px at 58% 14%,rgba(255,255,255,0.85),transparent),radial-gradient(1.2px 1.2px at 71% 28%,rgba(255,255,255,0.7),transparent),radial-gradient(1.7px 1.7px at 83% 9%,rgba(255,255,255,0.9),transparent),radial-gradient(1.1px 1.1px at 93% 24%,rgba(255,255,255,0.6),transparent),radial-gradient(1.3px 1.3px at 15% 45%,rgba(255,255,255,0.6),transparent),radial-gradient(1.2px 1.2px at 64% 40%,rgba(255,255,255,0.5),transparent),radial-gradient(1.4px 1.4px at 88% 48%,rgba(255,255,255,0.6),transparent),radial-gradient(1.1px 1.1px at 4% 60%,rgba(255,255,255,0.5),transparent),radial-gradient(1.0px 1.0px at 40% 52%,rgba(255,255,255,0.45),transparent),radial-gradient(1.2px 1.2px at 77% 62%,rgba(255,255,255,0.5),transparent),radial-gradient(1.0px 1.0px at 28% 70%,rgba(255,255,255,0.4),transparent),radial-gradient(1.3px 1.3px at 52% 66%,rgba(255,255,255,0.5),transparent),linear-gradient(180deg,#040818 0%,#0c1840 55%,#1b2a5e 100%)}',
+    '#nsm.m-building.bg-stars .st:after{background:none}',
+    '#nsm.m-building.bg-sapphire .st{background:linear-gradient(160deg,#0f3577 0%,#0a2250 55%,#030b1f 100%)}',
+    '#nsm.m-building.bg-sapphire .st:after{background:none}',
+    '#nsm.m-building.bg-wood .st{background:repeating-linear-gradient(45deg,rgba(232,196,120,.045) 0 2px,transparent 2px 34px),repeating-linear-gradient(-45deg,rgba(232,196,120,.045) 0 2px,transparent 2px 34px),radial-gradient(ellipse at 50% -10%,#5a2a1a 0%,#2a120b 55%,#170905 100%)}',
+    '#nsm.m-building.bg-wood .st:after{background:none}',
+    '#nsm.m-building.bg-blackgold .st{background:radial-gradient(ellipse at 50% 30%,#262626 0%,#0d0d0d 60%,#000 100%)}',
+    '#nsm.m-building.bg-blackgold .st:after{background:none}',
+    '#nsm.m-building.bg-blackgold .st:before{content:"";position:absolute;inset:22px;border:3px solid #c9a24e;border-radius:26px;box-shadow:inset 0 0 0 9px rgba(0,0,0,.6),inset 0 0 0 11px rgba(201,162,78,.45);pointer-events:none;z-index:1}',
     '#nsm-ph{position:fixed;inset:0;z-index:8999;display:none;background:#05070e;overflow:hidden}',
     '#nsm-ph .sl{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;transition:opacity 2.2s ease}',
     '#nsm-ph .sl.on{opacity:1}',
@@ -5623,8 +5638,9 @@ body.merkaz #nsf-slide.nsf-al::after{
     if(!day){ if(root && root.style.display!=="none"){ root.style.display="none"; document.documentElement.classList.remove("nsm-on"); } if(PH.el) photos(false); return; }
     css();
     if(!root){ root=document.createElement("div"); root.id="nsm"; document.body.appendChild(root); addEventListener("resize",scale); }
-    root.className="m-"+CFG.mode+(CFG.mode==="building"&&PH.imgs.length?" ph":"");
-    photos(CFG.mode==="building" && PH.imgs.length>0);
+    var usePh=CFG.mode==="building" && CFG.bg==="photos" && PH.imgs.length>0;
+    root.className="m-"+CFG.mode+(usePh?" ph":"")+(CFG.mode==="building"&&!usePh?" bg-"+(CFG.bg==="photos"?"night":CFG.bg):"");
+    photos(usePh);
     if(Date.now()-lastBuild>30000 || lastDay!==day.toDateString()+CFG.mode){
       lastBuild=Date.now(); lastDay=day.toDateString()+CFG.mode;
       var h=build(day); if(h!==lastSig){ lastSig=h; root.innerHTML=h; scale(); fitAll(); }
@@ -5639,6 +5655,10 @@ body.merkaz #nsf-slide.nsf-al::after{
     /* 4.66: תמונות רקע למסך שבת "כמו בבניינים" — אותן תמונות כמו במסכי הבניינים (sho_images), אחרת ברירת מחדל */
     var im=(Array.isArray(dc.sho_images)?dc.sho_images:[]).map(drv).filter(Boolean);
     PH.imgs=im.length?im:PH_DEF.slice(); PH.sec=(+dc.sho_sec>0?+dc.sho_sec:12); PH.sig="";
+    /* 4.67: סוג רקע — photos (ברירת מחדל) או רקע חלק: night/royal/emerald/stars/sapphire/wood/blackgold */
+    var BGK=["photos","night","royal","emerald","stars","sapphire","wood","blackgold"];
+    CFG.bg=BGK.indexOf(o.bg)>-1?o.bg:"photos";
+    var tb=(location.search.match(/[?&]shbg=([a-z]+)/i)||[])[1]; if(tb && BGK.indexOf(tb)>-1) CFG.bg=tb;   /* תצוגה מקדימה מהאדמין */
     var tm=(location.search.match(/[?&]shm=([a-z]+)/i)||[])[1]; if(tm) CFG.mode=tm;   /* בדיקה: ?test=shabbat&shm=shul */
     lastSig=""; lastDay="";
   }
