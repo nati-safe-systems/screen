@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.43 · 12.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.45 · 12.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,14 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.44: שיחה טלפונית → וואטסאפ. המרכזייה (וואן-קום) קוראת ל-?call=1&k=<call_key>&caller=<מספר>
+//     (אופציונלי: &wa=<מספר אחר שהמתקשר הקיש>). נייד שלא דיבר עם הבוט 30 יום (wa_call_days) מקבל
+//     הודעת וואטסאפ עם כפתורים. מחוץ לחלון 24 שעות — תבנית מאושרת (tpl_call) שנוצרת ונשלחת לאישור מהממשק.
+//     בלי משפחה/מנהל-על, בלי קווי (לא נייד), לא בשבת. הכול נשלט מהממשק (הגדרות ← שיחות טלפון).
+//     תפריט ללקוחות: "שאלות ומידע" (מצב ייעוץ חופשי, בלי לדחוף להצעת מחיר) + "תחומים נוספים".
+//   • 3.45: בלי צורך במרכזייה — הבוט קורא כל דקה את טבלת השיחות של ה-CRM (call_logs, שכבר מקבלת
+//     את השיחות מוואן-קום) ושולח הודעה לכל שיחה נכנסת חדשה. מפתח ה-CRM נשמר מהממשק (crm_key)
+//     או בסוד CRM_KEY. בהפעלה הראשונה רק מסמן איפה עומדים — לא שולח לשיחות ישנות.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -133,8 +141,11 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.43", VER_DATE = "12.12.26";
+const VER = "3.45", VER_DATE = "12.12.26";
 const VER_NEW = [
+  "שיחה טלפונית → וואטסאפ ישירות מה-CRM (בלי לשנות כלום במרכזייה)",
+  "שיחה טלפונית → הודעת וואטסאפ אוטומטית מהבוט (דרך המרכזייה), פעם ב-30 יום",
+  "בתפריט: \"שאלות ומידע\" — ייעוץ ושאלות בלי חובה להצעת מחיר",
   "\"כמה מערכות יחד\" — בחירה מרובה בלחצנים, ושאלון מסודר לכל מערכת",
   "סיכום לאישור הלקוח לפני שליחת הליד · כרטיס ליד מפורט עם דירוג חום ולוח זמנים",
   "עברית תקנית: כללי כתיבה + הגהה אוטומטית לכל תשובה לפני שליחה",
@@ -1373,7 +1384,8 @@ ${EN ? "" : HEB_RULES + "\n\n"}*סגנון:*
 - מקצוען שמבין עניין: תשובה טכנית נכונה, ממוקדת בשאלה, שמראה ערך ללקוח ("הקלטה מקומית = הצילומים אצלך, בלי מנוי ענן"). 2–6 שורות קצרות. *כוכביות* להדגשה. בלי טבלאות, בלי כותרות, בלי קישורים.
 - שאלה אחת בכל פעם. כששואלים שאלה שיש לה כמה תשובות אפשריות — שים אותן ב-choices (2–8 אפשרויות, עד 20 תווים כל אחת) ולא ברשימה בטקסט.
 
-*הכוונה עד ליד (העיקר):*
+${sess.faq ? `*מצב "שאלות ומידע":* הלקוח רוצה קודם להבין ולהתייעץ. ענה בצורה מקצועית ומפורטת יותר (עד 10 שורות), הסבר יתרונות וחסרונות, התאמה לצורך, מושגים ואביזרים — בשפה פשוטה. *אל* תתחיל שאלון ואל תדחוף להצעת מחיר. בסוף תשובה אפשר להציע choices: "שאלה נוספת" / "הצעת מחיר" / "תפריט". אם הלקוח מבקש הצעת מחיר — עובר להכוונה הרגילה למטה.
+` : ""}*הכוונה עד ליד (העיקר):*
 אחרי שעונים על שאלה — מכוונים בעדינות לפרטים, שאלה אחר שאלה, עם choices:
 • מצלמות: סוג הנכס (בית פרטי / דירה / עסק / בניין / מוסד) → כמה מצלמות (1–2 / 3–4 / 5–8 / 9+ / לא יודע) → פנים/חוץ/שניהם → יש מערכת קיימת? → צפייה מהנייד?
 • *אזעקה — חובה לפי הסדר הזה:*
@@ -1911,7 +1923,7 @@ async function saveLead(phone: string, L: Any, sess: Any) {
     urgency: L.timeline || L.urgency || null, photos: sess.photos ?? [], source: sess.src || "whatsapp", callback_pref: L.callback || null, status: "new" };
   await db("wa_leads", "POST", row, { Prefer: "return=minimal" }).catch((e) => console.error("lead", e));
   const K: Any = { quote: `💼 ליד חדש${L.priority ? " " + (PR[L.priority] ?? "") : ""} — הצעת מחיר`, service: "🛠️ קריאת שירות", info: "ℹ️ פנייה" };
-  const card = `${K[row.kind] ?? K.quote}${row.source === "site" ? " · 🌐 מהאתר" : ""}\n\n👤 ${row.name ?? "—"} · +${phone}\n📍 ${row.city ?? "—"}\n🏷️ ${row.topic ?? "—"}${row.urgency ? "\n⏱️ " + row.urgency : ""}\n\n${row.details ?? ""}${row.callback_pref ? "\n\n📞 נוח לחזור: " + row.callback_pref : ""}${row.photos.length ? "\n\n📎 " + row.photos.length + " קבצים מצורפים — בהודעות הבאות" : ""}`;
+  const card = `${K[row.kind] ?? K.quote}${row.source === "site" ? " · 🌐 מהאתר" : row.source === "call" ? " · 📞 אחרי שיחת טלפון" : ""}\n\n👤 ${row.name ?? "—"} · +${phone}\n📍 ${row.city ?? "—"}\n🏷️ ${row.topic ?? "—"}${row.urgency ? "\n⏱️ " + row.urgency : ""}\n\n${row.details ?? ""}${row.callback_pref ? "\n\n📞 נוח לחזור: " + row.callback_pref : ""}${row.photos.length ? "\n\n📎 " + row.photos.length + " קבצים מצורפים — בהודעות הבאות" : ""}`;
   for (const s of ALERT) {
     const sids = await send(s, card + `\n\n↩️ לענות ללקוח: החלק את ההודעה ימינה (השב), או כתוב *ענה 0${phone.replace(/^972/, "")} התשובה*`); for (const sid of sids) await db("wa_relay", "POST", { sid, phone }, { Prefer: "return=minimal" }).catch(() => {});
     /* 3.41: הקבצים עצמם — תמונה כתמונה, PDF כמסמך */
@@ -1971,8 +1983,10 @@ function greeting(who: Any, _profile: string, en = false) {
 function strangerMenu() {
   const D: Record<string, string> = { cams: "הקלטה מקומית, צפייה מהנייד", alarm: "כולל אישור לביטוח", intercom: "וידאו, קודנים, פתיחה מהנייד", smart: "תאורה, תריסים, מיזוג, שבת",
     net: "כיסוי מלא בבית ובעסק", audio: "סאונד, כריזה, קולנוע", signage: "בתי כנסת, בניינים, עסקים" };
-  return [...Object.entries(DOMAINS).map(([k, t]) => ({ k, t, d: D[k] ?? "" })),
+  return [{ k: "faq", t: "שאלות ומידע", d: "ייעוץ, מוצרים, אביזרים — בלי התחייבות" },
+    ...["cams", "alarm", "intercom", "smart"].map((k) => ({ k, t: DOMAINS[k], d: D[k] ?? "" })),
     { k: "multi", t: "כמה מערכות יחד", d: "למשל מצלמות + אזעקה + בית חכם" },
+    { k: "more", t: "תחומים נוספים", d: "רשתות ו-Wi-Fi, סאונד, שילוט דיגיטלי" },
     { k: "service", t: "תקלה / קריאת שירות", d: "ללקוחות קיימים" }, { k: "human", t: "שיחה עם נתי", d: "" }];
 }
 /* 3.43: בחירה מרובה — מסמנים אחת-אחת, הרשימה נשלחת מחדש עם ✓ */
@@ -2000,7 +2014,7 @@ function menuFor(who: Any) {
   M.push({ k: "human", t: "שיחה עם נתי", d: "", reply: "" });
   return M;
 }
-const MENU_EN: Any = { multi: "Several systems", update: "Update a screen", file: "Upload image or file", status: "Screens status", luach: "Zmanim & calendar", rem: "Reminders",
+const MENU_EN: Any = { faq: "Questions & info", more: "More services", menu: "Menu", multi: "Several systems", update: "Update a screen", file: "Upload image or file", status: "Screens status", luach: "Zmanim & calendar", rem: "Reminders",
   quote: "Quote / advice", service: "Report a problem", human: "Talk to Nati", cams: "Security cameras", alarm: "Alarm systems", intercom: "Intercom & access",
   smart: "Smart home", net: "Networks & Wi-Fi", audio: "Sound & home cinema", signage: "Digital signage" };
 async function sendMenu(to: string, M: Any[], en = false, head = "") {
@@ -2382,7 +2396,7 @@ async function handle(m: Any, profile: string) {
   const menu = menuFor(who);
   /* 3.36: בחירה מהתפריט — לחיצה על לחצן (m:...) או מספר */
   const bk = String(m.btn ?? "").startsWith("m:") ? String(m.btn).slice(2) : "";
-  const pick: Any = (bk ? menu.find((x: Any) => x.k === bk) ?? (DOMAINS[bk] ? { k: bk, t: DOMAINS[bk] } : null) : null) ??
+  const pick: Any = (bk ? menu.find((x: Any) => x.k === bk) ?? (DOMAINS[bk] ? { k: bk, t: DOMAINS[bk] } : ["faq", "more", "menu", "service", "multi"].includes(bk) ? { k: bk, t: bk } : null) : null) ??
     (sessOpen && S0.menu && /^\d{1,2}$/.test(clean) ? menu[Number(clean) - 1] ?? null : null);
   if (!who.isSuper && (/^(נציג|נציג אנושי|לדבר עם נציג|לדבר עם נתי|נתי|agent|human|person|representative)$/i.test(clean) || pick?.k === "human")) {
     sess.handoff = true; sess.handoff_at = new Date().toISOString(); sess.menu = false;
@@ -2406,8 +2420,17 @@ async function handle(m: Any, profile: string) {
     await say(phone, greeting(who, profile, EN));
   } else if (pick) {
     sess.menu = false; await putSess();
-    if (pick.k === "quote" || pick.k === "service" || DOMAINS[pick.k]) { sess.leadMode = true; sess.lead_sent = false; await putSess(); }
+    if (pick.k === "quote" || pick.k === "service" || DOMAINS[pick.k]) { sess.leadMode = true; sess.lead_sent = false; sess.faq = false; await putSess(); }
     if (pick.k === "status") { await say(phone, await screensStatus(who)); return; }
+    if (pick.k === "faq") {
+      sess.faq = true; sess.leadMode = false; await putSess();
+      await say(phone, EN ? "💬 Ask me anything about cameras, alarms, intercoms, smart home, networks or digital signage — products, accessories, what fits your needs. No commitment 🙂"
+        : "💬 אפשר לשאול אותי כל שאלה על מצלמות, אזעקות, אינטרקום, בית חכם, רשתות או שילוט דיגיטלי — מוצרים, אביזרים ומה מתאים לך. בלי שום התחייבות 🙂"); return;
+    }
+    if (pick.k === "more") {
+      await sendChoices(phone, EN ? "Which service?" : "באיזה תחום?", ["net", "audio", "signage"].map((k) => ({ id: "m:" + k, title: EN ? (MENU_EN[k] ?? k) : DOMAINS[k] })), EN ? "Choose" : "לבחירה"); return;
+    }
+    if (pick.k === "menu") { await sendMenu(phone, menu, EN); return; }
     if (pick.k === "multi") { sess.multi = { sel: [] }; sess.choices = multiTitles([]); await putSess(); await sendMulti(phone, [], EN); return; }
     if (pick.k === "luach" || pick.k === "quote" || pick.k === "service" || DOMAINS[pick.k]) { /* ממשיך לסוכן עם בקשה מלאה */ }
     else { await say(phone, pick.reply || "במה אפשר לעזור?"); return; }
@@ -2577,8 +2600,65 @@ function fromTwilio(p: URLSearchParams) {
 }
 
 
+/* ---------------- 3.44: שיחה נכנסת → וואטסאפ ---------------- */
+async function callHook(target: string, caller: string, test: boolean): Promise<{ sent: boolean; reason: string; to?: string; say?: string }> {
+  const p = normPhone(String(target ?? "").replace(/\D/g, "").replace(/^00/, ""));
+  if (!test && (await cfgStr("call_enabled", "1")).trim() === "0") return { sent: false, reason: "disabled" };
+  if (!/^9725\d{8}$/.test(p)) return { sent: false, reason: "not_mobile" };   // קווי / חסוי — אין וואטסאפ
+  if (!test && await holyNow().catch(() => false)) return { sent: false, reason: "shabbat" };
+  if (!test && (SUPER.includes(p) || (await cfgStr("wa_family", "")).split(",").map((x) => x.trim()).includes(p))) return { sent: false, reason: "family" };
+  const days = await cfgNum("wa_call_days", 30, 0, 365);
+  if (!test && days > 0) { const since = new Date(Date.now() - days * 864e5).toISOString(); const rec = await db(`wa_log?phone=eq.${p}&created_at=gte.${since}&select=id&limit=1`).catch(() => []); if (rec.length) return { sent: false, reason: "recent", to: p }; }
+  const note = caller && normPhone(caller) !== p ? ` (השיחה הגיעה מ-0${normPhone(caller).replace(/^972/, "")})` : "";
+  if (await inWindow(p)) {
+    await sendMenu(p, strangerMenu(), false, "שלום 👋 כאן *נתבוט* — העוזר החכם של נתי Safe מערכות.\nראינו שהתקשרת אלינו — אפשר להמשיך כאן בוואטסאפ, בלי להמתין 🙂");
+  } else {
+    const tpl = (await cfgStr("tpl_call", "")).trim();
+    if (!tpl) return { sent: false, reason: "no_template", to: p };
+    if (!(await sendTpl(p, tpl, {}))) return { sent: false, reason: "twilio_error", to: p };
+    await logMsg(null, p, null, "out", "[שיחה נכנסת → הודעת פתיחה מהבוט]" + note);
+  }
+  await touchSess(p, { src: "call", open: false }).catch(() => {});
+  return { sent: true, reason: "ok", to: p, say: "ברגעים אלו נשלחה אליך הודעת וואטסאפ מהבוט שלנו" };
+}
+
+/* ---------------- 3.45: שיחות מה-CRM (call_logs) ---------------- */
+const CRM_URL = (ENV("CRM_URL") || "https://lbaajlapgkdddsdlwavn.supabase.co").replace(/\/+$/, "");
+async function crmKey() { return ENV("CRM_KEY") || (await cfgStr("crm_key", "")).trim(); }
+async function crmCallRows(limit = 50) {
+  const key = await crmKey(); if (!key) throw new Error("חסר מפתח CRM");
+  const h = { apikey: key, Authorization: "Bearer " + key };
+  let r = await fetch(`${CRM_URL}/rest/v1/call_logs?select=*&order=created_at.desc&limit=${limit}`, { headers: h });
+  if (!r.ok) r = await fetch(`${CRM_URL}/rest/v1/call_logs?select=*&order=id.desc&limit=${limit}`, { headers: h });
+  if (!r.ok) throw new Error("CRM " + r.status + " " + clip(await r.text().catch(() => ""), 150));
+  return (await r.json()) as Any[];
+}
+const CALL_PH = ["caller", "caller_number", "caller_id", "from_number", "from", "phone", "phone_number", "src", "source_number", "number", "cli", "ani", "customer_phone"];
+function callPhone(x: Any) { for (const k of CALL_PH) { const v = String(x?.[k] ?? ""); if (v.replace(/\D/g, "").length >= 9) return v; } for (const [k, v] of Object.entries(x ?? {})) if (/phone|caller|from|number/i.test(k) && String(v ?? "").replace(/\D/g, "").length >= 9) return String(v); return ""; }
+function callInbound(x: Any) { const d = String(x?.direction ?? x?.type ?? x?.call_type ?? x?.dir ?? "").toLowerCase(); return !d || !/out|יוצא/.test(d); }
+const callTs = (x: Any) => String(x?.created_at ?? x?.started_at ?? x?.call_time ?? x?.time ?? "");
+async function runCrmCalls() {
+  if ((await cfgStr("call_enabled", "1")).trim() === "0" || !(await crmKey())) return 0;
+  const rows = await crmCallRows(50);
+  const key = (x: Any) => callTs(x) + "|" + String(x?.id ?? "");
+  const last = await cfgStr("crm_call_last", "");
+  if (!rows.length) return 0;
+  const newest = rows.map(key).sort().pop()!;
+  if (!last) { await cfgSet("crm_call_last", newest); return 0; }   // הפעלה ראשונה — לא שולחים לשיחות ישנות
+  const fresh = rows.filter((x) => key(x) > last && (!callTs(x) || Date.now() - new Date(callTs(x)).getTime() < 30 * 60e3)).sort((a, b) => key(a).localeCompare(key(b)));
+  await cfgSet("crm_call_last", newest);
+  let n = 0; const seen = new Set<string>();
+  for (const x of fresh) {
+    if (!callInbound(x)) continue;
+    const ph = normPhone(callPhone(x).replace(/\D/g, "")); if (!ph || seen.has(ph)) continue; seen.add(ph);
+    const r = await callHook(ph, "", false).catch((e) => ({ sent: false, reason: String(e) }));
+    if (r.sent) n++;
+  }
+  return n;
+}
+
 /* ---------------- 3.38: ממשק ניהול (bot.html) ---------------- */
-const CFG_KEYS = ["wa_hours", "wa_quiet", "wa_idle_min", "wa_idle_close_min", "wa_offline_min", "wa_balance_alert", "wa_min_cams", "wa_rem_follow", "wa_rem_gap_min", "google_review_url"];
+const CFG_KEYS = ["crm_key", "call_enabled", "wa_call_days", "wa_hours", "wa_quiet", "wa_idle_min", "wa_idle_close_min", "wa_offline_min", "wa_balance_alert", "wa_min_cams", "wa_rem_follow", "wa_rem_gap_min", "google_review_url"];
 const jcfg = async (k: string, d: Any) => { try { const v = JSON.parse(await cfgStr(k, "")); return v ?? d; } catch { return d; } };
 const csv = async (k: string) => (await cfgStr(k, "")).split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
 async function adminAudit(action: string, details: string, name = "") {
@@ -2602,7 +2682,8 @@ async function adminApi(b: Any) {
     const cfg: Record<string, string> = {}; for (const r of cfgRows) cfg[r.k] = String(r.v ?? "");
     let terminals: Any[] = []; try { terminals = (await fsTerminals()).map((t: Any) => ({ id: t.id, name: t.name, area: t.area ?? "", online: !!t.online })); } catch { /* */ }
     const remfu = await remFu();
-    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg,
+    let callKey = await cfgStr("call_key", ""); if (!callKey.trim()) { callKey = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join(""); await cfgSet("call_key", callKey); }
+    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, call: { key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, tpl: (await cfgStr("tpl_call", "")).trim() },
       family: await csv("wa_family"), ha_users: await csv("ha_users"), vocab: await vocab(),
       perms: await haScreenPerms(), hours: await jcfg("wa_user_hours", {}), fsmap: await fsMap(), last_err: await cfgStr("wa_last_err", ""),
       brain: brainRows, contacts, users, sites, screens, terminals, leads,
@@ -2704,6 +2785,27 @@ async function adminApi(b: Any) {
     await remFuSave((await remFu()).filter((f) => String(f.rid) !== String(b.id))); return { ok: true };
   }
   if (act === "lead_status") { await db(`wa_leads?id=eq.${enc(String(b.id))}`, "PATCH", { status: String(b.status ?? "new") }, { Prefer: "return=minimal" }); return { ok: true }; }
+  /* 3.44: תבנית הודעה לשיחה נכנסת — יצירה ושליחה לאישור WhatsApp, וסטטוס */
+  if (act === "call_tpl_create") {
+    const body = "שלום 👋 כאן *נתבוט* — העוזר החכם של נתי Safe מערכות.\nראינו שהתקשרת אלינו. אפשר להמשיך כאן בוואטסאפ, בלי להמתין:\n• פתיחת קריאת שירות\n• שאלות ומידע על מערכות ומוצרים\n• הצעת מחיר\n\nבחר מהכפתורים, או פשוט כתוב 🙂";
+    const nm = "nsf_call_welcome_" + Date.now().toString(36);
+    const r = await fetch("https://content.twilio.com/v1/Content", { method: "POST", headers: { Authorization: TW_AUTH, "Content-Type": "application/json" },
+      body: JSON.stringify({ friendly_name: nm, language: "he", types: { "twilio/quick-reply": { body, actions: [{ title: "קריאת שירות", id: "m:service" }, { title: "שאלות ומידע", id: "m:faq" }, { title: "הצעת מחיר", id: "m:menu" }] }, "twilio/text": { body } } }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok || !j?.sid) throw new Error("יצירת תבנית נכשלה: " + clip(JSON.stringify(j), 200));
+    const a = await fetch(`https://content.twilio.com/v1/Content/${j.sid}/ApprovalRequests/whatsapp`, { method: "POST", headers: { Authorization: TW_AUTH, "Content-Type": "application/json" }, body: JSON.stringify({ name: nm, category: "UTILITY" }) });
+    const aj = await a.json().catch(() => ({})); if (!a.ok) throw new Error("שליחה לאישור נכשלה: " + clip(JSON.stringify(aj), 200));
+    await cfgSet("tpl_call", j.sid); return { ok: true, sid: j.sid, status: aj?.status ?? "received" };
+  }
+  if (act === "call_tpl_status") {
+    const sid = (await cfgStr("tpl_call", "")).trim(); if (!sid) return { ok: true, status: "none" };
+    const r = await fetch(`https://content.twilio.com/v1/Content/${sid}/ApprovalRequests`, { headers: { Authorization: TW_AUTH } });
+    const j = await r.json().catch(() => ({})); return { ok: true, sid, status: j?.whatsapp?.status ?? "unknown", reason: j?.whatsapp?.rejection_reason ?? "" };
+  }
+  if (act === "crm_test") {
+    const rows = await crmCallRows(8);
+    return { ok: true, cols: Object.keys(rows[0] ?? {}), rows: rows.map((x) => ({ at: callTs(x), phone: callPhone(x), inbound: callInbound(x) })), started: !!(await cfgStr("crm_call_last", "")) };
+  }
+  if (act === "call_test") { return { ok: true, ...(await callHook(String(b.phone ?? ""), "", true)) }; }
   if (act === "balance") { const B = await twBalance(); return { ok: true, ...B, lim: Number(await cfgStr("wa_balance_alert", "10")) }; }
   throw new Error("פעולה לא מוכרת: " + act);
 }
@@ -2728,6 +2830,18 @@ Deno.serve(async (req) => {
     } catch (e) { return new Response(JSON.stringify({ ok: false, err: String(e) }), { status: 200, headers: CORS }); }
   }
   /* 3.38: ממשק ניהול — POST ?admin=1, גוף JSON (text/plain כדי לחסוך preflight) עם key */
+  /* 3.44: שיחה נכנסת מהמרכזייה → הודעת וואטסאפ */
+  if (new URL(req.url).searchParams.get("call") === "1") {
+    const q = new URL(req.url).searchParams; const P: Record<string, string> = {}; q.forEach((v, k) => P[k.toLowerCase()] = v);
+    if (req.method === "POST") { const t = await req.text().catch(() => ""); try { const j = JSON.parse(t); for (const k of Object.keys(j ?? {})) P[k.toLowerCase()] = String(j[k] ?? ""); } catch { new URLSearchParams(t).forEach((v, k) => P[k.toLowerCase()] = v); } }
+    const real = (await cfgStr("call_key", "")).trim();
+    if (!real || P.k !== real) return new Response(JSON.stringify({ ok: false, err: "key" }), { status: 403, headers: CORS });
+    const f = (ks: string[]) => ks.map((k) => P[k]).find((v) => v && /\d{9,}/.test(v.replace(/\D/g, ""))) ?? "";
+    const caller = f(["caller", "from", "callerid", "caller_id", "cid", "src", "ani", "phone", "number", "clid"]);
+    const alt = f(["wa", "to_wa", "digits", "dtmf", "target", "whatsapp"]);
+    const r = await callHook(alt || caller, alt ? caller : "", false).catch((e) => ({ sent: false, reason: String(e) }));
+    return new Response(JSON.stringify({ ok: true, ...r }), { status: 200, headers: CORS });
+  }
   if (new URL(req.url).searchParams.get("admin") === "1") {
     if (req.method === "OPTIONS") return new Response("", { status: 204, headers: { ...CORS, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type" } });
     let b: Any = {}; try { b = JSON.parse(await req.text()); } catch { /* */ }
@@ -2751,6 +2865,7 @@ Deno.serve(async (req) => {
     const i = await runIdle().catch((e) => { console.error("idle", e); return -1; });
     await dailySummary().catch((e) => console.error("daily", e));
     await runScreenWatch().catch((e) => console.error("screenwatch", e));
+    await runCrmCalls().catch((e) => console.error("crmcalls", e));
     if (ilNow().getMinutes() < 10) await balanceWatch().catch((e) => console.error("balwatch", e));
     return new Response(JSON.stringify({ sent: n, idle: i, after: a }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
