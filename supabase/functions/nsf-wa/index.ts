@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.45 · 12.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.46 · 12.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -130,6 +130,7 @@
 //   • 3.45: בלי צורך במרכזייה — הבוט קורא כל דקה את טבלת השיחות של ה-CRM (call_logs, שכבר מקבלת
 //     את השיחות מוואן-קום) ושולח הודעה לכל שיחה נכנסת חדשה. מפתח ה-CRM נשמר מהממשק (crm_key)
 //     או בסוד CRM_KEY. בהפעלה הראשונה רק מסמן איפה עומדים — לא שולח לשיחות ישנות.
+//   • 3.46: תמיכה במפתחות החדשים של Supabase (sb_publishable_...).
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -141,8 +142,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.45", VER_DATE = "12.12.26";
+const VER = "3.46", VER_DATE = "12.12.26";
 const VER_NEW = [
+  "חיבור ל-CRM עם המפתח החדש של Supabase (sb_publishable)",
   "שיחה טלפונית → וואטסאפ ישירות מה-CRM (בלי לשנות כלום במרכזייה)",
   "שיחה טלפונית → הודעת וואטסאפ אוטומטית מהבוט (דרך המרכזייה), פעם ב-30 יום",
   "בתפריט: \"שאלות ומידע\" — ייעוץ ושאלות בלי חובה להצעת מחיר",
@@ -2627,7 +2629,8 @@ const CRM_URL = (ENV("CRM_URL") || "https://lbaajlapgkdddsdlwavn.supabase.co").r
 async function crmKey() { return ENV("CRM_KEY") || (await cfgStr("crm_key", "")).trim(); }
 async function crmCallRows(limit = 50) {
   const key = await crmKey(); if (!key) throw new Error("חסר מפתח CRM");
-  const h = { apikey: key, Authorization: "Bearer " + key };
+  /* מפתחות חדשים (sb_publishable_ / sb_secret_) — רק בכותרת apikey; מפתח ישן (eyJ...) — גם Bearer */
+  const h: Record<string, string> = key.startsWith("sb_") ? { apikey: key } : { apikey: key, Authorization: "Bearer " + key };
   let r = await fetch(`${CRM_URL}/rest/v1/call_logs?select=*&order=created_at.desc&limit=${limit}`, { headers: h });
   if (!r.ok) r = await fetch(`${CRM_URL}/rest/v1/call_logs?select=*&order=id.desc&limit=${limit}`, { headers: h });
   if (!r.ok) throw new Error("CRM " + r.status + " " + clip(await r.text().catch(() => ""), 150));
