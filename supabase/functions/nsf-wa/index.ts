@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.37 · 12.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.38 · 12.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -105,6 +105,10 @@
 //     כל שעתיים (עד 2 פעמים; nsf_config wa_rem_follow / wa_rem_gap_min). "כן"/"בוצע" = סוגר הכל, בלי עוד תזכורות.
 //     "לא"/"עוד לא" = עוד תזכורת בעוד שעתיים. המעקב נשמר ב-nsf_config wa_remfu.
 //     זיכרון שיחה: הבוט רואה גם הודעות מהשעתיים שלפני תחילת השיחה (למשל תזכורת שהוא שלח).
+//   • 3.38: ממשק ניהול (bot.html) — POST ?admin=1 עם קוד הגישה של דף השיחות (chats_key):
+//     הגדרות, הרשאות לכל אדם/מסך (צ'קבוקסים + שעות פעילות), אנשי קשר/משפחה/שליטה בבית, מילון,
+//     מאגר ידע + "שאלות שהבוט למד" (הצעות מתשובות לפונים — לאישור ועריכה), תזכורות, לידים, חיבור FocSign.
+//     שעות פעילות למורשה (wa_user_hours): מחוץ לשעות — אין שינויים במסכים.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -116,8 +120,12 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.37", VER_DATE = "12.12.26";
+const VER = "3.38", VER_DATE = "12.12.26";
 const VER_NEW = [
+  "ממשק ניהול לבוט (bot.html): הגדרות, הרשאות בצ'קבוקסים, אנשי קשר, מאגר ידע, תזכורות, לידים ושיחות",
+  "הבוט שומר שאלות של לקוחות ואת התשובות שלו — לאישור ועריכה בממשק",
+  "שעות פעילות למורשה — מחוץ לשעות אין שינויים במסכים",
+  "\"את מי אתה מכיר?\" — הבוט רואה את כל המורשים, המשפחה ואנשי הקשר",
   "תזכורת עם מעקב: לחצנים \"בוצע / עוד לא\", תזכורת חוזרת כל שעתיים עד שעונים",
   "\"כן\" אחרי תזכורת = סגירה מלאה, בלי עוד תזכורות",
   "הבוט זוכר הודעות שהוא שלח לפני שהשיחה התחילה (למשל תזכורת)",
@@ -748,7 +756,7 @@ async function chatHistory(phone: string, current: string, from?: string) {
 /* ---------------- הסוכן ---------------- */
 async function agent(text: string, who: Any, file: { url: string; kind: string } | null, hist: string) {
   who.lastText = text;
-  if (who.isSuper) { who.haMap = await haScreenMap(); who.haPerms = await haScreenPerms(); }
+  if (who.isSuper) { who.haMap = await haScreenMap(); who.haPerms = await haScreenPerms(); if (who.people === undefined) who.people = await peopleText(who).catch(() => ""); }
   if (HA_URL && HA_TOKEN && who.fs === undefined) who.fs = await fsFor(who).catch(() => []);
   if (who.haUser && HA_URL && HA_TOKEN && who.ha === undefined) { try { who.ha = await haStates(); } catch (e) { who.ha = null; who.haErr = String((e as Error).message ?? e); } }
   if (!who.haUser && HA_URL && HA_TOKEN && who.scrHa === undefined) {
@@ -798,7 +806,7 @@ ${days.join("\n")}
 היעדים שהשולח מורשה אליהם (מפתח | סוג | שם | תפקיד):
 ${targetsList}
 
-היעד הנוכחי: ${cur ? `${cur.key} — ${cur.name}` : "לא נבחר"}${who.isSuper ? `
+${who.isSuper && who.people ? "*האנשים במערכת* (כשנתי שואל \"את מי אתה מכיר / מי מורשה / מי במשפחה\" — ענה מכאן, מסודר וקצר):\n" + who.people + "\n\n" : ""}היעד הנוכחי: ${cur ? `${cur.key} — ${cur.name}` : "לא נבחר"}${who.isSuper ? `
 מנהל-על עובד על הרבה דברים. היעד הנוכחי רלוונטי *רק* לבקשות שנוגעות למסך. בקשה שלא קשורה למסך (תזכורת, הודעה, שאלה, אנשי קשר, לימוד) — בלי לציין את שם היעד ובלי לקשר אליו. אם הבקשה על מסך אחר — switch_to.` : ""}
 ${file ? `השולח צירף ${file.kind === "pdf" ? "קובץ PDF" : "תמונה"} (הקובץ כבר נשמר אצלנו). אתה *כן* מקבל קבצים ומעלה אותם למסכים — לעולם אל תכתוב שאינך מקבל קבצים.
 - לפעולה שמשתמשת בקובץ הוסף "use_file": true.
@@ -986,6 +994,7 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
   const ids = C ? new Set([...C.rows, ...C.anns, ...C.spons, ...C.yahr].map((x: Any) => String(x.id))) : new Set();
   const rids = C ? new Set(C.rooms.map((r: Any) => String(r.id))) : new Set();
   const ops = (res.ops ?? []).filter((o: Any) => {
+    if (who.offHours && !REM_OPS.includes(o.op)) { who.permMsg = `שינויים ושליטה במסכים אפשריים רק בשעות ${who.offHours.replace("-", "–")}.`; return false; }
     if (HA_OPS.includes(o.op) && !who.haUser) { const e = (who.scrHa ?? []).find((x: Any) => x.entity_id === o.entity_id); const sv = String(o.service ?? "").split(".").pop()!;
       if (e && !e.perms.includes(svcPerm(sv))) who.permDenied = SCR_PERMS[svcPerm(sv)] ?? "הפעולה הזאת";
       return !!HA_URL && !!e && HA_SCREEN_SERVICES.includes(sv) && e.perms.includes(svcPerm(sv)); }
@@ -1242,7 +1251,29 @@ async function whoIs(phone: string, profile: string) {
   const family = !isSuper && (await cfgStr("wa_family", "")).split(",").map((x) => x.replace(/\D/g, "")).includes(phone);
   const haUser = isSuper || family || haList.includes(phone);
   if (haUser && !isSuper && !profile) { const ct = await db(`wa_contacts?phone=eq.${enc(phone)}&select=name`).catch(() => []); profile = ct[0]?.name || ""; }
-  return { phone, isSuper, family, haUser, targets, name: profile, org, cur: "", rems } as Any;
+  /* 3.38: שעות פעילות למורשה (מסכים) */
+  let offHours = "";
+  if (!isSuper && targets.length) { try { const H = JSON.parse(await cfgStr("wa_user_hours", "{}")) || {}; const h = String(H[phone] ?? ""); if (/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(h) && !inRange(h)) offHours = h; } catch { /* */ } }
+  return { phone, isSuper, family, haUser, targets, name: profile, org, cur: "", rems, offHours } as Any;
+}
+
+/* 3.38: רשימת האנשים למנהל-על — מורשים לפי יעד, משפחה, שליטה בבית, אנשי קשר */
+async function peopleText(who: Any) {
+  const [us, ct] = await Promise.all([db("wa_users?select=phone,name,role,active,site_id,screen_id").catch(() => []), db("wa_contacts?select=phone,name,note&limit=300").catch(() => [])]);
+  const fam = (await cfgStr("wa_family", "")).split(",").map((x) => x.trim()).filter(Boolean), ha = (await cfgStr("ha_users", "")).split(",").map((x) => x.trim()).filter(Boolean);
+  const nm = (p: string) => ct.find((c: Any) => c.phone === p)?.name || us.find((u: Any) => u.phone === p && u.name)?.name || "";
+  const d = (p: string) => "0" + String(p).replace(/^972/, "");
+  const by: Record<string, string[]> = {};
+  for (const u of us) { const k = u.site_id ? "site:" + u.site_id : "screen:" + u.screen_id; (by[tName(who, k)] ??= []).push(`${u.name || nm(u.phone) || "?"} ${d(u.phone)} (${u.role === "admin" ? "מנהל" : "עורך"}${u.active === false ? ", מושבת" : ""})`); }
+  return [`מורשים (${new Set(us.map((u: Any) => u.phone)).size}):`, ...Object.entries(by).map(([t, l]) => `• ${t}: ${l.join(", ")}`),
+    `משפחה: ${fam.map((p) => `${nm(p)} ${d(p)}`).join(", ") || "אין"}`,
+    `שליטה בבית: ${ha.map((p) => `${nm(p)} ${d(p)}`).join(", ") || "אין"}`,
+    `אנשי קשר (${ct.length}): ${ct.slice(0, 150).map((c: Any) => `${c.name || "?"} ${d(c.phone)}${c.note ? " (" + c.note + ")" : ""}`).join(", ") || "אין"}`].join("\n");
+}
+function inRange(r: string) {
+  const [a, b] = r.split("-").map((x) => { const [h, m] = x.split(":").map(Number); return h * 60 + (m || 0); });
+  const n = ilNow(), m = n.getHours() * 60 + n.getMinutes();
+  return a <= b ? (m >= a && m < b) : (m >= a || m < b);
 }
 
 /* ---------------- פונה לא מוכר — נציג העסק (3.36: מגודר, לחצנים, ליד) ---------------- */
@@ -1262,6 +1293,12 @@ const DOMAINS: Record<string, string> = { cams: "מצלמות אבטחה", alarm
 const OFF_TOPIC = (en: boolean) => en
   ? "That's outside what I can help with 🙏\nI only answer questions about security, networking and smart-home systems by Nati Safe Systems."
   : "זה לא בתחום שאני עונה עליו 🙏\nאני כאן רק לנושאי אבטחה, תקשורת ובית חכם של נתי Safe מערכות.";
+function isQuestion(t: string) {
+  t = String(t ?? "").trim(); if (Array.from(t).length < 8 || Array.from(t).length > 400) return false;
+  return /\?|？/.test(t) || /^(איך|מה|כמה|האם|למה|מתי|איפה|יש|אפשר|באיזה|איזה|איזו|מי|תוכל|אתם|מומלץ|עדיף|how|what|which|can|do you|is|are|why|when)\b/i.test(t);
+}
+/* בלי מספרי טלפון ומיילים במאגר */
+const scrub = (t: string) => String(t ?? "").replace(/\+?\d[\d\- ]{7,}\d/g, (x) => /0?52-?7171280|972527171280/.test(x.replace(/\s/g, "")) ? x : "[מספר]").replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, (x) => /natisafe/i.test(x) ? x : "[מייל]");
 async function stranger(phone: string, profile: string, text: string, hist: string, sess: Any = {}, img: { bytes: Uint8Array; mime: string } | null = null) {
   const know = await brain(["public"]);
   const EN = sess.lang === "en";
@@ -1350,6 +1387,8 @@ ${hist ? "\nהשיחה עד עכשיו:\n" + hist : ""}
     return;
   }
   const ch = asChoices(res.choices);
+  /* 3.38: שאלה אמיתית של לקוח + תשובה → הצעה למאגר (לא פעילה עד אישור בממשק) */
+  if (!img && isQuestion(text)) await db("wa_brain", "POST", { scope: "faq_suggest", active: false, title: clip(scrub(text), 300), body: clip(scrub(ans), 2000) }, { Prefer: "return=minimal" }).catch((e) => console.error("faq", e));
   if (ch.length && !res.lead?.ready) { await sendChoices(phone, ans, ch, EN ? "Choose" : "לבחירה"); await touchSess(phone, { choices: ch.map((x) => x.title) }); }
   else await say(phone, ans);
   if (res.lead?.ready && !sess.lead_sent) {
@@ -2354,7 +2393,7 @@ async function handle(m: Any, profile: string) {
       /* 3.36: שאלה עם אפשרויות → לחצנים */
       const ch = asChoices(r.choices);
       if (ch.length && out) { await sendChoices(phone, out, ch); await touchSess(phone, { choices: ch.map((x) => x.title) }); return; }
-      await say(phone, out || (who.permDenied ? `🔐 אין לך הרשאה ל${who.permDenied} במסך הזה. אפשר לבקש מנתי להוסיף.` : "לא הבנתי 🙁 אפשר לשאול על זמנים, מניינים, שבת ולוח עברי — או לבקש עדכון למסך."), key);
+      await say(phone, who.permMsg ? "🔐 " + who.permMsg : out || (who.permDenied ? `🔐 אין לך הרשאה ל${who.permDenied} במסך הזה. אפשר לבקש מנתי להוסיף.` : "לא הבנתי 🙁 אפשר לשאול על זמנים, מניינים, שבת ולוח עברי — או לבקש עדכון למסך."), key);
       return;
     }
     const lines = r.ops.map((o: Any) => (ADM_OPS.includes(o.op) || MSG_OPS.includes(o.op) || REM_OPS.includes(o.op) || HA_OPS.includes(o.op)) ? describeAdmin(o, who) : r.cur.kind === "screen" ? describeScreen(o, r.S) : describe(o, r.C)).join("\n\n");
@@ -2401,6 +2440,122 @@ function fromTwilio(p: URLSearchParams) {
 }
 
 
+/* ---------------- 3.38: ממשק ניהול (bot.html) ---------------- */
+const CFG_KEYS = ["wa_hours", "wa_quiet", "wa_idle_min", "wa_idle_close_min", "wa_offline_min", "wa_balance_alert", "wa_min_cams", "wa_rem_follow", "wa_rem_gap_min", "google_review_url"];
+const jcfg = async (k: string, d: Any) => { try { const v = JSON.parse(await cfgStr(k, "")); return v ?? d; } catch { return d; } };
+const csv = async (k: string) => (await cfgStr(k, "")).split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
+async function adminAudit(action: string, details: string, name = "") {
+  await db("nsf_audit", "POST", { source: "ממשק ניהול", who: "נתי", phone: SUPER[0] ?? null, target_kind: "bot", target_name: name || "נתבוט", action, details: clip(details, 1500) }, { Prefer: "return=minimal" }).catch(() => {});
+}
+async function adminApi(b: Any) {
+  const act = String(b.act ?? "");
+  const okPhone = (p: string) => /^972\d{8,9}$/.test(p);
+  if (act === "load") {
+    const safe = (p: Promise<Any>) => p.catch(() => []);
+    const [cfgRows, brainRows, contacts, users, sites, screens, rems, leads] = await Promise.all([
+      safe(db(`nsf_config?k=in.(${CFG_KEYS.join(",")})&select=k,v`)),
+      safe(db("wa_brain?select=*&order=id.desc&limit=2000")),
+      safe(db("wa_contacts?select=*&order=name")),
+      safe(db("wa_users?select=*")),
+      safe(db("sites?select=id,name&order=name")),
+      safe(db("screens?select=screen_id,building_name,site_id,purpose&order=building_name")),
+      safe(db("wa_reminders?active=eq.true&select=*&order=id")),
+      safe(db("wa_leads?select=*&order=id.desc&limit=200")),
+    ]);
+    const cfg: Record<string, string> = {}; for (const r of cfgRows) cfg[r.k] = String(r.v ?? "");
+    let terminals: Any[] = []; try { terminals = (await fsTerminals()).map((t: Any) => ({ id: t.id, name: t.name, area: t.area ?? "", online: !!t.online })); } catch { /* */ }
+    const remfu = await remFu();
+    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg,
+      family: await csv("wa_family"), ha_users: await csv("ha_users"), vocab: await vocab(),
+      perms: await haScreenPerms(), hours: await jcfg("wa_user_hours", {}), fsmap: await fsMap(), last_err: await cfgStr("wa_last_err", ""),
+      brain: brainRows, contacts, users, sites, screens, terminals, leads,
+      rems: rems.map((x: Any) => ({ ...x, when: remWhen(x), follow: remfu.find((f) => String(f.rid) === String(x.id)) ?? null })),
+      followups: remfu };
+  }
+  if (act === "cfg_save") {
+    const v = b.values ?? {}; const done: string[] = [];
+    for (const k of Object.keys(v)) if (CFG_KEYS.includes(k)) { await cfgSet(k, String(v[k] ?? "").trim() || " "); done.push(k); }
+    await adminAudit("הגדרות עודכנו", done.join(", ")); return { ok: true };
+  }
+  if (act === "list_save") {
+    if (!["wa_family", "ha_users"].includes(b.k)) throw new Error("רשימה לא מוכרת");
+    const v = [...new Set((b.v ?? []).map((x: string) => normPhone(String(x))).filter(okPhone))];
+    await cfgSet(b.k, v.join(",") || " "); await adminAudit(b.k === "wa_family" ? "משפחה עודכנה" : "שליטה בבית עודכנה", v.join(", ")); return { ok: true };
+  }
+  if (act === "vocab_save") { await cfgSet("wa_vocab", JSON.stringify((b.v ?? []).map((x: string) => String(x).trim()).filter(Boolean).slice(0, 400))); return { ok: true }; }
+  if (act === "brain_save") {
+    const row = { scope: String(b.scope || "public"), title: String(b.title ?? "").trim(), body: String(b.body ?? "").trim(), active: b.active !== false };
+    if (!row.body) throw new Error("חסר תוכן");
+    if (b.id) await db(`wa_brain?id=eq.${enc(String(b.id))}`, "PATCH", row, { Prefer: "return=minimal" });
+    else await db("wa_brain", "POST", row, { Prefer: "return=minimal" });
+    return { ok: true };
+  }
+  if (act === "brain_del") { await db(`wa_brain?id=eq.${enc(String(b.id))}`, "DELETE"); return { ok: true }; }
+  if (act === "brain_del_many") { const ids = (b.ids ?? []).map((x: Any) => enc(String(x))).filter(Boolean); if (ids.length) await db(`wa_brain?id=in.(${ids.join(",")})`, "DELETE"); return { ok: true }; }
+  if (act === "ai_polish") {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: MODEL, max_tokens: 900, system: `אתה כותב תשובות למאגר הידע של נתבוט — העוזר של נתי Safe מערכות בוואטסאפ.\n${BUSINESS_KB}\n\nכתוב תשובה מקצועית, נכונה טכנית ומשכנעת ללקוח, בעברית, 2–6 שורות קצרות, *כוכביות* להדגשה. בלי מחירים, בלי שמות לקוחות, בלי קישורים חוץ מ-natisafe.co.il, בלי להמציא. סיים בהכוונה עדינה להצעה מותאמת. החזר רק את התשובה.`,
+        messages: [{ role: "user", content: `שאלת הלקוח: ${String(b.q ?? "")}\n\nטיוטת תשובה / הערות של נתי:\n${String(b.a ?? "")}` }] }),
+    });
+    const j = await r.json(); if (!r.ok) throw new Error(j?.error?.message ?? "AI " + r.status);
+    return { ok: true, text: tidy((j.content ?? []).filter((c: Any) => c.type === "text").map((c: Any) => c.text).join("\n")) };
+  }
+  if (act === "contact_save") {
+    const ph = normPhone(String(b.phone ?? "")); if (!okPhone(ph)) throw new Error("מספר לא תקין");
+    if (b.old && normPhone(String(b.old)) !== ph) await db(`wa_contacts?phone=eq.${normPhone(String(b.old))}`, "DELETE").catch(() => {});
+    await db("wa_contacts", "POST", { phone: ph, name: String(b.name ?? "").trim() || null, note: String(b.note ?? "").trim() || null, updated_at: new Date().toISOString() }, { Prefer: "resolution=merge-duplicates,return=minimal" });
+    return { ok: true };
+  }
+  if (act === "contact_del") { await db(`wa_contacts?phone=eq.${normPhone(String(b.phone ?? ""))}`, "DELETE"); return { ok: true }; }
+  if (act === "user_save") {
+    const ph = normPhone(String(b.phone ?? "")); if (!okPhone(ph)) throw new Error("מספר לא תקין");
+    const [kind, id] = String(b.target ?? "").split(":"); if (!id || !["site", "screen"].includes(kind)) throw new Error("יעד לא תקין");
+    const col = kind === "site" ? "site_id" : "screen_id";
+    const ex = await db(`wa_users?phone=eq.${ph}&${col}=eq.${enc(id)}&select=*`).catch(() => []);
+    const row: Any = { name: String(b.name ?? "").trim() || null, role: b.role === "admin" ? "admin" : "editor", active: b.active !== false };
+    if (b.alerts === true || b.alerts === false) row.alerts = b.alerts;
+    if (ex.length) await db(`wa_users?phone=eq.${ph}&${col}=eq.${enc(id)}`, "PATCH", row, { Prefer: "return=minimal" });
+    else await db("wa_users", "POST", { phone: ph, [col]: id, ...row }, { Prefer: "return=minimal" });
+    await adminAudit(ex.length ? "הרשאה עודכנה" : "מורשה נוסף", `${row.name ?? ""} 0${ph.replace(/^972/, "")} · ${row.role === "admin" ? "מנהל" : "עורך"}${row.active ? "" : " · מושבת"}`, String(b.target_name ?? b.target));
+    let msg = "";
+    if (!ex.length && b.welcome) { const su = await whoIs(SUPER[0] ?? "", ""); msg = (await adminDone([{ op: "wa_add", phone: ph, name: row.name, role: row.role, target: b.target }], su)).join("\n"); }
+    return { ok: true, msg };
+  }
+  if (act === "user_del") {
+    const ph = normPhone(String(b.phone ?? "")); const [kind, id] = String(b.target ?? "").split(":"); const col = kind === "site" ? "site_id" : "screen_id";
+    await db(`wa_users?phone=eq.${ph}&${col}=eq.${enc(id)}`, "DELETE");
+    await adminAudit("הרשאה הוסרה", `0${ph.replace(/^972/, "")}`, String(b.target_name ?? b.target)); return { ok: true };
+  }
+  if (act === "person_save") {
+    const ph = normPhone(String(b.phone ?? "")); if (!okPhone(ph)) throw new Error("מספר לא תקין");
+    const row: Any = {}; if (b.name !== undefined) row.name = String(b.name).trim() || null; if (b.alerts === true || b.alerts === false) row.alerts = b.alerts;
+    if (Object.keys(row).length) await db(`wa_users?phone=eq.${ph}`, "PATCH", row, { Prefer: "return=minimal" });
+    if (b.hours !== undefined) { const H = await jcfg("wa_user_hours", {}); const h = String(b.hours ?? "").trim(); if (h) H[ph] = h; else delete H[ph]; await cfgSet("wa_user_hours", JSON.stringify(H)); }
+    return { ok: true };
+  }
+  if (act === "perms_save") {
+    const P = await haScreenPerms(); const ph = b.phone === "*" ? "*" : normPhone(String(b.phone ?? ""));
+    const perms = [...new Set((b.perms ?? []).filter((x: string) => x in SCR_PERMS))] as string[];
+    for (const sid of (b.sids ?? []).map(String)) { if (b.reset) delete P[`${ph}|${sid}`]; else P[`${ph}|${sid}`] = perms; }
+    await cfgSet("ha_screen_perms", JSON.stringify(P));
+    await adminAudit("הרשאות שליטה במסך", `${ph === "*" ? "כל המורשים" : "0" + ph.replace(/^972/, "")}: ${perms.map((k) => SCR_PERMS[k]).join(", ") || "ללא"}`, String(b.target_name ?? ""));
+    return { ok: true };
+  }
+  if (act === "fsmap_save") {
+    const m = await fsMap(); const sid = String(b.screen_id ?? ""); if (!sid) throw new Error("חסר מסך");
+    if (b.tid === null || b.tid === "" || b.tid === undefined) delete m[sid]; else m[sid] = Number(b.tid);
+    await cfgSet("focsign_map", JSON.stringify(m)); return { ok: true };
+  }
+  if (act === "rem_del") {
+    await db(`wa_reminders?id=eq.${enc(String(b.id))}`, "PATCH", { active: false }, { Prefer: "return=minimal" });
+    await remFuSave((await remFu()).filter((f) => String(f.rid) !== String(b.id))); return { ok: true };
+  }
+  if (act === "lead_status") { await db(`wa_leads?id=eq.${enc(String(b.id))}`, "PATCH", { status: String(b.status ?? "new") }, { Prefer: "return=minimal" }); return { ok: true }; }
+  if (act === "balance") { const B = await twBalance(); return { ok: true, ...B, lim: Number(await cfgStr("wa_balance_alert", "10")) }; }
+  throw new Error("פעולה לא מוכרת: " + act);
+}
+
 const EMPTY = () => new Response("<Response></Response>", { status: 200, headers: { "Content-Type": "text/xml" } });
 
 Deno.serve(async (req) => {
@@ -2419,6 +2574,15 @@ Deno.serve(async (req) => {
       const days = Math.min(365, Math.max(1, Number(new URL(req.url).searchParams.get("days") ?? 30) || 30));
       return new Response(JSON.stringify({ ok: true, list: await chatsList(days), err: await cfgStr("wa_last_err", "") }), { status: 200, headers: CORS });
     } catch (e) { return new Response(JSON.stringify({ ok: false, err: String(e) }), { status: 200, headers: CORS }); }
+  }
+  /* 3.38: ממשק ניהול — POST ?admin=1, גוף JSON (text/plain כדי לחסוך preflight) עם key */
+  if (new URL(req.url).searchParams.get("admin") === "1") {
+    if (req.method === "OPTIONS") return new Response("", { status: 204, headers: { ...CORS, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type" } });
+    let b: Any = {}; try { b = JSON.parse(await req.text()); } catch { /* */ }
+    const real = await cfgStr("chats_key", "");
+    if (!real || String(b.key ?? "") !== real) { await new Promise((x) => setTimeout(x, 800)); return new Response(JSON.stringify({ ok: false, err: "קוד גישה שגוי" }), { status: 403, headers: CORS }); }
+    try { return new Response(JSON.stringify(await adminApi(b)), { status: 200, headers: CORS }); }
+    catch (e) { return new Response(JSON.stringify({ ok: false, err: String((e as Error).message ?? e) }), { status: 200, headers: CORS }); }
   }
   const lq = new URL(req.url).searchParams.get("luach");
   if (lq !== null) {
