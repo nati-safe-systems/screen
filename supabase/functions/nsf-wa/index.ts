@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.36 · 12.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.37 · 12.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -101,6 +101,10 @@
 //     - תמלול מדויק: מילון מונחים ושמות (מותגים, אנשי קשר) + "תיקון שגוי=נכון" / "מילון" מהוואטסאפ.
 //     - כרטיס איש קשר (vCard) שנתי שולח → נשמר אוטומטית באנשי הקשר.
 //     - הוסר מהבוט: השכרת מצלמות לאירועים.
+//   • 3.37: תזכורת חד-פעמית עם מעקב — נשלחת עם לחצנים "בוצע / עוד לא"; בלי תשובה — תזכורת חוזרת
+//     כל שעתיים (עד 2 פעמים; nsf_config wa_rem_follow / wa_rem_gap_min). "כן"/"בוצע" = סוגר הכל, בלי עוד תזכורות.
+//     "לא"/"עוד לא" = עוד תזכורת בעוד שעתיים. המעקב נשמר ב-nsf_config wa_remfu.
+//     זיכרון שיחה: הבוט רואה גם הודעות מהשעתיים שלפני תחילת השיחה (למשל תזכורת שהוא שלח).
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -112,8 +116,11 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.36", VER_DATE = "12.12.26";
+const VER = "3.37", VER_DATE = "12.12.26";
 const VER_NEW = [
+  "תזכורת עם מעקב: לחצנים \"בוצע / עוד לא\", תזכורת חוזרת כל שעתיים עד שעונים",
+  "\"כן\" אחרי תזכורת = סגירה מלאה, בלי עוד תזכורות",
+  "הבוט זוכר הודעות שהוא שלח לפני שהשיחה התחילה (למשל תזכורת)",
   "לחצנים אמיתיים בוואטסאפ — תפריט, שאלות הכוונה ו\"כן/לא\"",
   "פונים לא מוכרים: רק תחומי העסק, מקצועי וקצר; שאלה לא קשורה → תשובה חותכת + תפריט",
   "הכוונה בלחצנים עד ליד מסודר · עבודות קטנות (1–2 מצלמות) נדחות בנימוס",
@@ -731,7 +738,8 @@ async function brain(scopes: string[]) {
 /* ---------------- זיכרון שיחה ---------------- */
 async function chatHistory(phone: string, current: string, from?: string) {
   let since = new Date(Date.now() - 8 * 3600e3).toISOString();
-  if (from && from > since) since = from;   /* 3.8: רק מתחילת השיחה הנוכחית */
+  /* 3.8 + 3.37: מתחילת השיחה הנוכחית, כולל שעתיים לפניה (תזכורת/הודעה יזומה שהבוט שלח) */
+  if (from) { const f2 = new Date(new Date(from).getTime() - 2 * 3600e3).toISOString(); if (f2 > since) since = f2; }
   const rows = await db(`wa_log?phone=eq.${enc(phone)}&created_at=gte.${since}&select=dir,body&order=id.desc&limit=15`).catch(() => []);
   if (rows[0]?.dir === "in" && rows[0]?.body === current) rows.shift();
   return rows.reverse().map((r: Any) => (r.dir === "in" ? "משתמש: " : "בוט: ") + clip(String(r.body ?? ""), 500)).join("\n");
@@ -836,7 +844,9 @@ ${who.isSuper ? `- חשוב: wa_add *רק* כשנתי אמר במפורש באי
 
 תזכורות (לא קשורות למסך — אין צורך ביעד):
 - "תזכיר לי כל שלישי ב-22:00 ..." → reminder_add (text, time HH:MM שעון ישראל, days: 0=ראשון 1=שני 2=שלישי 3=רביעי 4=חמישי 5=שישי 6=שבת).
-- חד-פעמית ("מחר ב-8", "ביום חמישי הקרוב") → reminder_add עם once: true ו-date (YYYY-MM-DD), בלי days.
+- חד-פעמית ("מחר ב-8", "ביום חמישי הקרוב") → reminder_add עם once: true ו-date (YYYY-MM-DD), בלי days — *תזכורת אחת בלבד*.
+  המערכת כבר שולחת לבד תזכורת חוזרת כל שעתיים עד שעונים "בוצע". אל תיצור תזכורות נוספות של "שעתיים אחרי" או "לוודא שבוצע".
+- "כן"/"בוצע" אחרי תזכורת — המערכת סוגרת אותה לבד; אל תשאל "על מה ענית".
 - "עד סוף החודש/עד פסח" → end_date (YYYY-MM-DD).
 - נמען: ברירת מחדל — השולח עצמו (בלי phone). ${who.isSuper ? "אתה מנהל-על: מותר גם לאחר — phone + name." : "מותר רק לעצמו. אם מבקשים לאחר — הסבר שרק מנהל-על יכול."}
 - שני זמנים שונים (שלישי 22:00 ורביעי 07:30) → שני reminder_add.
@@ -1132,12 +1142,38 @@ async function runReminders() {
     const got = await db(`wa_reminders?id=eq.${x.id}&or=(last_sent.is.null,last_sent.neq.${today})`, "PATCH",
       { last_sent: today, ...(x.once_date ? { active: false } : {}) }, { Prefer: "return=representation" });
     if (!got?.length) continue;
-    const text = `⏰ *תזכורת*\n\n${x.text}`;
-    const how = await reach(x.phone, text, TPL_REMINDER, { "1": clip(String(x.text).replace(/\s*\n\s*/g, " · "), 900) });
+    const how = await remSend(x.phone, x.id, String(x.text), false);
     if (!how) console.error("reminder not delivered (no window, no template)", x.id);
+    /* 3.37: חד-פעמית → מעקב עד "בוצע" */
+    if (x.once_date && how) {
+      const F = await remFu(); const gap = await cfgNum("wa_rem_gap_min", 120, 15, 720);
+      F.push({ rid: x.id, phone: x.phone, text: String(x.text), n: 0, max: await cfgNum("wa_rem_follow", 2, 0, 6), next: Date.now() + gap * 60e3, sent: Date.now() });
+      await remFuSave(F);
+    }
     sent++;
   }
+  /* 3.37: תזכורות חוזרות למי שלא ענה "בוצע" */
+  const F = await remFu(); let ch = false; const gap = await cfgNum("wa_rem_gap_min", 120, 15, 720);
+  const quiet = await quietNow();
+  for (const f of F) {
+    if (f.n >= f.max || Date.now() < f.next || quiet) continue;
+    f.n++; f.next = Date.now() + gap * 60e3; f.sent = Date.now(); ch = true;
+    await remSend(f.phone, f.rid, f.text, true).catch((e) => console.error("rem follow", e));
+    sent++;
+  }
+  const keep = F.filter((f) => f.n < f.max || Date.now() - f.sent < 12 * 3600e3);
+  if (ch || keep.length !== F.length) await remFuSave(keep);
   return sent;
+}
+/* 3.37: מעקב תזכורות — [{rid, phone, text, n, max, next, sent}] */
+type RemFu = { rid: number | string; phone: string; text: string; n: number; max: number; next: number; sent: number };
+async function remFu(): Promise<RemFu[]> { try { const v = JSON.parse(await cfgStr("wa_remfu", "[]")); return Array.isArray(v) ? v : []; } catch { return []; } }
+async function remFuSave(F: RemFu[]) { await cfgSet("wa_remfu", JSON.stringify(F.slice(-200))); }
+async function remSend(phone: string, rid: number | string, text: string, again: boolean) {
+  const body = `⏰ *${again ? "תזכורת חוזרת" : "תזכורת"}*\n\n${text}\n\n${again ? "כבר בוצע?" : "בוצע?"}`;
+  if (await inWindow(phone)) { await sendChoices(phone, body, [{ id: "rd:" + rid, title: "בוצע" }, { id: "rn:" + rid, title: "עוד לא" }]); return "free"; }
+  if (TPL_REMINDER && (await sendTpl(phone, TPL_REMINDER, { "1": clip(text.replace(/\s*\n\s*/g, " · "), 900) }))) { await logMsg(null, phone, null, "out", body); return "tpl"; }
+  return "";
 }
 async function cronOk(req: Request) {
   const k = req.headers.get("x-cron-key"); if (!k) return false;
@@ -1956,6 +1992,37 @@ async function handle(m: Any, profile: string) {
       if (!body) return;
       const how = await reach(rel, "👤 *נתי:*\n" + body, TPL_NOTICE, { "1": clip(body.replace(/\s*\n\s*/g, " "), 900) });
       await say(phone, how ? "↪️ נשלח ל-+" + rel + hoNote : "⚠️ לא נשלח — הלקוח מחוץ לחלון 24 שעות ואין תבנית.");
+      return;
+    }
+  }
+
+  /* ===== 3.37: תשובה לתזכורת — "בוצע"/"כן" סוגר הכל, "עוד לא" = עוד תזכורת בעוד שעתיים ===== */
+  {
+    const F = await remFu();
+    const btn = String(m.btn ?? "");
+    const bm = btn.match(/^r([dn]):(.+)$/);
+    const mine = F.filter((f) => f.phone === phone && Date.now() - f.sent < 12 * 3600e3).sort((a, b) => b.sent - a.sent);
+    const fu = bm ? F.find((f) => f.phone === phone && String(f.rid) === bm[2]) ?? null : mine[0] ?? null;
+    const yesR = /^(כן|כן כן|כן,? בוצע|בוצע|בוצע כבר|עשיתי|עשיתי את זה|סיימתי|טיפלתי|סגור|זכרתי|done|yes|👍|✅)$/i.test(clean);
+    const noR = /^(לא|עוד לא|לא עדיין|עדיין לא|not yet|no)$/i.test(clean);
+    const pendingNewer = !!st.pending?.ops && st.pending_at && fu && new Date(st.pending_at).getTime() > fu.sent;
+    /* "כן" בלי לחצן נחשב תשובה לתזכורת רק אם ההודעה האחרונה של הבוט הייתה התזכורת */
+    let lastIsRem = false;
+    if (!bm && fu && (yesR || noR)) { const lo = await db(`wa_log?phone=eq.${enc(phone)}&dir=eq.out&select=body&order=id.desc&limit=1`).catch(() => []); lastIsRem = /^⏰/.test(String(lo[0]?.body ?? "")); }
+    if ((bm && (bm[1] === "d" || bm[1] === "n")) || (fu && (yesR || noR) && lastIsRem && !pendingNewer)) {
+      const done = bm ? bm[1] === "d" : yesR;
+      if (!fu) { await say(phone, done ? "👍 מעולה." : "בסדר."); return; }
+      if (done) {
+        await remFuSave(F.filter((f) => f !== fu));
+        await db(`wa_reminders?id=eq.${enc(String(fu.rid))}&once_date=not.is.null`, "PATCH", { active: false }, { Prefer: "return=minimal" }).catch(() => {});
+        await say(phone, `👍 מעולה, סגרתי: «${clip(fu.text, 80)}». לא אזכיר שוב.`);
+      } else {
+        const gap = await cfgNum("wa_rem_gap_min", 120, 15, 720);
+        fu.next = Date.now() + gap * 60e3; fu.max = Math.max(fu.max, fu.n + 1);
+        await remFuSave(F);
+        await say(phone, `בסדר ⏰ אזכיר שוב בעוד ${gap === 120 ? "שעתיים" : gap === 60 ? "שעה" : gap > 60 ? (gap % 60 ? (gap / 60).toFixed(1) : gap / 60) + " שעות" : gap + " דקות"}.`);
+      }
+      await touchSess(phone, { open: true, last_in: new Date().toISOString(), started: st.sess?.open ? st.sess?.started : new Date().toISOString(), asked_at: null }).catch(() => {});
       return;
     }
   }
