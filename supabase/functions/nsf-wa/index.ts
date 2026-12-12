@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.50 · 12.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.51 · 12.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -137,6 +137,8 @@
 //     ההצעות הקודמות (בלי דגם → 2–3 אפשרויות בלחצנים), מוסיף אביזר נלווה, יוצר טיוטה ב-CRM ושולח סיכום
 //     + קישור. תיקונים בהקלטה ("תוריד מצלמה, תוסיף דיסק 4 טרה"). "שלח ללקוח" → קישור חתימה ללקוח מ-058.
 //     דורש סוד CRM_KEY (sb_secret). תבנית "הצעת מחיר מוכנה" נוצרת מהממשק (tpl_quote).
+//   • 3.51: חיפוש לקוח גמיש ב-CRM (כל מילה בנפרד, חלק מהשם, טלפון); "זה לקוח קיים" = חיפוש מחדש עם רשימה לבחירה;
+//     באמצע הצעה הבוט לא בורח לשיחה הכללית.
 //   • 3.50: הצעות מחיר — זיהוי רחב יותר ("הצעה", "הצעות", "להצעה"...), והבוט הכללי לא "רושם לקוחות" בדמיון.
 //   • 3.49: שליחת הצעה כשאין עדיין תבנית מאושרת — קישור wa.me עם ההודעה מוכנה (כמו הכפתור ב-CRM).
 //   • 3.48: תבנית שעוד לא אושרה — לא שולחים ומדווחים "ממתינה לאישור" (קודם Twilio "קיבל" והלקוח לא קיבל כלום).
@@ -151,8 +153,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.50", VER_DATE = "12.12.26";
+const VER = "3.51", VER_DATE = "12.12.26";
 const VER_NEW = [
+  "הצעות מחיר: חיפוש לקוח גמיש ב-CRM (חלק מהשם / טלפון), \"זה לקוח קיים\" = רשימה לבחירה",
   "הצעות מחיר: מזהה כל ניסוח של \"הצעה\" · תוקן: הבוט הכללי טען שרשם לקוח בלי גישה ל-CRM",
   "שליחת הצעה ללקוח שלא כתב לבוט: קישור שפותח וואטסאפ עם ההודעה מוכנה — רק ללחוץ שלח",
   "תוקן: בדיקה \"נשלחה\" כשהתבנית עוד לא אושרה — עכשיו מדווח שהיא ממתינה לאישור",
@@ -2830,22 +2833,33 @@ async function finishIfReady(phone: string, qd: Any, unmatched: string[] = []) {
   const tot = await saveQuoteToCrm(qd); await qdSave(phone, qd);
   await quoteSummary(phone, qd, tot, unmatched);
 }
+/* 3.51: חיפוש לקוח גמיש — כל מילה בנפרד (שם חלקי, סדר אחר, "עמותת..."), ודירוג לפי כמה מילים תאמו */
+async function searchClients(name: string, phoneDigits = "") {
+  const words = String(name ?? "").replace(/[,()*"'.]/g, " ").split(/\s+/).map((w) => w.trim()).filter((w) => w.length >= 2 && !/^(של|את|עם|לקוח|קיים|חדש|הלקוח)$/.test(w)).slice(0, 5);
+  const ors = [...words.map((w) => `full_name.ilike.*${w}*`), phoneDigits ? `phone.ilike.*${phoneDigits.slice(-9)}*` : ""].filter(Boolean);
+  if (!ors.length) return [];
+  const rows: Any[] = await crm(`clients?select=id,full_name,phone,city&or=(${encodeURIComponent(ors.join(","))})&limit=40`);
+  const score = (r: Any) => { const n = String(r.full_name ?? ""); let sc = words.filter((w) => n.includes(w)).length * 10; if (n.trim() === String(name).trim()) sc += 100; if (phoneDigits && String(r.phone ?? "").replace(/\D/g, "").endsWith(phoneDigits.slice(-9))) sc += 200; return sc; };
+  return rows.map((r) => ({ ...r, sc: score(r) })).filter((r) => r.sc > 0).sort((a, b) => b.sc - a.sc);
+}
+async function offerClients(phone: string, qd: Any, rows: Any[], head: string) {
+  await qdSave(phone, qd);
+  await sendChoices(phone, head, [...rows.slice(0, 8).map((r) => ({ id: "qc:" + r.id, title: clip(r.full_name, 24), desc: clip([r.city, r.phone].filter(Boolean).join(" · "), 72) })), { id: "qc:new", title: "➕ לקוח חדש" }], "לקוחות");
+}
 async function resolveClient(phone: string, qd: Any, c: Any) {
   if (!c || !(c.name || c.phone)) return false;
   const ph = c.phone ? normPhone(String(c.phone).replace(/\D/g, "")) : "";
   const local = ph ? "0" + ph.replace(/^972/, "") : "";
-  const ors = [c.name ? `full_name.ilike.*${String(c.name).replace(/[,()*]/g, " ").trim()}*` : "", local ? `phone.ilike.*${local.slice(-9)}*` : ""].filter(Boolean).join(",");
-  const rows: Any[] = await crm(`clients?select=id,full_name,phone,city&or=(${encodeURIComponent(ors)})&limit=6`).catch(() => []);
-  const exact = rows.filter((r) => (local && String(r.phone ?? "").replace(/\D/g, "").endsWith(local.slice(-9))) || String(r.full_name).trim() === String(c.name ?? "").trim());
-  if (exact.length === 1 || rows.length === 1) { const r = exact[0] ?? rows[0]; qd.client = { id: r.id, name: r.full_name, phone: r.phone ?? "" }; qd.newClient = null; await say(phone, `👤 לקוח קיים: *${r.full_name}*${r.city ? " · " + r.city : ""}${r.phone ? " · " + r.phone : ""}`); return false; }
-  qd.newClient = { name: c.name ?? "", phone: local, city: c.city ?? "", address: c.address ?? "" };
-  if (rows.length) {
-    await qdSave(phone, qd);
-    await sendChoices(phone, `👤 למי הכוונה?`, [...rows.slice(0, 5).map((r) => ({ id: "qc:" + r.id, title: clip(r.full_name, 24), desc: clip([r.city, r.phone].filter(Boolean).join(" · "), 72) })), { id: "qc:new", title: "➕ לקוח חדש" }], "לקוחות");
-    return true;
+  const rows = await searchClients(c.name ?? "", local);
+  const best = rows[0], second = rows[1];
+  if (best && (best.sc >= 100 || (!second && best.sc >= 10) || (second && best.sc >= second.sc + 10 && best.sc >= 20))) {
+    qd.client = { id: best.id, name: best.full_name, phone: best.phone ?? "" }; qd.newClient = null;
+    await say(phone, `👤 לקוח קיים: *${best.full_name}*${best.city ? " · " + best.city : ""}${best.phone ? " · " + best.phone : ""}`); return false;
   }
+  qd.newClient = { name: c.name ?? "", phone: local, city: c.city ?? "", address: c.address ?? "" };
+  if (rows.length) { await offerClients(phone, qd, rows, `👤 למי הכוונה?`); return true; }
   await qdSave(phone, qd);
-  await sendChoices(phone, `👤 לא מצאתי את "${c.name || local}" ב-CRM. להקים לקוח חדש?\n\nשם: *${qd.newClient.name || "—"}*\nטלפון: ${qd.newClient.phone || "—"}\nעיר: ${qd.newClient.city || "—"}\n\n(לתיקון — פשוט כתוב או הקלט את הפרטים הנכונים)`, [{ id: "qn:yes", title: "✅ כן, להקים" }, { id: "qn:cancel", title: "❌ בטל" }]);
+  await sendChoices(phone, `👤 לא מצאתי את "${c.name || local}" ב-CRM. להקים לקוח חדש?\n\nשם: *${qd.newClient.name || "—"}*\nטלפון: ${qd.newClient.phone || "—"}\nעיר: ${qd.newClient.city || "—"}\n\nאם זה לקוח קיים — כתוב את השם כמו שהוא רשום ב-CRM (או חלק ממנו), ואחפש שוב.`, [{ id: "qn:yes", title: "✅ כן, להקים" }, { id: "qn:cancel", title: "❌ בטל" }]);
   return true;
 }
 async function createClient(phone: string, qd: Any) {
@@ -2899,12 +2913,23 @@ async function quoteFlow(phone: string, text: string, btn: string, _sess: Any): 
     if (btn === "qn:cancel" || /^(בטל|ביטול) (הצעה|את ההצעה)$/.test(text.trim())) { await qdClear(phone); await say(phone, qd.quote_id ? "✗ יצאתי מההצעה. הטיוטה נשארה ב-CRM." : "✗ בוטל."); return true; }
     if (btn === "qs:done" || /^(השאר|תשאיר) (כ)?טיוטה$/.test(text.trim())) { await qdClear(phone); await say(phone, `💾 הטיוטה${qd.quote_number ? " #" + qd.quote_number : ""} שמורה ב-CRM.`); return true; }
     if (btn === "qs:send" || (qd.quote_id && /^(שלח|תשלח|שלח ללקוח|✅ שלח ללקוח|תשלח ללקוח)$/.test(text.trim()))) { await quoteSend(phone, qd); return true; }
+    if (!qd.client && /^[\d\- +]{9,}$/.test(text.trim())) { const rows = await searchClients("", text.replace(/\D/g, "")); if (rows.length) { await offerClients(phone, qd, rows, "👤 למי הכוונה?"); return true; } }
     const tp = text.match(/^טלפון\s+([\d\- +]{9,})$/);
     if (tp && qd.client) { const ph = "0" + normPhone(tp[1].replace(/\D/g, "")).replace(/^972/, ""); await crm(`clients?id=eq.${qd.client.id}`, "PATCH", { phone: ph, whatsapp_number: ph }, "return=minimal"); qd.client.phone = ph; if (qd.needPhone) { qd.needPhone = false; await quoteSend(phone, qd); } else { await qdSave(phone, qd); await say(phone, "📞 הטלפון עודכן."); } return true; }
 
+    /* 3.51: מחכים לבחירת לקוח — טקסט קצר = חיפוש מחדש ב-CRM ("פנים מאירים", "זה לקוח קיים") */
+    if (!qd.client && !trigger && Array.from(text).length <= 60) {
+      const prev = qd.newClient?.name ?? "";
+      const q = text.replace(/(לא )?לקוח (חדש|קיים)|זה |הוא |קיים|ב-?crm/gi, " ").trim() || prev;
+      const rows = q ? await searchClients(q) : [];
+      const all = rows.length || !prev ? rows : await searchClients(prev);
+      if (all.length === 1 && all[0].sc >= 10) { const r = all[0]; qd.client = { id: r.id, name: r.full_name, phone: r.phone ?? "" }; qd.newClient = null; await say(phone, `👤 לקוח קיים: *${r.full_name}*${r.city ? " · " + r.city : ""}`); await finishIfReady(phone, qd); return true; }
+      if (all.length) { await offerClients(phone, qd, all, `👤 מצאתי ב-CRM — למי הכוונה?`); return true; }
+      if (/קיים/.test(text) || !qd.newClient) { await qdSave(phone, qd); await say(phone, `🔎 לא מצאתי ב-CRM לקוח שמתאים ל"${q || prev}". כתוב את השם כמו שהוא רשום ב-CRM, או חלק ממנו (מילה אחת מספיקה), או את מספר הטלפון שלו.`); return true; }
+    }
     /* טקסט / הקלטה */
     const P = await quoteParse(text, qd);
-    if (P.intent === "other" && !trigger) return false;
+    if (P.intent === "other" && !trigger) { if (!qd.client) { await qdSave(phone, qd); await say(phone, "📄 אנחנו באמצע הצעת מחיר. לאיזה לקוח? (שם, חלק מהשם או טלפון) — או *בטל הצעה*."); return true; } return false; }
     if (P.intent === "cancel") { await qdClear(phone); await say(phone, qd.quote_id ? "✗ יצאתי מההצעה. הטיוטה נשארה ב-CRM." : "✗ בוטל."); return true; }
     if (P.intent === "send" && qd.quote_id) { await quoteSend(phone, qd); return true; }
     if (P.notes) qd.notes = [qd.notes, P.notes].filter(Boolean).join("\n");
