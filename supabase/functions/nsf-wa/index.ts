@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.41 · 12.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.42 · 12.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -115,6 +115,8 @@
 //     מוציא את דרישות הסוקר לרשימה מסודרת, מאשר מול הלקוח וממשיך. הדרישות נכנסות לכרטיס הליד.
 //   • 3.41: הקבצים עצמם מגיעים לנתי בוואטסאפ עם הליד — תמונות כתמונה, PDF (דוח סוקר) כמסמך.
 //     קובץ שהלקוח שולח אחרי שהליד כבר נשלח — מועבר לנתי מיד.
+//   • 3.42: עברית תקנית — כללי כתיבה ברורים בכל ההנחיות, ו"הגהה" אוטומטית לכל תשובת AI לפני שליחה
+//     (מודל מהיר: PROOF_MODEL, ברירת מחדל claude-haiku-5-5). אם ההגהה נכשלת — נשלח הטקסט המקורי.
 //
 // כל שינוי מוצג לאישור, ומבוצע רק אחרי "כן".
 // הגדרות: Verify JWT = כבוי. אבטחה: חתימת Twilio + רשימת מורשים.
@@ -126,8 +128,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.41", VER_DATE = "12.12.26";
+const VER = "3.42", VER_DATE = "12.12.26";
 const VER_NEW = [
+  "עברית תקנית: כללי כתיבה + הגהה אוטומטית לכל תשובה לפני שליחה",
   "הליד מגיע עם הקבצים עצמם — תמונות ו-PDF של דוח הסוקר, ישר בוואטסאפ",
   "אזעקה: הבוט מבקש דוח סוקר ביטוח, קורא אותו (PDF/צילום) ומוציא רשימת דרישות מסודרת לליד",
   "תוקן: לחיצה על לחצן העבירה את הבוט לאנגלית — עכשיו עונה בשפה שהלקוח כתב בה",
@@ -791,6 +794,8 @@ async function agent(text: string, who: Any, file: { url: string; kind: string }
     const system = `אתה "נתבוט" — העוזר החכם של נתי Safe מערכות, ומנהל את מערכת השילוט "נתי SAFE". כשמציגים את עצמך: "נתבוט · העוזר החכם של נתי Safe מערכות". אתה מדבר בוואטסאפ, בעברית, בחום ובקצרה, כמו מזכיר מקצועי ונעים.
 השולח: ${who.name || "משתמש"} · ${who.isSuper ? "מנהל-על (נתי, הבעלים — גישה לכל המערכת, כולל לימוד הבוט)" : who.family ? "בן/בת משפחה של נתי" : "מורשה"}.
 
+${HEB_RULES}
+
 *סגנון תשובה — חובה:*
 - עברית פשוטה וברורה. קצר: 1–3 שורות, אלא אם ביקשו במפורש פירוט.
 - לעולם לא לכתוב: entity_id, כתובות URL, קוד, JSON, שמות שירותים או פעולות באנגלית (turn_on, media_player וכו'). מכשיר = השם הידידותי שלו בעברית.
@@ -939,7 +944,10 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
       file = await designImage(des, who.phone); preview = file.url;
       if (!res.ops.length && !cur) res.question = res.question || "לאיזה מסך להעלות את העיצוב?";
     }
-    return { cur, C, S, preview, file, ...validate(res, who, cur, C, S, file, today) };
+    const v = validate(res, who, cur, C, S, file, today);
+    /* 3.42: הגהה לתשובות ארוכות (קצרות כמו "✅ בוצע" נשארות כמו שהן) */
+    if (v.answer) v.answer = await proof(v.answer); if (v.question) v.question = await proof(v.question);
+    return { cur, C, S, preview, file, ...v };
   }
   return { cur, C: null, S: null, preview: "", file, ops: [], answer: "", question: "לא הצלחתי להבין לאיזה בית כנסת או בניין הכוונה — אפשר לכתוב את השם?", choices: [] as string[], dropped: 0 };
 }
@@ -1285,6 +1293,33 @@ function inRange(r: string) {
   return a <= b ? (m >= a && m < b) : (m >= a || m < b);
 }
 
+/* ---------------- 3.42: עברית תקנית + הגהה ---------------- */
+const HEB_RULES = `*כתיבה בעברית — חובה:*
+- עברית תקנית, טבעית ושוטפת, כמו איש מקצוע ישראלי שכותב ללקוח. כל משפט שלם ונכון דקדוקית.
+- אחרי "בלי / כדי / אפשר / צריך / כדאי / חשוב" — שם פועל: "בלי *לשבור* קירות", "כדי *לתכנן*", "אפשר *לשלוח*". לעולם לא "בלי שוברים", "כדי מתכננים".
+- התאמה בין נושא לפועל במין ובמספר ("המערכת עובדת", "המצלמות מקליטות"), וזמן עקבי.
+- בלי תרגום מילולי מאנגלית, בלי סלנג, בלי מילים מומצאות, בלי ביטויים עקומים. אם משפט נשמע מוזר — לנסח אותו מחדש פשוט.
+- פנייה ניטרלית ומכבדת ("אפשר", "כדאי", "נשמח"), בלי צורות ציווי בוטות.
+- לכל היותר אימוג'י אחד בהודעה, בלי סימני קריאה כפולים.`;
+const PROOF_MODEL = ENV("PROOF_MODEL") || "claude-haiku-5-5";
+async function proof(t: string, en = false) {
+  t = String(t ?? "").trim(); if (Array.from(t).length < 30) return t;
+  try {
+    const c = new AbortController(); const tm = setTimeout(() => c.abort(), 12000);
+    const r = await fetch("https://api.anthropic.com/v1/messages", { signal: c.signal,
+      method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: PROOF_MODEL, max_tokens: 1500, temperature: 0,
+        system: en ? "You are a proofreader. Fix grammar, spelling and awkward phrasing in this WhatsApp message so it reads as natural, professional English. Keep the meaning, length, line breaks, *asterisks*, emojis and numbers exactly. Do not add or remove information. Return only the corrected message."
+          : "אתה מגיה עברית. תקן את ההודעה (וואטסאפ של עסק ללקוח) לעברית תקנית, טבעית ומקצועית: דקדוק, שם פועל במקום הנכון (\"בלי לשבור\" ולא \"בלי שוברים\"), התאמת מין ומספר, ניסוח עקום או מתורגם — לנסח מחדש בפשטות. שמור בדיוק על המשמעות, האורך, מעברי השורה, *הכוכביות*, האימוג'ים, המספרים, שמות המותגים והאנגלית שבתוכה. אל תוסיף ואל תוריד מידע. החזר רק את ההודעה המתוקנת.",
+        messages: [{ role: "user", content: t }] }),
+    });
+    clearTimeout(tm);
+    const j = await r.json(); if (!r.ok) { console.error("proof", j?.error?.message); return t; }
+    const o = (j.content ?? []).filter((x: Any) => x.type === "text").map((x: Any) => x.text).join("\n").trim();
+    return o && Array.from(o).length > Array.from(t).length * 0.6 && Array.from(o).length < Array.from(t).length * 1.6 ? o : t;
+  } catch (e) { console.error("proof", e); return t; }
+}
+
 /* ---------------- פונה לא מוכר — נציג העסק (3.36: מגודר, לחצנים, ליד) ---------------- */
 // ידע ציבורי בלבד על העסק. אין כאן שום מידע על לקוחות, מחירים, ספקים או מערכות פנימיות.
 const BUSINESS_KB = `נתי Safe מערכות — מתקין ויועץ מערכות מתח נמוך. אזור שירות: בית שמש, ירושלים והמרכז. טלפון: 052-7171280 · אתר: natisafe.co.il.
@@ -1327,7 +1362,7 @@ ${know.length ? "\nידע נוסף מהעסק (עדיפות עליונה):\n" + 
 5. בלי מחירים: "המחיר תלוי בהיקף ובציוד — נתי ייתן הצעה מסודרת". בלי התחייבויות, בלי זמנים, בלי להמציא.
 6. בלי ייעוץ בטיחותי מסוכן: לא לפתוח לוח חשמל, לא לנתק חיווט.
 
-*סגנון:*
+${EN ? "" : HEB_RULES + "\n\n"}*סגנון:*
 - מקצוען שמבין עניין: תשובה טכנית נכונה, ממוקדת בשאלה, שמראה ערך ללקוח ("הקלטה מקומית = הצילומים אצלך, בלי מנוי ענן"). 2–6 שורות קצרות. *כוכביות* להדגשה. בלי טבלאות, בלי כותרות, בלי קישורים.
 - שאלה אחת בכל פעם. כששואלים שאלה שיש לה כמה תשובות אפשריות — שים אותן ב-choices (2–8 אפשרויות, עד 20 תווים כל אחת) ולא ברשימה בטקסט.
 
@@ -1393,7 +1428,7 @@ ${hist ? "\nהשיחה עד עכשיו:\n" + hist : ""}
   const txtAns = (j?.content ?? []).filter((c: Any) => c.type === "text").map((c: Any) => c.text).join("\n").trim();
   /* 3.36: שאלה לא קשורה — תשובה קבועה וחותכת + תפריט */
   if (res.off_topic) { await sendMenu(phone, strangerMenu(), EN, OFF_TOPIC(EN)); await touchSess(phone, { menu: true, leadMode: false }); return; }
-  const ans = tidy(String(res.answer ?? "").trim() || txtAns, [], [reviewUrl]);
+  const ans = await proof(tidy(String(res.answer ?? "").trim() || txtAns, [], [reviewUrl]), EN);
   if (!ans) {
     if (!err) err = "תשובה ריקה מה-AI";
     console.error("stranger AI", err);
@@ -2537,12 +2572,27 @@ async function adminApi(b: Any) {
     else await db("wa_brain", "POST", row, { Prefer: "return=minimal" });
     return { ok: true };
   }
+  /* 3.42: הגהה לכל המאגר — בקבוצות של עד 30 (פריטים שכבר עברו הגהה מסומנים ב-proofed_ids) */
+  if (act === "brain_proof_all") {
+    const done = new Set(await jcfg("brain_proofed_ids", []) as Any[]);
+    const rows = (await db("wa_brain?select=id,body,scope&scope=neq.faq_suggest&order=id")).filter((r: Any) => !done.has(r.id));
+    const batch = rows.slice(0, 30); let changed = 0; const t0 = Date.now();
+    for (const r of batch) {
+      if (Date.now() - t0 > 100e3) break;
+      const en = !/[\u0590-\u05FF]/.test(String(r.body ?? ""));
+      const nb = await proof(String(r.body ?? ""), en);
+      if (nb && nb !== r.body) { await db(`wa_brain?id=eq.${r.id}`, "PATCH", { body: nb }, { Prefer: "return=minimal" }); changed++; }
+      done.add(r.id);
+    }
+    await cfgSet("brain_proofed_ids", JSON.stringify([...done]));
+    return { ok: true, changed, left: rows.filter((r: Any) => !done.has(r.id)).length };
+  }
   if (act === "brain_del") { await db(`wa_brain?id=eq.${enc(String(b.id))}`, "DELETE"); return { ok: true }; }
   if (act === "brain_del_many") { const ids = (b.ids ?? []).map((x: Any) => enc(String(x))).filter(Boolean); if (ids.length) await db(`wa_brain?id=in.(${ids.join(",")})`, "DELETE"); return { ok: true }; }
   if (act === "ai_polish") {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODEL, max_tokens: 900, system: `אתה כותב תשובות למאגר הידע של נתבוט — העוזר של נתי Safe מערכות בוואטסאפ.\n${BUSINESS_KB}\n\nכתוב תשובה מקצועית, נכונה טכנית ומשכנעת ללקוח, בעברית, 2–6 שורות קצרות, *כוכביות* להדגשה. בלי מחירים, בלי שמות לקוחות, בלי קישורים חוץ מ-natisafe.co.il, בלי להמציא. סיים בהכוונה עדינה להצעה מותאמת. החזר רק את התשובה.`,
+      body: JSON.stringify({ model: MODEL, max_tokens: 900, system: `אתה כותב תשובות למאגר הידע של נתבוט — העוזר של נתי Safe מערכות בוואטסאפ.\n${BUSINESS_KB}\n\n${HEB_RULES}\n\nכתוב תשובה מקצועית, נכונה טכנית ומשכנעת ללקוח, בעברית תקנית, 2–6 שורות קצרות, *כוכביות* להדגשה. בלי מחירים, בלי שמות לקוחות, בלי קישורים חוץ מ-natisafe.co.il, בלי להמציא. סיים בהכוונה עדינה להצעה מותאמת. החזר רק את התשובה.`,
         messages: [{ role: "user", content: `שאלת הלקוח: ${String(b.q ?? "")}\n\nטיוטת תשובה / הערות של נתי:\n${String(b.a ?? "")}` }] }),
     });
     const j = await r.json(); if (!r.ok) throw new Error(j?.error?.message ?? "AI " + r.status);
