@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.56 · 13.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.57 · 13.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -137,6 +137,7 @@
 //     ההצעות הקודמות (בלי דגם → 2–3 אפשרויות בלחצנים), מוסיף אביזר נלווה, יוצר טיוטה ב-CRM ושולח סיכום
 //     + קישור. תיקונים בהקלטה ("תוריד מצלמה, תוסיף דיסק 4 טרה"). "שלח ללקוח" → קישור חתימה ללקוח מ-058.
 //     דורש סוד CRM_KEY (sb_secret). תבנית "הצעת מחיר מוכנה" נוצרת מהממשק (tpl_quote).
+//   • 3.57: הבוט בודק כל 20 דקות את אישור התבניות ושולח לנתי הודעה כשוואטסאפ אישרו/דחו.
 //   • 3.56: כשהחיפוש באינטרנט נכשל — הסיבה נרשמת ב"תקלה אחרונה" בממשק (סקירה).
 //   • 3.55: הדרכות — נתי שולח לבוט סרטון עם כיתוב "הדרכה: <כותרת>" (או קישור), והוא נשמר. בתפריט ללקוחות:
 //     "הדרכות ותמיכה" → רשימת סרטונים; לקוח שמתאר בעיה מתאימה מקבל את הסרטון אוטומטית; "עדיין צריך עזרה" → קריאת שירות.
@@ -161,8 +162,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.56", VER_DATE = "13.12.26";
+const VER = "3.57", VER_DATE = "13.12.26";
 const VER_NEW = [
+  "הודעה אוטומטית אליך כשוואטסאפ מאשרים או דוחים תבנית",
   "הדרכות ותמיכה: שלח לבוט סרטון עם \"הדרכה: כותרת\" — והלקוחות יקבלו אותו מהתפריט או כשהם מתארים בעיה",
   "עוזר אישי: חיפוש באינטרנט — טיסות, נסיעות, מניינים, מסעדות — לך ולמשפחה",
   "רובד חדש: משפחה מורחבת (עוזר אישי בלי בית חכם ובלי לקוחות)",
@@ -2711,6 +2713,21 @@ async function tplApproved(key: string) {
   if (j?.whatsapp?.status === "approved") { await cfgSet(key + "_ok", sid); return sid; }
   return "";
 }
+/* 3.57: מעקב אישור תבניות — הודעה לנתי ברגע שוואטסאפ מאשרים / דוחים (בדיקה כל 20 דקות) */
+async function runTplWatch() {
+  const NM: Record<string, string> = { tpl_call: "הודעה למי שמתקשר", tpl_quote: "הצעת מחיר מוכנה" };
+  for (const k of Object.keys(NM)) {
+    const sid = (await cfgStr(k, "")).trim(); if (!sid) continue;
+    const r = await fetch(`https://content.twilio.com/v1/Content/${sid}/ApprovalRequests`, { headers: { Authorization: TW_AUTH } }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    const st = String(j?.whatsapp?.status ?? ""); if (!st) continue;
+    const prev = (await cfgStr(k + "_st", "")).trim();
+    if (st === prev) continue;
+    await cfgSet(k + "_st", st);
+    if (st === "approved") { await cfgSet(k + "_ok", sid); for (const a of ALERT) await send(a, `✅ וואטסאפ אישרו את התבנית "${NM[k]}" — מעכשיו הבוט שולח אותה לבד.`).catch(() => {}); }
+    else if (st === "rejected") for (const a of ALERT) await send(a, `❌ וואטסאפ דחו את התבנית "${NM[k]}"${j?.whatsapp?.rejection_reason ? ": " + j.whatsapp.rejection_reason : ""}.\nשלח לי (לקלוד) את הסיבה ואתקן את הנוסח.`).catch(() => {});
+  }
+}
 async function callHook(target: string, caller: string, test: boolean): Promise<{ sent: boolean; reason: string; to?: string; say?: string }> {
   const p = normPhone(String(target ?? "").replace(/\D/g, "").replace(/^00/, ""));
   if (!test && (await cfgStr("call_enabled", "1")).trim() === "0") return { sent: false, reason: "disabled" };
@@ -3275,6 +3292,7 @@ Deno.serve(async (req) => {
     await dailySummary().catch((e) => console.error("daily", e));
     await runScreenWatch().catch((e) => console.error("screenwatch", e));
     await runCrmCalls().catch((e) => console.error("crmcalls", e));
+    if (new Date().getMinutes() % 20 === 0) await runTplWatch().catch((e) => console.error("tplwatch", e));
     if (ilNow().getMinutes() < 10) await balanceWatch().catch((e) => console.error("balwatch", e));
     return new Response(JSON.stringify({ sent: n, idle: i, after: a }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
