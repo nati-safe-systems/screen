@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.9 · 13.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.10 · 13.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.9 · 13.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.10 · 13.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.9 · 13.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.10 · 13.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.9 · 13.12.26";
+const UI_VER = "v1.10 · 13.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -174,14 +174,14 @@ function sidsOf(key) { const [k, id] = key.split(":"); return k === "screen" ? [
 function permsFor(phone, sid) { const P = S.perms || {}; const k = [`${phone}|${sid}`, `${phone}|*`, `*|${sid}`, "*|*"].find((x) => P[x]); return { perms: k ? P[k] : ["volume"], src: k || "default" }; }
 
 /* ---------- ניווט ---------- */
-const TABS = [["home", "סקירה"], ["chats", "שיחות"], ["kb", "ידע ושאלות"], ["users", "הרשאות"], ["people", "אנשים"], ["screens", "מסכים"], ["rems", "תזכורות"], ["leads", "לידים"], ["settings", "הגדרות"]];
+const TABS = [["home", "סקירה"], ["chats", "שיחות"], ["kb", "ידע ושאלות"], ["tuts", "הדרכות"], ["users", "הרשאות"], ["people", "אנשים"], ["screens", "מסכים"], ["rems", "תזכורות"], ["leads", "לידים"], ["settings", "הגדרות"]];
 function render() {
   $("#verLbl").textContent = `ממשק ${UI_VER} · בוט ${S.ver} · ${S.ver_date}`;
   const sug = (S.brain || []).filter((b) => b.scope === "faq_suggest").length;
   const nl = (S.leads || []).filter((l) => (l.status || "new") === "new").length;
   const bd = { kb: sug, leads: nl };
   $("#nav").innerHTML = TABS.map(([k, t]) => `<button class="${TAB === k ? "on" : ""}" onclick="go('${k}')">${t}${bd[k] ? `<span class="bd">${bd[k]}</span>` : ""}</button>`).join("");
-  const f = { home, chats, kb, users, people, screens, rems, leads, settings }[TAB];
+  const f = { home, chats, kb, tuts, users, people, screens, rems, leads, settings }[TAB];
   $("#main").innerHTML = f ? f() : "";
   if (TAB === "chats") loadChats();
   if (TAB === "settings") { tplStatus(); qtplStatus(); }
@@ -191,7 +191,7 @@ function go(t) { TAB = t; window.scrollTo(0, 0); render(); }
 /* ---------- סקירה ---------- */
 function home() {
   const sug = (S.brain || []).filter((b) => b.scope === "faq_suggest").length;
-  const kb = (S.brain || []).filter((b) => b.scope !== "faq_suggest").length;
+  const kb = (S.brain || []).filter((b) => b.scope !== "faq_suggest" && b.scope !== "tutorial").length;
   const nl = (S.leads || []).filter((l) => (l.status || "new") === "new").length;
   const users = new Set((S.users || []).map((u) => u.phone)).size;
   return `<h2>שלום נתי 👋</h2>
@@ -242,7 +242,7 @@ function scopeName(s) { return SCOPES[s] || tgtName(s); }
 function kb() {
   const mode = SUB.kb || "sug";
   const sug = (S.brain || []).filter((b) => b.scope === "faq_suggest");
-  const base = (S.brain || []).filter((b) => b.scope !== "faq_suggest");
+  const base = (S.brain || []).filter((b) => b.scope !== "faq_suggest" && b.scope !== "tutorial");
   let h = `<div class="chips"><span class="chip ${mode === "sug" ? "on" : ""}" onclick="SUB.kb='sug';render()">שאלות שהבוט למד (${sug.length})</span><span class="chip ${mode === "base" ? "on" : ""}" onclick="SUB.kb='base';render()">מאגר הידע (${base.length})</span></div>`;
   if (mode === "sug") {
     h += `<div class="help">כאן נכנסות שאלות אמיתיות של לקוחות והתשובה שהבוט נתן. ערוך, לחץ <b>✨ שפר</b> אם רוצים ניסוח מקצועי יותר, ואז <b>✅ אשר</b> — מאותו רגע הבוט יענה ככה לכל הלקוחות. מה שלא מתאים — מחק.</div>`;
@@ -295,6 +295,28 @@ async function proofAll() {
   catch (e) { toast("❌ " + e.message, true); b.disabled = false; }
 }
 function approve(id) { act("brain_save", { id, scope: "public", title: $("#sq" + id).value, body: $("#sa" + id).value, active: true }, "אושר ✓ — הבוט יענה כך ללקוחות"); }
+
+/* ---------- הדרכות ---------- */
+function tutRows() { return (S.brain || []).filter((b) => b.scope === "tutorial").map((b) => { let j = {}; try { j = JSON.parse(b.body); } catch (e) {} return { ...b, url: j.url || "", kind: j.kind || "link", desc: j.desc || "" }; }); }
+function tuts() {
+  const T = tutRows();
+  let h = `<div class="help">🎬 <b>להוספת הדרכה:</b> שלח לבוט בוואטסאפ את הסרטון עם הכיתוב <b>הדרכה: הכותרת</b> (שורה שנייה = תיאור קצר). או כאן — קישור (יוטיוב, דרייב וכו').<br>לקוחות מקבלים את ההדרכות מ"הדרכות ותמיכה" בתפריט, וגם אוטומטית כשהם מתארים בעיה מתאימה.</div>
+  <div class="card"><h3>+ הדרכה מקישור</h3><label class="f">כותרת</label><input type="text" id="ntT" placeholder="איך מתחברים לאפליקציית Hik-Connect">
+  <label class="f">קישור</label><input type="text" id="ntU" dir="ltr" placeholder="https://youtu.be/...">
+  <label class="f">תיאור קצר <span class="tiny">(עוזר לבוט להתאים את ההדרכה לבעיה)</span></label><input type="text" id="ntD" placeholder="התחברות מחדש, שכחתי סיסמה, החלפת טלפון">
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn sm" onclick="addTut()">הוספה</button></div></div>`;
+  return h + (T.length ? T.map((t) => `<div class="card"><div class="row"><b class="grow">${t.kind === "video" ? "🎬" : "🔗"} ${esc(t.title)}</b>${t.active === false ? `<span class="tag r">כבוי</span>` : ""}</div>
+    ${t.desc ? `<div class="mut" style="margin-top:4px">${esc(t.desc)}</div>` : ""}
+    <div class="row" style="margin-top:10px"><a class="btn sec sm" href="${esc(t.url)}" target="_blank">צפייה</a><span class="grow"></span>
+    <label class="sw"><input type="checkbox" ${t.active !== false ? "checked" : ""} onchange="saveTut(${t.id},{active:this.checked})"><i></i>פעיל</label>
+    <button class="btn sec sm" onclick="editTut(${t.id})">✏️</button>
+    <button class="btn bad sm" onclick="if(confirm('למחוק את ההדרכה?'))act('brain_del',{id:${t.id}},'נמחקה')">✕</button></div></div>`).join("") : `<div class="card empty">אין עדיין הדרכות</div>`);
+}
+function addTut() { const t = $("#ntT").value.trim(), u = $("#ntU").value.trim(); if (!t || !/^https?:\/\//.test(u)) return toast("צריך כותרת וקישור", true);
+  act("brain_save", { scope: "tutorial", title: t, body: JSON.stringify({ url: u, kind: /\.(mp4|3gp|mov)(\?|$)/i.test(u) ? "video" : "link", desc: $("#ntD").value.trim() }), active: true }, "נוספה ✓"); }
+function saveTut(id, ch) { const t = tutRows().find((x) => x.id === id); if (!t) return; const n = { title: ch.title ?? t.title, url: t.url, kind: t.kind, desc: ch.desc ?? t.desc };
+  act("brain_save", { id, scope: "tutorial", title: n.title, body: JSON.stringify({ url: n.url, kind: n.kind, desc: n.desc }), active: ch.active ?? (t.active !== false) }, "נשמר ✓"); }
+function editTut(id) { const t = tutRows().find((x) => x.id === id); const ti = prompt("כותרת:", t.title); if (ti === null) return; const d = prompt("תיאור קצר:", t.desc); saveTut(id, { title: ti, desc: d ?? t.desc }); }
 
 /* ---------- הרשאות ---------- */
 function users() {

@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.54 · 13.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.55 · 13.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -137,6 +137,8 @@
 //     ההצעות הקודמות (בלי דגם → 2–3 אפשרויות בלחצנים), מוסיף אביזר נלווה, יוצר טיוטה ב-CRM ושולח סיכום
 //     + קישור. תיקונים בהקלטה ("תוריד מצלמה, תוסיף דיסק 4 טרה"). "שלח ללקוח" → קישור חתימה ללקוח מ-058.
 //     דורש סוד CRM_KEY (sb_secret). תבנית "הצעת מחיר מוכנה" נוצרת מהממשק (tpl_quote).
+//   • 3.55: הדרכות — נתי שולח לבוט סרטון עם כיתוב "הדרכה: <כותרת>" (או קישור), והוא נשמר. בתפריט ללקוחות:
+//     "הדרכות ותמיכה" → רשימת סרטונים; לקוח שמתאר בעיה מתאימה מקבל את הסרטון אוטומטית; "עדיין צריך עזרה" → קריאת שירות.
 //   • 3.54: אם חיפוש האינטרנט לא מופעל בחשבון Anthropic — הבוט ממשיך לעבוד בלעדיו (בלי שגיאה).
 //   • 3.53: עוזר אישי — חיפוש באינטרנט (טיסות, תחבורה, מניינים, משלוחים...) לנתי, למשפחה ולמשפחה מורחבת
 //     (רובד חדש: nsf_config wa_family2 — בלי בית חכם, בלי לקוחות). ציבור — ללא שינוי.
@@ -158,8 +160,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.54", VER_DATE = "13.12.26";
+const VER = "3.55", VER_DATE = "13.12.26";
 const VER_NEW = [
+  "הדרכות ותמיכה: שלח לבוט סרטון עם \"הדרכה: כותרת\" — והלקוחות יקבלו אותו מהתפריט או כשהם מתארים בעיה",
   "עוזר אישי: חיפוש באינטרנט — טיסות, נסיעות, מניינים, מסעדות — לך ולמשפחה",
   "רובד חדש: משפחה מורחבת (עוזר אישי בלי בית חכם ובלי לקוחות)",
   "הצעות מחיר: בחירת דגם במספר או בכתיבה/הקלטה חופשית, והאפשרויות מוצגות עם מחיר",
@@ -470,7 +473,7 @@ Rules: modest and respectful — no people's faces, no women, no crosses or non-
 
 /* ---------------- אחסון קבצים ---------------- */
 async function upload(site: string, bytes: Uint8Array, mime: string) {
-  const ext = mime.includes("pdf") ? "pdf" : mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+  const ext = mime.includes("pdf") ? "pdf" : mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : mime.includes("3gp") ? "3gp" : mime.startsWith("video/") ? "mp4" : "jpg";
   const path = `wa/${site}/${Date.now()}.${ext}`;
   const r = await fetch(`${SB_URL}/storage/v1/object/screen-media/${path}`, {
     method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": mime, "x-upsert": "true" }, body: bytes as unknown as BodyInit,
@@ -1352,6 +1355,26 @@ function inRange(r: string) {
   return a <= b ? (m >= a && m < b) : (m >= a || m < b);
 }
 
+/* ---------------- 3.55: הדרכות (סרטונים / קישורים) ---------------- */
+// נשמרות ב-wa_brain עם scope=tutorial; body = JSON {url, kind: video|link, desc}
+async function tutorials(): Promise<Any[]> {
+  const rows = await db("wa_brain?scope=eq.tutorial&active=eq.true&select=id,title,body&order=id.desc&limit=200").catch(() => []);
+  return rows.map((r: Any) => { let b: Any = {}; try { b = JSON.parse(r.body); } catch { b = { url: "", desc: r.body }; } return { id: r.id, title: r.title, ...b }; }).filter((t: Any) => t.url);
+}
+async function sendTutList(phone: string, en = false) {
+  const T = await tutorials();
+  if (!T.length) { await say(phone, en ? "Video guides are coming soon 🙂 Meanwhile, tell me what you need help with." : "סרטוני הדרכה יעלו בקרוב 🙂 בינתיים — כתוב לי במה צריך עזרה ואשתדל לעזור."); return; }
+  await sendChoices(phone, en ? "🎬 Which guide do you need? Pick from the list, or describe the problem in your own words:" : "🎬 איזו הדרכה צריך? בחר מהרשימה, או פשוט כתוב במילים שלך מה הבעיה:",
+    T.slice(0, 10).map((t) => ({ id: "tu:" + t.id, title: clip(t.title, 24), desc: clip(t.desc ?? "", 72) })), en ? "Guides" : "הדרכות");
+}
+async function sendTutorial(phone: string, id: string | number, en = false) {
+  const t = (await tutorials()).find((x) => String(x.id) === String(id));
+  if (!t) { await say(phone, en ? "I couldn't find that guide." : "לא מצאתי את ההדרכה הזאת."); return; }
+  if (t.kind === "video" || /\.(mp4|3gp|mov)(\?|$)/i.test(t.url)) await sendMedia(phone, t.url, `🎬 *${t.title}*${t.desc ? "\n" + t.desc : ""}`);
+  else await say(phone, `🎬 *${t.title}*${t.desc ? "\n" + t.desc : ""}\n${t.url}`);
+  await sendChoices(phone, en ? "Did that help?" : "זה עזר?", [{ id: "tf:ok", title: en ? "Yes, thanks" : "כן, תודה" }, { id: "tf:no:" + t.id, title: en ? "Still need help" : "עדיין צריך עזרה" }]);
+}
+
 /* ---------------- 3.42: עברית תקנית + הגהה ---------------- */
 const HEB_RULES = `*כתיבה בעברית — חובה:*
 - עברית תקנית, טבעית ושוטפת, כמו איש מקצוע ישראלי שכותב ללקוח. כל משפט שלם ונכון דקדוקית.
@@ -1407,6 +1430,7 @@ async function stranger(phone: string, profile: string, text: string, hist: stri
   const EN = sess.lang === "en";
   const reviewUrl = await cfgStr("google_review_url", "");
   const minCams = await cfgNum("wa_min_cams", 3, 1, 20);
+  const TUT = await tutorials();
   const system = `אתה "נתבוט" — הנציג הדיגיטלי של "נתי Safe מערכות" בוואטסאפ. כשמציגים את עצמך: "נתבוט · העוזר החכם של נתי Safe מערכות".
 אתה מדבר עם פונה מהציבור (לא מוכר במערכת). ${EN ? "The user writes in English — answer in English, and write the choices in English." : "*ענה רק בעברית* — גם הטקסט וגם האפשרויות (choices). גם אם בהיסטוריה יש אנגלית."}
 
@@ -1426,7 +1450,7 @@ ${EN ? "" : HEB_RULES + "\n\n"}*סגנון:*
 - שאלה אחת בכל פעם. כששואלים שאלה שיש לה כמה תשובות אפשריות — שים אותן ב-choices (2–8 אפשרויות, עד 20 תווים כל אחת) ולא ברשימה בטקסט.
 
 ${sess.faq ? `*מצב "שאלות ומידע":* הלקוח רוצה קודם להבין ולהתייעץ. ענה בצורה מקצועית ומפורטת יותר (עד 10 שורות), הסבר יתרונות וחסרונות, התאמה לצורך, מושגים ואביזרים — בשפה פשוטה. *אל* תתחיל שאלון ואל תדחוף להצעת מחיר. בסוף תשובה אפשר להציע choices: "שאלה נוספת" / "הצעת מחיר" / "תפריט". אם הלקוח מבקש הצעת מחיר — עובר להכוונה הרגילה למטה.
-` : ""}*הכוונה עד ליד (העיקר):*
+` : ""}${TUT.length ? `*הדרכות וידאו קיימות* (אם הבעיה של הלקוח מתאימה לאחת — ענה במשפט קצר והחזר tutorial עם המספר שלה; הסרטון יישלח אוטומטית):\n${TUT.map((t: Any) => `${t.id}. ${t.title}${t.desc ? " — " + t.desc : ""}`).join("\n")}\n` : ""}*הכוונה עד ליד (העיקר):*
 אחרי שעונים על שאלה — מכוונים בעדינות לפרטים, שאלה אחר שאלה, עם choices:
 • מצלמות: סוג הנכס (בית פרטי / דירה / עסק / בניין / מוסד) → כמה מצלמות (1–2 / 3–4 / 5–8 / 9+ / לא יודע) → פנים/חוץ/שניהם → יש מערכת קיימת? → צפייה מהנייד?
 • *אזעקה — חובה לפי הסדר הזה:*
@@ -1473,6 +1497,7 @@ ${hist ? "\nהשיחה עד עכשיו:\n" + hist : ""}
     choices: { type: "array", items: { type: "string" }, description: "אפשרויות תשובה ללחצנים — 2 עד 8, עד 20 תווים כל אחת" },
     off_topic: { type: "boolean" }, decline: { type: "boolean" },
     survey: { type: "string", description: "דרישות סוקר הביטוח שהוצאו מהדוח — רשימה מסודרת" },
+    tutorial: { type: "integer", description: "מספר הדרכת וידאו לשלוח ללקוח" },
     lead: { type: "object", properties: { ready: { type: "boolean" }, kind: { type: "string", enum: ["quote", "service", "info"] }, name: { type: "string" }, city: { type: "string" },
       topic: { type: "string" }, details: { type: "string" }, urgency: { type: "string" }, callback: { type: "string" },
       systems: { type: "array", items: { type: "string" } }, property: { type: "string" }, timeline: { type: "string" },
@@ -1523,6 +1548,7 @@ ${hist ? "\nהשיחה עד עכשיו:\n" + hist : ""}
   const ch = asChoices(res.choices);
   /* 3.38: שאלה אמיתית של לקוח + תשובה → הצעה למאגר (לא פעילה עד אישור בממשק) */
   if (!img && isQuestion(text)) await db("wa_brain", "POST", { scope: "faq_suggest", active: false, title: clip(scrub(text), 300), body: clip(scrub(ans), 2000) }, { Prefer: "return=minimal" }).catch((e) => console.error("faq", e));
+  if (res.tutorial && TUT.some((t: Any) => t.id === res.tutorial)) { await say(phone, ans); await sendTutorial(phone, res.tutorial, EN); return; }
   if (ch.length && !res.lead?.ready) { await sendChoices(phone, ans, ch, EN ? "Choose" : "לבחירה"); await touchSess(phone, { choices: ch.map((x) => x.title) }); }
   else await say(phone, ans);
   if (res.lead?.ready && !sess.lead_sent) {
@@ -2028,6 +2054,7 @@ function strangerMenu() {
     ...["cams", "alarm", "intercom", "smart"].map((k) => ({ k, t: DOMAINS[k], d: D[k] ?? "" })),
     { k: "multi", t: "כמה מערכות יחד", d: "למשל מצלמות + אזעקה + בית חכם" },
     { k: "more", t: "תחומים נוספים", d: "רשתות ו-Wi-Fi, סאונד, שילוט דיגיטלי" },
+    { k: "tut", t: "הדרכות ותמיכה", d: "סרטונים: איך מתחברים, שכחתי סיסמה ועוד" },
     { k: "service", t: "תקלה / קריאת שירות", d: "ללקוחות קיימים" }, { k: "human", t: "שיחה עם נתי", d: "" }];
 }
 /* 3.43: בחירה מרובה — מסמנים אחת-אחת, הרשימה נשלחת מחדש עם ✓ */
@@ -2055,7 +2082,7 @@ function menuFor(who: Any) {
   M.push({ k: "human", t: "שיחה עם נתי", d: "", reply: "" });
   return M;
 }
-const MENU_EN: Any = { faq: "Questions & info", more: "More services", menu: "Menu", multi: "Several systems", update: "Update a screen", file: "Upload image or file", status: "Screens status", luach: "Zmanim & calendar", rem: "Reminders",
+const MENU_EN: Any = { tut: "Guides & support", faq: "Questions & info", more: "More services", menu: "Menu", multi: "Several systems", update: "Update a screen", file: "Upload image or file", status: "Screens status", luach: "Zmanim & calendar", rem: "Reminders",
   quote: "Quote / advice", service: "Report a problem", human: "Talk to Nati", cams: "Security cameras", alarm: "Alarm systems", intercom: "Intercom & access",
   smart: "Smart home", net: "Networks & Wi-Fi", audio: "Sound & home cinema", signage: "Digital signage" };
 async function sendMenu(to: string, M: Any[], en = false, head = "") {
@@ -2237,6 +2264,22 @@ async function handle(m: Any, profile: string) {
   const shm = clean.match(/^שיחה\s+(?:עם\s+)?\+?([\d\- ]{9,15})$/);
   if (who.isSuper && shm) { await say(phone, await threadText(normPhone(shm[1].replace(/\D/g, "")))); return; }
 
+  /* ===== 3.55: הדרכה חדשה מנתי — סרטון עם כיתוב "הדרכה: כותרת" או "הדרכה: כותרת <קישור>" ===== */
+  {
+    const tm = clean.match(/^הדרכה\s*[:\-–]?\s*([\s\S]+)$/);
+    const isVid = !!m.media?.url && /^video\//i.test(String(m.media.mime));
+    const link = tm ? (tm[1].match(/https?:\/\/\S+/) ?? [""])[0] : "";
+    if (who.isSuper && tm && (isVid || link)) {
+      try {
+        const [title, ...rest] = tm[1].replace(link, "").trim().split(/\n/);
+        let url = link, kind = "link";
+        if (isVid) { const f = await media(m.media.url, m.media.mime); url = await upload("tutorials", f.bytes, f.mime); kind = "video"; }
+        await db("wa_brain", "POST", { scope: "tutorial", active: true, title: clip(title.trim() || "הדרכה", 120), body: JSON.stringify({ url, kind, desc: rest.join(" ").trim() }) }, { Prefer: "return=minimal" });
+        await say(phone, `🎬 נשמרה הדרכה: *${title.trim() || "הדרכה"}*\nלקוחות יקבלו אותה מ"הדרכות ותמיכה" בתפריט, וגם כשהם מתארים בעיה מתאימה. עריכה ומחיקה — בממשק הניהול.`);
+      } catch (e) { await say(phone, "❌ " + String((e as Error).message ?? e)); }
+      return;
+    }
+  }
   /* ===== 3.36: כרטיס איש קשר (vCard) מנתי → אנשי קשר ===== */
   if (who.isSuper && m.media?.url && /vcard|x-vcard|directory/i.test(String(m.media.mime))) {
     try {
@@ -2414,6 +2457,19 @@ async function handle(m: Any, profile: string) {
     if (/^(לא|לא תודה|לא צריך|סיימתי|זהו|ביי|תודה|no|no thanks|bye|thanks)$/i.test(clean)) { await closeSess(phone, sess, "הלקוח סיים", true); return; }
     if (/^(כן|כן כן|כן תודה|עדיין|אני כאן|כאן|yes|yes please|still here)$/i.test(clean)) { await putSess(); await say(phone, EN ? "Great 🙂 let's continue. How can I help?" : "מעולה 🙂 ממשיכים. במה אפשר לעזור?"); return; }
   }
+  /* ===== 3.55: הדרכות — לחיצה על הדרכה / "זה עזר?" ===== */
+  {
+    const tb = String(m.btn ?? "");
+    if (tb.startsWith("tu:")) { await putSess(); await sendTutorial(phone, tb.slice(3), EN); return; }
+    if (tb === "tf:ok") { await putSess(); await say(phone, EN ? "Great 🙂 I'm here if you need anything else." : "מעולה 🙂 אני כאן אם צריך עוד משהו."); return; }
+    if (tb.startsWith("tf:no")) {
+      const t = (await tutorials()).find((x) => String(x.id) === tb.split(":")[2]);
+      sess.leadMode = true; sess.lead_sent = false; sess.faq = false; await putSess();
+      await typing(m.id);
+      await stranger(phone, profile, (EN ? "I watched the guide and still have a problem" : "צפיתי בהדרכה ועדיין יש לי בעיה") + (t ? ` (${t.title})` : ""), await chatHistory(phone, m.text?.body || m.type, sess.started), sess);
+      return;
+    }
+  }
   /* ===== 3.43: בחירה מרובה של מערכות ===== */
   {
     const ms = String(m.btn ?? "").startsWith("ms:") ? String(m.btn).slice(3) : "";
@@ -2437,7 +2493,7 @@ async function handle(m: Any, profile: string) {
   const menu = menuFor(who);
   /* 3.36: בחירה מהתפריט — לחיצה על לחצן (m:...) או מספר */
   const bk = String(m.btn ?? "").startsWith("m:") ? String(m.btn).slice(2) : "";
-  const pick: Any = (bk ? menu.find((x: Any) => x.k === bk) ?? (DOMAINS[bk] ? { k: bk, t: DOMAINS[bk] } : ["faq", "more", "menu", "service", "multi"].includes(bk) ? { k: bk, t: bk } : null) : null) ??
+  const pick: Any = (bk ? menu.find((x: Any) => x.k === bk) ?? (DOMAINS[bk] ? { k: bk, t: DOMAINS[bk] } : ["faq", "more", "menu", "service", "multi", "tut"].includes(bk) ? { k: bk, t: bk } : null) : null) ??
     (sessOpen && S0.menu && /^\d{1,2}$/.test(clean) ? menu[Number(clean) - 1] ?? null : null);
   if (!who.isSuper && (/^(נציג|נציג אנושי|לדבר עם נציג|לדבר עם נתי|נתי|agent|human|person|representative)$/i.test(clean) || pick?.k === "human")) {
     sess.handoff = true; sess.handoff_at = new Date().toISOString(); sess.menu = false;
@@ -2463,6 +2519,7 @@ async function handle(m: Any, profile: string) {
     sess.menu = false; await putSess();
     if (pick.k === "quote" || pick.k === "service" || DOMAINS[pick.k]) { sess.leadMode = true; sess.lead_sent = false; sess.faq = false; await putSess(); }
     if (pick.k === "status") { await say(phone, await screensStatus(who)); return; }
+    if (pick.k === "tut") { await sendTutList(phone, EN); return; }
     if (pick.k === "faq") {
       sess.faq = true; sess.leadMode = false; await putSess();
       await say(phone, EN ? "💬 Ask me anything about cameras, alarms, intercoms, smart home, networks or digital signage — products, accessories, what fits your needs. No commitment 🙂"
