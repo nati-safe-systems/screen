@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.53 · 13.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.54 · 13.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -137,6 +137,7 @@
 //     ההצעות הקודמות (בלי דגם → 2–3 אפשרויות בלחצנים), מוסיף אביזר נלווה, יוצר טיוטה ב-CRM ושולח סיכום
 //     + קישור. תיקונים בהקלטה ("תוריד מצלמה, תוסיף דיסק 4 טרה"). "שלח ללקוח" → קישור חתימה ללקוח מ-058.
 //     דורש סוד CRM_KEY (sb_secret). תבנית "הצעת מחיר מוכנה" נוצרת מהממשק (tpl_quote).
+//   • 3.54: אם חיפוש האינטרנט לא מופעל בחשבון Anthropic — הבוט ממשיך לעבוד בלעדיו (בלי שגיאה).
 //   • 3.53: עוזר אישי — חיפוש באינטרנט (טיסות, תחבורה, מניינים, משלוחים...) לנתי, למשפחה ולמשפחה מורחבת
 //     (רובד חדש: nsf_config wa_family2 — בלי בית חכם, בלי לקוחות). ציבור — ללא שינוי.
 //   • 3.52: בחירת דגם — האפשרויות כתובות גם בהודעה (שם, מק"ט, מחיר), אפשר לענות במספר או לכתוב/להקליט
@@ -157,7 +158,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.53", VER_DATE = "13.12.26";
+const VER = "3.54", VER_DATE = "13.12.26";
 const VER_NEW = [
   "עוזר אישי: חיפוש באינטרנט — טיסות, נסיעות, מניינים, מסעדות — לך ולמשפחה",
   "רובד חדש: משפחה מורחבת (עוזר אישי בלי בית חכם ובלי לקוחות)",
@@ -972,13 +973,15 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
       } },
     };
     await stillTyping();
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
+    /* 3.53: חיפוש באינטרנט — רק לנתי, למשפחה ולמשפחה המורחבת. אם החיפוש לא זמין בחשבון — ממשיכים בלעדיו */
+    const WS = { type: "web_search_20250305", name: "web_search", max_uses: 5, user_location: { type: "approximate", city: "Beit Shemesh", country: "IL", timezone: "Asia/Jerusalem" } };
+    const call = (tools: Any[]) => fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODEL, max_tokens: 3000, system,
-        /* 3.53: חיפוש באינטרנט — רק לנתי, למשפחה ולמשפחה המורחבת */
-        tools: who.isSuper || who.family || who.family2 ? [tool, { type: "web_search_20250305", name: "web_search", max_uses: 5, user_location: { type: "approximate", city: "Beit Shemesh", country: "IL", timezone: "Asia/Jerusalem" } }] : [tool],
-        tool_choice: { type: "auto" }, messages: [{ role: "user", content: text || "(ללא טקסט)" }] }),
+      body: JSON.stringify({ model: MODEL, max_tokens: 3000, system, tools, tool_choice: { type: "auto" }, messages: [{ role: "user", content: text || "(ללא טקסט)" }] }),
     });
+    const personal = who.isSuper || who.family || who.family2;
+    let r = await call(personal ? [tool, WS] : [tool]);
+    if (!r.ok && personal) { const e = await r.clone().json().catch(() => ({})); console.error("web_search off?", e?.error?.message); r = await call([tool]); }
     const j = await r.json();
     if (!r.ok) throw new Error("שגיאת Claude: " + (j?.error?.message ?? r.status));
     let res = (j.content ?? []).find((c: Any) => c.type === "tool_use")?.input;
