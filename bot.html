@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.8 · 12.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.9 · 13.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.8 · 12.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.9 · 13.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.8 · 12.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.9 · 13.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.8 · 12.12.26";
+const UI_VER = "v1.9 · 13.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -342,11 +342,11 @@ function togPerm(p, k, pk, on) { const sids = sidsOf(k); const cur = permsFor(p,
 
 /* ---------- אנשים ---------- */
 function people() {
-  const fam = S.family || [], ha = S.ha_users || [];
-  const C = [...(S.contacts || [])]; for (const p of [...fam, ...ha]) if (!C.some((c) => c.phone === p)) C.push({ phone: p, name: nameOf(p), _no: 1 });
+  const fam = S.family || [], ha = S.ha_users || [], fam2 = S.family2 || [];
+  const C = [...(S.contacts || [])]; for (const p of [...fam, ...ha, ...fam2]) if (!C.some((c) => c.phone === p)) C.push({ phone: p, name: nameOf(p), _no: 1 });
   const q = SUB.pq || "";
   const L = C.filter((c) => !q || (c.name || "").includes(q) || ph0(c.phone).includes(q.replace(/\D/g, "") || "§") || (c.note || "").includes(q)).sort((a, b) => (a.name || "").localeCompare(b.name || "", "he"));
-  let h = `<div class="help">אנשי הקשר שהבוט מכיר בשם. <b>משפחה</b> = אתה ואשתך (המשפחה הגרעינית): הבוט מדבר חופשי על כל נושא, בלי תפריט ובלי "עדיין כאן?", וכולל שליטה בבית. <b>שליטה בבית</b> בלבד = רק הבית החכם. מי שלא מסומן (למשל הורים, חברים) — הבוט מכיר אותו בשם בלבד, בלי שום הרשאה. אפשר גם לשלוח לבוט כרטיס איש קשר מהטלפון.</div>
+  let h = `<div class="help">אנשי הקשר שהבוט מכיר בשם. <b>משפחה</b> = אתה ואשתך (המשפחה הגרעינית): הבוט מדבר חופשי על כל נושא, בלי תפריט ובלי "עדיין כאן?", וכולל שליטה בבית. <b>משפחה מורחבת</b> = עוזר אישי (חיפוש טיסות, נסיעות, מניינים, שאלות כלליות) — בלי הבית ובלי הלקוחות. <b>שליטה בבית</b> בלבד = רק הבית החכם. מי שלא מסומן (למשל הורים, חברים) — הבוט מכיר אותו בשם בלבד, בלי שום הרשאה. אפשר גם לשלוח לבוט כרטיס איש קשר מהטלפון.</div>
   <div class="row" style="margin-bottom:10px"><input class="grow" type="text" placeholder="חיפוש" value="${esc(q)}" oninput="SUB.pq=this.value;clearTimeout(window._pt);window._pt=setTimeout(render,300)"><button class="btn" onclick="SUB.pNew=!SUB.pNew;render()">+ איש קשר</button></div>`;
   if (SUB.pNew) h += `<div class="card" style="border-color:var(--gold)"><div class="row"><div class="grow"><label class="f">שם</label><input type="text" id="pcN"></div><div class="grow"><label class="f">טלפון</label><input type="tel" id="pcP"></div></div><label class="f">הערה</label><input type="text" id="pcO" placeholder="למשל: אבא שלי / ספק / חשמלאי"><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec sm" onclick="SUB.pNew=0;render()">ביטול</button><button class="btn sm" onclick="addContact()">שמירה</button></div></div>`;
   return h + `<div class="card list">${L.length ? L.map((c) => `<div class="it" style="cursor:default">
@@ -354,6 +354,7 @@ function people() {
     ${c.note ? `<div class="tiny">${esc(c.note)}</div>` : ""}
     <div class="row" style="margin-top:8px;gap:14px">
       <label class="sw"><input type="checkbox" ${fam.includes(c.phone) ? "checked" : ""} onchange="togList('wa_family','${c.phone}',this.checked)"><i></i>משפחה</label>
+      <label class="sw"><input type="checkbox" ${fam2.includes(c.phone) ? "checked" : ""} ${fam.includes(c.phone) ? "disabled" : ""} onchange="togList('wa_family2','${c.phone}',this.checked)"><i></i>משפחה מורחבת</label>
       <label class="sw"><input type="checkbox" ${ha.includes(c.phone) || fam.includes(c.phone) ? "checked" : ""} ${fam.includes(c.phone) ? "disabled" : ""} onchange="togList('ha_users','${c.phone}',this.checked)"><i></i>שליטה בבית</label>
       <span class="grow"></span>
       <button class="btn sec sm" onclick="editContact('${c.phone}')">✏️</button>
@@ -362,7 +363,7 @@ function people() {
 }
 function addContact() { act("contact_save", { phone: $("#pcP").value, name: $("#pcN").value, note: $("#pcO").value }, "נשמר ✓").then((r) => { if (r) { SUB.pNew = 0; render(); } }); }
 function editContact(p) { const c = (S.contacts || []).find((x) => x.phone === p) || { phone: p, name: nameOf(p) }; const n = prompt("שם:", c.name || ""); if (n === null) return; const o = prompt("הערה:", c.note || ""); act("contact_save", { phone: p, name: n, note: o ?? c.note }, "נשמר ✓"); }
-function togList(k, p, on) { const cur = k === "wa_family" ? S.family : S.ha_users; const nx = on ? [...new Set([...cur, p])] : cur.filter((x) => x !== p); act("list_save", { k, v: nx }, "נשמר ✓"); }
+function togList(k, p, on) { const cur = k === "wa_family" ? S.family : k === "wa_family2" ? (S.family2 || []) : S.ha_users; const nx = on ? [...new Set([...cur, p])] : cur.filter((x) => x !== p); act("list_save", { k, v: nx }, "נשמר ✓"); }
 
 /* ---------- מסכים ---------- */
 function screens() {

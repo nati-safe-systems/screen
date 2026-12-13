@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.52 · 13.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.53 · 13.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -137,6 +137,8 @@
 //     ההצעות הקודמות (בלי דגם → 2–3 אפשרויות בלחצנים), מוסיף אביזר נלווה, יוצר טיוטה ב-CRM ושולח סיכום
 //     + קישור. תיקונים בהקלטה ("תוריד מצלמה, תוסיף דיסק 4 טרה"). "שלח ללקוח" → קישור חתימה ללקוח מ-058.
 //     דורש סוד CRM_KEY (sb_secret). תבנית "הצעת מחיר מוכנה" נוצרת מהממשק (tpl_quote).
+//   • 3.53: עוזר אישי — חיפוש באינטרנט (טיסות, תחבורה, מניינים, משלוחים...) לנתי, למשפחה ולמשפחה מורחבת
+//     (רובד חדש: nsf_config wa_family2 — בלי בית חכם, בלי לקוחות). ציבור — ללא שינוי.
 //   • 3.52: בחירת דגם — האפשרויות כתובות גם בהודעה (שם, מק"ט, מחיר), אפשר לענות במספר או לכתוב/להקליט
 //     דגם ("צנרת מרירון") → חיפוש מחדש בקטלוג; לא נמצא → שורה בלי מחיר עם התראה.
 //   • 3.51: חיפוש לקוח גמיש ב-CRM (כל מילה בנפרד, חלק מהשם, טלפון); "זה לקוח קיים" = חיפוש מחדש עם רשימה לבחירה;
@@ -155,8 +157,10 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.52", VER_DATE = "13.12.26";
+const VER = "3.53", VER_DATE = "13.12.26";
 const VER_NEW = [
+  "עוזר אישי: חיפוש באינטרנט — טיסות, נסיעות, מניינים, מסעדות — לך ולמשפחה",
+  "רובד חדש: משפחה מורחבת (עוזר אישי בלי בית חכם ובלי לקוחות)",
   "הצעות מחיר: בחירת דגם במספר או בכתיבה/הקלטה חופשית, והאפשרויות מוצגות עם מחיר",
   "הצעות מחיר: חיפוש לקוח גמיש ב-CRM (חלק מהשם / טלפון), \"זה לקוח קיים\" = רשימה לבחירה",
   "הצעות מחיר: מזהה כל ניסוח של \"הצעה\" · תוקן: הבוט הכללי טען שרשם לקוח בלי גישה ל-CRM",
@@ -832,13 +836,16 @@ async function agent(text: string, who: Any, file: { url: string; kind: string }
     const targetsList = who.targets.slice(0, 120).map((t: Any) => `${t.key} | ${t.kind === "site" ? "בית כנסת" : "בניין"} | ${t.name}${t.role === "admin" ? " | מנהל" : ""}`).join("\n");
 
     const system = `אתה "נתבוט" — העוזר החכם של נתי Safe מערכות, ומנהל את מערכת השילוט "נתי SAFE". כשמציגים את עצמך: "נתבוט · העוזר החכם של נתי Safe מערכות". אתה מדבר בוואטסאפ, בעברית, בחום ובקצרה, כמו מזכיר מקצועי ונעים.
-השולח: ${who.name || "משתמש"} · ${who.isSuper ? "מנהל-על (נתי, הבעלים — גישה לכל המערכת, כולל לימוד הבוט)" : who.family ? "בן/בת משפחה של נתי" : "מורשה"}.
+השולח: ${who.name || "משתמש"} · ${who.isSuper ? "מנהל-על (נתי, הבעלים — גישה לכל המערכת, כולל לימוד הבוט)" : who.family ? "בן/בת משפחה של נתי" : who.family2 ? "משפחה מורחבת של נתי" : "מורשה"}.
 
 ${HEB_RULES}
 
 ${who.isSuper ? `*CRM והצעות מחיר:* מהשיחה הזאת אין לך גישה ל-CRM. לעולם אל תכתוב שרשמת/יצרת/מצאת לקוח או הצעה. אם נתי מדבר על לקוח או הצעת מחיר — ענה במשפט אחד: "כדי לבנות הצעה כתוב או הקלט: *הצעת מחיר ל<שם הלקוח>: <הפריטים>*".
 
-` : ""}*סגנון תשובה — חובה:*
+` : ""}${who.isSuper || who.family || who.family2 ? `*עוזר אישי:* יש לך כלי web_search. השתמש בו לכל שאלה על העולם האמיתי שמשתנה: טיסות ומחירים, תחבורה ציבורית ונסיעות (רכבת, אוטובוסים, זמני נסיעה), מניינים וזמני תפילות בבתי כנסת, מסעדות ומשלוחים, שעות פתיחה, חדשות, מזג אוויר. תשובה קצרה ומעשית: האפשרות הכי טובה קודם, 2–4 חלופות, וקישור ישיר להזמנה/לפרטים (Google Flights, Skyscanner, מוביט, רכבת ישראל, Gett, Wolt וכו'). אל תמציא מחירים או זמנים — רק ממה שמצאת, ואם המידע לא בטוח אמור זאת. אין לך יכולת להזמין או לשלם בפועל — תן קישור מוכן.
+` : ""}${who.family2 ? `השולח מהמשפחה המורחבת של נתי: עזור בחופשיות בשאלות כלליות ובחיפושים. אין לו גישה לבית החכם, ללקוחות, ללידים או למסכים — אם מבקש, "❌ לא יכול: אין הרשאה".
+` : ""}
+*סגנון תשובה — חובה:*
 - עברית פשוטה וברורה. קצר: 1–3 שורות, אלא אם ביקשו במפורש פירוט.
 - לעולם לא לכתוב: entity_id, כתובות URL, קוד, JSON, שמות שירותים או פעולות באנגלית (turn_on, media_player וכו'). מכשיר = השם הידידותי שלו בעברית.
 - שאלת כן/לא → "כן" או "לא" + לכל היותר משפט.
@@ -854,7 +861,7 @@ ${who.fs.map((x: Any) => `${x.name} | מותר: ${x.perms.map((k: string) => SCR
 "עוצמה/ווליום של המסך" = screen_ctl (הרמקול של המסך). "עוצמת המוזיקה" בלבד = audio.
 ` : ""}עוצמת שמע/מוזיקה במסכים — *אפשרי ומותר לכל מורשה (גם עורך)*. אל תגיד שאי אפשר. "ווליום/עוצמה/להנמיך/להגביר/חזק/חלש/להשתיק/בלי מוזיקה/תחזיר מוזיקה" → op "audio": volume (0–100) או delta (למשל -15 / +15 ל"קצת"), enabled true/false להפעלה/השתקה, screen = חלק משם המסך אם ביקשו מסך מסוים (אחרת כל מסכי היעד). מתבצע מיד, בלי אישור.
 ${aud ? "מצב השמע עכשיו:\n" + aud : ""}
-${who.isSuper ? "" : who.family ? `השולח מהמשפחה של נתי — מותר לענות בחופשיות גם על שאלות כלליות (בקצרה ובזהירות). אין לו גישה לנתוני לקוחות, לידים, שיחות של אחרים או מסכים שלא ברשימת היעדים שלו — אם שואל, "❌ לא יכול: אין הרשאה".` : `מיקוד: דבר רק על מה שבהרשאה של השולח (המסכים שלו${who.haUser ? ", הבית החכם" : ""}, תזכורות לעצמו) ועל שירותי נתי Safe מערכות. נושאים אחרים (רפואה, משפט, כספים, עצות כלליות) — משפט אדיב אחד שזה לא התחום, וחזרה לעניין. בלי ייעוץ שעלול ליצור אחריות. חוות דעת על נתי → לפרגן ולהפנות לביקורות בגוגל ולאתר natisafe.co.il.`}
+${who.isSuper || who.family2 ? "" : who.family ? `השולח מהמשפחה של נתי — מותר לענות בחופשיות גם על שאלות כלליות (בקצרה ובזהירות). אין לו גישה לנתוני לקוחות, לידים, שיחות של אחרים או מסכים שלא ברשימת היעדים שלו — אם שואל, "❌ לא יכול: אין הרשאה".` : `מיקוד: דבר רק על מה שבהרשאה של השולח (המסכים שלו${who.haUser ? ", הבית החכם" : ""}, תזכורות לעצמו) ועל שירותי נתי Safe מערכות. נושאים אחרים (רפואה, משפט, כספים, עצות כלליות) — משפט אדיב אחד שזה לא התחום, וחזרה לעניין. בלי ייעוץ שעלול ליצור אחריות. חוות דעת על נתי → לפרגן ולהפנות לביקורות בגוגל ולאתר natisafe.co.il.`}
 עכשיו: ${today} ${hhmm} (שעון ישראל).
 הימים הקרובים:
 ${days.join("\n")}
@@ -967,12 +974,15 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
     await stillTyping();
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODEL, max_tokens: 3000, system, tools: [tool], tool_choice: { type: "auto" }, messages: [{ role: "user", content: text || "(ללא טקסט)" }] }),
+      body: JSON.stringify({ model: MODEL, max_tokens: 3000, system,
+        /* 3.53: חיפוש באינטרנט — רק לנתי, למשפחה ולמשפחה המורחבת */
+        tools: who.isSuper || who.family || who.family2 ? [tool, { type: "web_search_20250305", name: "web_search", max_uses: 5, user_location: { type: "approximate", city: "Beit Shemesh", country: "IL", timezone: "Asia/Jerusalem" } }] : [tool],
+        tool_choice: { type: "auto" }, messages: [{ role: "user", content: text || "(ללא טקסט)" }] }),
     });
     const j = await r.json();
     if (!r.ok) throw new Error("שגיאת Claude: " + (j?.error?.message ?? r.status));
     let res = (j.content ?? []).find((c: Any) => c.type === "tool_use")?.input;
-    if (!res) { const t = (j.content ?? []).filter((c: Any) => c.type === "text").map((c: Any) => c.text).join("\n").trim(); res = { ops: [], answer: t }; }
+    if (!res) { const t = (j.content ?? []).filter((c: Any) => c.type === "text").map((c: Any) => c.text).join("").trim(); res = { ops: [], answer: t }; }
 
     if (res.switch_to && res.switch_to !== cur?.key) {
       const nxt = who.targets.find((t: Any) => t.key === res.switch_to);
@@ -1104,7 +1114,8 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
     delete o.use_file; return true;
   });
   const nm = [...(who.ha ?? []), ...((who.scrHa ?? []).map((x: Any) => ({ id: x.entity_id, name: x.st?.name ?? x.screen })))];
-  return { ops, answer: tidy(res.answer ?? "", nm), question: tidy(res.question ?? "", nm), choices: (res.choices ?? []).map(String).filter(Boolean).slice(0, 10), dropped: (res.ops ?? []).length - ops.length };
+  const links = who.isSuper || who.family || who.family2 ? ["http"] : [];
+  return { ops, answer: tidy(res.answer ?? "", nm, links), question: tidy(res.question ?? "", nm, links), choices: (res.choices ?? []).map(String).filter(Boolean).slice(0, 10), dropped: (res.ops ?? []).length - ops.length };
 }
 
 function describeAdmin(o: Any, who: Any) {
@@ -1309,11 +1320,14 @@ async function whoIs(phone: string, profile: string) {
   /* 3.36: משפחה — אמון מלא בשיחה + שליטה בבית (בלי גישה ללקוחות/מסכים שאין לה הרשאה אליהם) */
   const family = !isSuper && (await cfgStr("wa_family", "")).split(",").map((x) => x.replace(/\D/g, "")).includes(phone);
   const haUser = isSuper || family || haList.includes(phone);
+  /* 3.53: משפחה מורחבת — עוזר אישי (חיפוש באינטרנט, שאלות כלליות), בלי בית חכם ובלי לקוחות */
+  const family2 = !isSuper && !family && (await cfgStr("wa_family2", "")).split(",").map((x) => x.replace(/\D/g, "")).includes(phone);
   if (haUser && !isSuper && !profile) { const ct = await db(`wa_contacts?phone=eq.${enc(phone)}&select=name`).catch(() => []); profile = ct[0]?.name || ""; }
   /* 3.38: שעות פעילות למורשה (מסכים) */
   let offHours = "";
   if (!isSuper && targets.length) { try { const H = JSON.parse(await cfgStr("wa_user_hours", "{}")) || {}; const h = String(H[phone] ?? ""); if (/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(h) && !inRange(h)) offHours = h; } catch { /* */ } }
-  return { phone, isSuper, family, haUser, targets, name: profile, org, cur: "", rems, offHours } as Any;
+  if (family2 && !profile) { const ct = await db(`wa_contacts?phone=eq.${enc(phone)}&select=name`).catch(() => []); profile = ct[0]?.name || ""; }
+  return { phone, isSuper, family, family2, haUser, targets, name: profile, org, cur: "", rems, offHours } as Any;
 }
 
 /* 3.38: רשימת האנשים למנהל-על — מורשים לפי יעד, משפחה, שליטה בבית, אנשי קשר */
@@ -2024,7 +2038,7 @@ async function sendMulti(to: string, sel: string[], en = false) {
     : (sel.length ? `נבחרו: *${names}*\nאפשר להוסיף עוד, או ללחוץ "סיימתי לבחור".` : "אילו מערכות מעניינות אותך? אפשר לסמן כמה, אחת אחרי השנייה 👇"), items, en ? "Systems" : "מערכות");
 }
 function menuFor(who: Any) {
-  if (!who.targets.length && !who.haUser) return strangerMenu();
+  if (!who.targets.length && !who.haUser && !who.family2) return strangerMenu();
   const M: Any[] = [];
   if (who.targets.length) {
     M.push({ k: "update", t: "עדכון מסך או הודעה", d: "מניינים, הודעות, פרנסים", reply: "✍️ מה לעדכן? אפשר לכתוב או להקליט, למשל:\n• \"מנחה היום ב-13:30\"\n• \"הודעה ללוח: שיעור בגמרא אחרי ערבית\"\n• \"תוריד את ההודעה על הקידוש\"" });
@@ -2097,7 +2111,7 @@ async function closeSess(phone: string, sess: Any, reason: string, bye: boolean)
 async function runIdle() {
   const idle = await cfgNum("wa_idle_min", 15, 10, 15), closeAfter = await cfgNum("wa_idle_close_min", 5, 2, 30);
   const rows = await db(`wa_state?sess->>open=eq.true&select=phone,sess`).catch(() => []);
-  const haIdle = [...(await cfgStr("ha_users", "")).split(","), ...(await cfgStr("wa_family", "")).split(",")].map((x) => x.replace(/\D/g, "")).filter(Boolean);
+  const haIdle = [...(await cfgStr("ha_users", "")).split(","), ...(await cfgStr("wa_family", "")).split(","), ...(await cfgStr("wa_family2", "")).split(",")].map((x) => x.replace(/\D/g, "")).filter(Boolean);
   let n = 0;
   for (const r of rows) {
     const S = r.sess ?? {}; const last = new Date(S.last_in ?? 0).getTime(); if (!last) continue;
@@ -2376,7 +2390,7 @@ async function handle(m: Any, profile: string) {
   if (m.btn && /[\u0590-\u05FF]/.test(txt)) sess.lang = "he";
   const EN = sess.lang === "en";
   if (/^🌐|הגעתי מהאתר|from the website/i.test(txt)) sess.src = "site";
-  if (!who.targets.length && !who.haUser) {
+  if (!who.targets.length && !who.haUser && !who.family2) {
     const q = await strangerQuota(phone);
     if (q === "warn") { await say(phone, EN ? "Too many messages in a short time — I'll be back with you in a few minutes 🙏" : "התקבלו הרבה הודעות ברצף — אחזור אליך בעוד כמה דקות 🙏"); return; }
     if (q === "mute") return;
@@ -2433,7 +2447,7 @@ async function handle(m: Any, profile: string) {
     return;
   }
   // 3.12: מנהל-על — בלי ברכה ובלי תפריט. ממשיכים לעבוד (תפריט רק אם כותב "תפריט")
-  if ((who.isSuper || (who.haUser && !who.targets.length)) && !pick && !/^(תפריט|menu)$/i.test(clean)) {
+  if ((who.isSuper || who.family2 || (who.haUser && !who.targets.length)) && !pick && !/^(תפריט|menu)$/i.test(clean)) {
     sess.menu = false; await putSess();
     if (!sessOpen && st.pending?.ops) await saveState({ pending: null });
     if (greetOnly) { await say(phone, who.isSuper ? "כן נתי 🙂 במה נמשיך?" : `היי${who.name ? " " + who.name : ""} 🙂 במה אפשר לעזור?`); return; }
@@ -2499,7 +2513,7 @@ async function handle(m: Any, profile: string) {
   if (pick?.k === "service") text = EN ? "I have a problem with a system, I need service" : "יש לי תקלה במערכת, אני צריך שירות";
   if (pick && DOMAINS[pick.k]) text = EN ? `I'm interested in ${MENU_EN[pick.k] ?? pick.k}` : `אני מתעניין ב${DOMAINS[pick.k]}`;
   const hist = await chatHistory(phone, m.text?.body || m.type, sess.started);
-  if ((!who.targets.length && !who.haUser) || sess.leadMode) { await stranger(phone, profile, text, hist, sess); return; }
+  if ((!who.targets.length && !who.haUser && !who.family2) || sess.leadMode) { await stranger(phone, profile, text, hist, sess); return; }
 
   // אישור / ביטול של שינויים שמחכים
   const yes = /^(כן|כן כן|אשר|מאשר|אישור|בסדר|סגור|ok|אוקי|👍)$/i.test(clean);
@@ -3003,7 +3017,7 @@ async function adminApi(b: Any) {
     const remfu = await remFu();
     let callKey = await cfgStr("call_key", ""); if (!callKey.trim()) { callKey = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join(""); await cfgSet("call_key", callKey); }
     return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, call: { key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, tpl: (await cfgStr("tpl_call", "")).trim() },
-      family: await csv("wa_family"), ha_users: await csv("ha_users"), vocab: await vocab(),
+      family: await csv("wa_family"), family2: await csv("wa_family2"), ha_users: await csv("ha_users"), vocab: await vocab(),
       perms: await haScreenPerms(), hours: await jcfg("wa_user_hours", {}), fsmap: await fsMap(), last_err: await cfgStr("wa_last_err", ""),
       brain: brainRows, contacts, users, sites, screens, terminals, leads,
       rems: rems.map((x: Any) => ({ ...x, when: remWhen(x), follow: remfu.find((f) => String(f.rid) === String(x.id)) ?? null })),
@@ -3015,7 +3029,7 @@ async function adminApi(b: Any) {
     await adminAudit("הגדרות עודכנו", done.join(", ")); return { ok: true };
   }
   if (act === "list_save") {
-    if (!["wa_family", "ha_users"].includes(b.k)) throw new Error("רשימה לא מוכרת");
+    if (!["wa_family", "wa_family2", "ha_users"].includes(b.k)) throw new Error("רשימה לא מוכרת");
     const v = [...new Set((b.v ?? []).map((x: string) => normPhone(String(x))).filter(okPhone))];
     await cfgSet(b.k, v.join(",") || " "); await adminAudit(b.k === "wa_family" ? "משפחה עודכנה" : "שליטה בבית עודכנה", v.join(", ")); return { ok: true };
   }
