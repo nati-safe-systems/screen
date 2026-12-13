@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.58 · 14.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.59 · 14.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -137,6 +137,7 @@
 //     ההצעות הקודמות (בלי דגם → 2–3 אפשרויות בלחצנים), מוסיף אביזר נלווה, יוצר טיוטה ב-CRM ושולח סיכום
 //     + קישור. תיקונים בהקלטה ("תוריד מצלמה, תוסיף דיסק 4 טרה"). "שלח ללקוח" → קישור חתימה ללקוח מ-058.
 //     דורש סוד CRM_KEY (sb_secret). תבנית "הצעת מחיר מוכנה" נוצרת מהממשק (tpl_quote).
+//   • 3.59: התאמה אוטומטית למספר המשתנים בתבנית ההודעה הכללית הקיימת (WA_TPL_NOTICE).
 //   • 3.58: הודעה מתוזמנת לאחרים (מלכי, דודי) — נשלחת כהודעה רגילה בלי "בוצע?"; אם לא נמסרה — נתי מקבל התראה עם קישור
 //     לשליחה ידנית. תבנית חדשה "הודעה כללית" (tpl_notice) — נוצרת מהממשק.
 //   • 3.58: תוקן — הבוט שלח טקסט טכני ("act(answer=..., ops=[...])") במקום לבצע. עכשיו מפענח ומבצע, ולעולם לא מציג קוד.
@@ -165,7 +166,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.58", VER_DATE = "14.12.26";
+const VER = "3.59", VER_DATE = "14.12.26";
 const VER_NEW = [
   "תוקן: הבוט שלח קוד טכני במקום לבצע את הבקשה",
   "הודעה אוטומטית אליך כשוואטסאפ מאשרים או דוחים תבנית",
@@ -245,6 +246,19 @@ const GIM = ENV("GEMINI_IMAGE_MODEL") || "gemini-3-pro-image-preview";
 const TPL_WELCOME = ENV("WA_TPL_WELCOME").trim(), TPL_NOTICE = ENV("WA_TPL_NOTICE").trim(), TPL_REMINDER = ENV("WA_TPL_REMINDER").trim();
 /* 3.58: תבנית "הודעה כללית" (משתנה אחד = הטקסט) — נוצרת מהממשק; משמשת להודעות לאנשים שלא כתבו לבוט ביממה האחרונה */
 async function noticeTpl() { return TPL_NOTICE || await tplApproved("tpl_notice"); }
+/* 3.59: כמה משתנים יש בתבנית ההודעה הכללית (הישנה מהסוד WA_TPL_NOTICE יכולה להיות עם 2: שולח + טקסט) */
+async function noticeVars(text: string, sender = "נתי Safe מערכות"): Promise<Record<string, string>> {
+  const sid = await noticeTpl(); const t = clip(String(text).replace(/\s*\n\s*/g, " · "), 900);
+  if (!sid) return { "1": t };
+  let n = Number(await cfgStr("tplvars_" + sid, "0"));
+  if (!n) {
+    const r = await fetch(`https://content.twilio.com/v1/Content/${sid}`, { headers: { Authorization: TW_AUTH } }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    const body = JSON.stringify(j?.types ?? {}); n = Math.max(1, ...[...body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])));
+    await cfgSet("tplvars_" + sid, String(n));
+  }
+  return n >= 2 ? { "1": sender, "2": t } : { "1": t };
+}
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -1206,7 +1220,7 @@ async function notify(o: Any, who: Any) {
       return `❌ לא נשלח ל${nm}: אפשר לשלוח הודעות רק למורשים של מסך שאתה מנהל בו.`;
   }
   const text = `📨 הודעה מ${who.name || "נתי SAFE"}:\n\n${String(o.text).trim()}`;
-  const how = await reach(p, text, await noticeTpl(), { "1": clip(String(o.text).replace(/\s*\n\s*/g, " · "), 900) });
+  const how = await reach(p, text, await noticeTpl(), await noticeVars(String(o.text)));
   return how ? `📨 ההודעה נשלחה ל${nm}.` : `⚠️ ההודעה *לא נשלחה* ל${nm}: ${nm} עוד לא כתב/ה לבוט ב-24 השעות האחרונות, ותבנית ההודעות היזומות עוד לא הוגדרה.`;
 }
 
@@ -1253,7 +1267,7 @@ async function runReminders() {
     if (!got?.length) continue;
     const self = !x.created_by || normPhone(String(x.created_by)) === normPhone(String(x.phone));
     const how = self ? await remSend(x.phone, x.id, String(x.text), false)
-      : await reach(x.phone, String(x.text), await noticeTpl(), { "1": clip(String(x.text).replace(/\s*\n\s*/g, " · "), 900) });
+      : await reach(x.phone, String(x.text), await noticeTpl(), await noticeVars(String(x.text)));
     if (!self && !how) for (const a of ALERT) await send(a, `⚠️ ההודעה המתוזמנת ל*${x.name || "0" + String(x.phone).replace(/^972/, "")}* לא נשלחה — הוא לא כתב לבוט ביממה האחרונה, ותבנית "הודעה כללית" עוד לא מאושרת (ממשק ← הגדרות).\nההודעה: «${clip(String(x.text), 300)}»\nלשליחה ידנית: https://wa.me/${x.phone}?text=${encodeURIComponent(String(x.text))}`).catch(() => {});
     if (!how) console.error("reminder not delivered (no window, no template)", x.id);
     /* 3.37: חד-פעמית → מעקב עד "בוצע" */
@@ -1817,11 +1831,11 @@ async function runScreenWatch() {
     const t = d.names.length === 1
       ? `היי${nm ? " " + nm : ""}, ${greetNow()} 🙂\nמסך השילוט ב*${d.names[0]}* מנותק מהרשת מאז ${d.since[0]} — כנראה הפסקת חשמל או אינטרנט.\nלבדיקתך 🙏 כשהמסך יחזור לפעול אעדכן אותך.`
       : `היי${nm ? " " + nm : ""}, ${greetNow()} 🙂\nמסכי השילוט הבאים מנותקים מהרשת:\n${d.names.map((x, i) => `• *${x}* (מאז ${d.since[i]})`).join("\n")}\nכנראה הפסקת חשמל או אינטרנט — לבדיקתך 🙏 כשיחזרו לפעול אעדכן אותך.`;
-    await reach(d.u.phone, t, await noticeTpl(), { "1": clip(t.replace(/\s*\n\s*/g, " "), 900) }).catch((e) => console.error("offline alert", e));
+    await reach(d.u.phone, t, await noticeTpl(), await noticeVars(t)).catch((e) => console.error("offline alert", e));
   }
   for (const [p, x] of Object.entries(up)) {
     const t = x.names.length === 1 ? `✅ מסך השילוט ב*${x.names[0]}* חזר לפעול. תודה! 🙏` : `✅ המסכים חזרו לפעול: ${x.names.map((y) => "*" + y + "*").join(", ")}. תודה! 🙏`;
-    await reach(p, t, await noticeTpl(), { "1": clip(t, 900) }).catch(() => {});
+    await reach(p, t, await noticeTpl(), await noticeVars(t)).catch(() => {});
   }
   if (nati.length) for (const s of ALERT) await say(s, nati.join("\n")).catch(() => {});
   return n;
@@ -2250,7 +2264,7 @@ async function handle(m: Any, profile: string) {
           await sendMedia(rel, u, "👤 *נתי:* " + (txt || "")); await say(phone, "↪️ נשלח ל-+" + rel + hoNote); return; } catch { /* */ }
       }
       if (!body) return;
-      const how = await reach(rel, "👤 *נתי:*\n" + body, await noticeTpl(), { "1": clip(body.replace(/\s*\n\s*/g, " "), 900) });
+      const how = await reach(rel, "👤 *נתי:*\n" + body, await noticeTpl(), await noticeVars(body));
       await say(phone, how ? "↪️ נשלח ל-+" + rel + hoNote : "⚠️ לא נשלח — הלקוח מחוץ לחלון 24 שעות ואין תבנית.");
       return;
     }
@@ -3343,7 +3357,7 @@ Deno.serve(async (req) => {
     const link = await cfgStr("google_review_url", "");
     if (!ph || !link) return new Response(JSON.stringify({ ok: false, err: "phone / google_review_url" }), { status: 200 });
     const t = `שלום${nm ? " " + nm : ""} 🙂 תודה שבחרת בנתי Safe מערכות!\nנשמח מאוד אם תקדיש דקה לכתוב לנו ביקורת בגוגל — זה עוזר לנו מאוד:\n${link}`;
-    const how = await reach(ph, t, await noticeTpl(), { "1": clip(t.replace(/\s*\n\s*/g, " "), 900) });
+    const how = await reach(ph, t, await noticeTpl(), await noticeVars(t));
     return new Response(JSON.stringify({ ok: !!how, how }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
   if (req.method === "GET") return new Response(`nsf-wa ${VER} ok · ${VER_DATE}`, { status: 200 });
