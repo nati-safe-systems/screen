@@ -1,0 +1,19 @@
+# נתי SAFE · פריסה אוטומטית של nsf-pdf (תיקון PDF לנתבוט) · 14.12.26
+name: Deploy nsf-pdf
+on:
+  push:
+    paths:
+      - "supabase/functions/nsf-pdf/**"
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Deploy nsf-pdf
+        run: supabase functions deploy nsf-pdf --project-ref cxtrrejclkhqhkqbicmz --no-verify-jwt --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
