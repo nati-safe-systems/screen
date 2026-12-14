@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.72 · 15.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.73 · 15.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.73: "הדרכה: X" כהודעה נפרדת לפני הסרטון (tuttitle_<phone>, 15 דק')
 //   • 3.72: סרטון מנתי בלי כיתוב "הדרכה:" → שאלה + שמירה כהדרכה (tutpend_<phone>, 10 דק')
 //   • 3.71: wa_phone_perm — הפרדה בין עורך לגבאי טלפון; גבאי-טלפון בלבד לא עורך בוואטסאפ
 //   • 3.70: pbxPhone — מספר מהמרכזייה בלי 0 מוביל (26718484) מזוהה נכון
@@ -180,8 +181,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.72", VER_DATE = "15.12.26";
+const VER = "3.73", VER_DATE = "15.12.26";
 const VER_NEW = [
+  "🎬 אפשר לכתוב קודם \"הדרכה: שם\" ורק אחר כך לשלוח את הסרטון",
   "🎬 שלח סרטון לבוט — הוא שואל אם לשמור כהדרכה ובאיזה שם (לא צריך יותר לכתוב \"הדרכה:\")",
   "🕍 תפקידים בבית כנסת: מנהל · עורך · עורך + גבאי בטלפון · גבאי (טלפון בלבד)",
   "☎️ זיהוי נכון של מספרים מהמרכזייה גם כשחסר 0 בהתחלה (קווים נייחים)",
@@ -2434,6 +2436,12 @@ async function handle(m: Any, profile: string) {
     const tm = clean.match(/^הדרכה\s*[:\-–]?\s*([\s\S]+)$/);
     const isVid = !!m.media?.url && /^video\//i.test(String(m.media.mime));
     const link = tm ? (tm[1].match(/https?:\/\/\S+/) ?? [""])[0] : "";
+    /* 3.73: "הדרכה: כותרת" כהודעה נפרדת, והסרטון אחריה */
+    if (who.isSuper && tm && !isVid && !link && !m.media?.url) {
+      await cfgSet("tuttitle_" + phone, JSON.stringify({ title: tm[1].trim(), at: Date.now() }));
+      await say(phone, `👍 שם ההדרכה: *${clip(tm[1].trim().split(/\n/)[0], 100)}*\nעכשיו שלח את הסרטון.`);
+      return;
+    }
     if (who.isSuper && tm && (isVid || link)) {
       try {
         const [title, ...rest] = tm[1].replace(link, "").trim().split(/\n/);
@@ -2458,6 +2466,12 @@ async function handle(m: Any, profile: string) {
     };
     if (isVid2) {
       const cap = clean.trim();
+      let tt: Any = null; try { tt = JSON.parse(await cfgStr("tuttitle_" + phone, "") || "null"); } catch { /* */ }
+      if (tt?.title && Date.now() - Number(tt.at) < 15 * 60e3) {
+        await cfgSet("tuttitle_" + phone, "");
+        try { await saveTut({ url: m.media.url, mime: m.media.mime }, tt.title); } catch (e) { await say(phone, "❌ לא הצלחתי לשמור: " + String((e as Error).message ?? e)); }
+        return;
+      }
       await cfgSet(pk, JSON.stringify({ url: m.media.url, mime: m.media.mime, at: Date.now(), cap }));
       if (cap) await sendChoices(phone, `🎬 קיבלתי סרטון.\nלשמור אותו במאגר ההדרכות בשם:\n*${clip(cap, 100)}*?`, [{ id: "tv:s", title: "💾 שמור כהדרכה" }, { id: "tv:r", title: "✏️ שם אחר" }, { id: "tv:n", title: "❌ לא" }]);
       else await sendChoices(phone, "🎬 קיבלתי סרטון.\nלשמור אותו במאגר ההדרכות? כתוב לי את *שם ההדרכה* (אפשר בשורה שנייה תיאור קצר — באילו בעיות היא עוזרת).", [{ id: "tv:n", title: "❌ לא, זה לא הדרכה" }]);
