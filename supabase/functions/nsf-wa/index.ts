@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.59 · 14.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.60 · 14.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -137,6 +137,7 @@
 //     ההצעות הקודמות (בלי דגם → 2–3 אפשרויות בלחצנים), מוסיף אביזר נלווה, יוצר טיוטה ב-CRM ושולח סיכום
 //     + קישור. תיקונים בהקלטה ("תוריד מצלמה, תוסיף דיסק 4 טרה"). "שלח ללקוח" → קישור חתימה ללקוח מ-058.
 //     דורש סוד CRM_KEY (sb_secret). תבנית "הצעת מחיר מוכנה" נוצרת מהממשק (tpl_quote).
+//   • 3.60: חיפוש באינטרנט דרך Google Search של Gemini (המפתח הקיים) — במקום החיפוש של Anthropic שדרש הפעלה בחשבון.
 //   • 3.59: התאמה אוטומטית למספר המשתנים בתבנית ההודעה הכללית הקיימת (WA_TPL_NOTICE).
 //   • 3.58: הודעה מתוזמנת לאחרים (מלכי, דודי) — נשלחת כהודעה רגילה בלי "בוצע?"; אם לא נמסרה — נתי מקבל התראה עם קישור
 //     לשליחה ידנית. תבנית חדשה "הודעה כללית" (tpl_notice) — נוצרת מהממשק.
@@ -166,8 +167,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.59", VER_DATE = "14.12.26";
+const VER = "3.60", VER_DATE = "14.12.26";
 const VER_NEW = [
+  "חיפוש בגוגל (דרך Gemini) — טיסות, נסיעות, מניינים, מסעדות — בלי שום הגדרה נוספת",
   "תוקן: הבוט שלח קוד טכני במקום לבצע את הבקשה",
   "הודעה אוטומטית אליך כשוואטסאפ מאשרים או דוחים תבנית",
   "הדרכות ותמיכה: שלח לבוט סרטון עם \"הדרכה: כותרת\" — והלקוחות יקבלו אותו מהתפריט או כשהם מתארים בעיה",
@@ -869,7 +871,7 @@ ${HEB_RULES}
 
 ${who.isSuper ? `*CRM והצעות מחיר:* מהשיחה הזאת אין לך גישה ל-CRM. לעולם אל תכתוב שרשמת/יצרת/מצאת לקוח או הצעה. אם נתי מדבר על לקוח או הצעת מחיר — ענה במשפט אחד: "כדי לבנות הצעה כתוב או הקלט: *הצעת מחיר ל<שם הלקוח>: <הפריטים>*".
 
-` : ""}${who.isSuper || who.family || who.family2 ? `*עוזר אישי:* יש לך כלי web_search. השתמש בו לכל שאלה על העולם האמיתי שמשתנה: טיסות ומחירים, תחבורה ציבורית ונסיעות (רכבת, אוטובוסים, זמני נסיעה), מניינים וזמני תפילות בבתי כנסת, מסעדות ומשלוחים, שעות פתיחה, חדשות, מזג אוויר. תשובה קצרה ומעשית: האפשרות הכי טובה קודם, 2–4 חלופות, וקישור ישיר להזמנה/לפרטים (Google Flights, Skyscanner, מוביט, רכבת ישראל, Gett, Wolt וכו'). אל תמציא מחירים או זמנים — רק ממה שמצאת, ואם המידע לא בטוח אמור זאת. אין לך יכולת להזמין או לשלם בפועל — תן קישור מוכן.
+` : ""}${who.isSuper || who.family || who.family2 ? `*עוזר אישי:* יש לך כלי google_search. השתמש בו לכל שאלה על העולם האמיתי שמשתנה: טיסות ומחירים, תחבורה ציבורית ונסיעות (רכבת, אוטובוסים, זמני נסיעה), מניינים וזמני תפילות בבתי כנסת, מסעדות ומשלוחים, שעות פתיחה, חדשות, מזג אוויר. תשובה קצרה ומעשית: האפשרות הכי טובה קודם, 2–4 חלופות, וקישור ישיר להזמנה/לפרטים (Google Flights, Skyscanner, מוביט, רכבת ישראל, Gett, Wolt וכו'). אל תמציא מחירים או זמנים — רק ממה שמצאת, ואם המידע לא בטוח אמור זאת. אין לך יכולת להזמין או לשלם בפועל — תן קישור מוכן.
 ` : ""}${who.family2 ? `השולח מהמשפחה המורחבת של נתי: עזור בחופשיות בשאלות כלליות ובחיפושים. אין לו גישה לבית החכם, ללקוחות, ללידים או למסכים — אם מבקש, "❌ לא יכול: אין הרשאה".
 ` : ""}
 *סגנון תשובה — חובה:*
@@ -1000,16 +1002,26 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
     };
     await stillTyping();
     /* 3.53: חיפוש באינטרנט — רק לנתי, למשפחה ולמשפחה המורחבת. אם החיפוש לא זמין בחשבון — ממשיכים בלעדיו */
-    const WS = { type: "web_search_20250305", name: "web_search", max_uses: 5, user_location: { type: "approximate", city: "Beit Shemesh", country: "IL", timezone: "Asia/Jerusalem" } };
+    /* 3.60: חיפוש בגוגל דרך Gemini (מפתח GEMINI_API_KEY שכבר קיים) — כלי google_search ש-Claude מפעיל, בלולאה עד 3 חיפושים */
+    const GS = { name: "google_search", description: "חיפוש עדכני בגוגל (טיסות, תחבורה, מניינים, מסעדות, מחירים, שעות פתיחה, חדשות, מזג אוויר). מחזיר סיכום עם קישורים.", input_schema: { type: "object", properties: { query: { type: "string", description: "שאילתת חיפוש מדויקת (עברית או אנגלית)" } }, required: ["query"] } };
+    const msgs: Any[] = [{ role: "user", content: text || "(ללא טקסט)" }];
     const call = (tools: Any[]) => fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODEL, max_tokens: 3000, system, tools, tool_choice: { type: "auto" }, messages: [{ role: "user", content: text || "(ללא טקסט)" }] }),
+      body: JSON.stringify({ model: MODEL, max_tokens: 3000, system, tools, tool_choice: { type: "auto" }, messages: msgs }),
     });
-    const personal = who.isSuper || who.family || who.family2;
-    let r = await call(personal ? [tool, WS] : [tool]);
-    if (!r.ok && personal) { const e = await r.clone().json().catch(() => ({})); console.error("web_search off?", e?.error?.message); await cfgSet("wa_last_err", `${new Date().toISOString()} · חיפוש באינטרנט לא זמין: ${clip(String(e?.error?.message ?? r.status), 300)}`); r = await call([tool]); }
+    const personal = (who.isSuper || who.family || who.family2) && !!GK;
+    let r = await call(personal ? [tool, GS] : [tool]);
     let j = await r.json();
     if (!r.ok) throw new Error("שגיאת Claude: " + (j?.error?.message ?? r.status));
+    for (let k = 0; k < 3 && personal; k++) {
+      const gs = (j.content ?? []).filter((c: Any) => c.type === "tool_use" && c.name === "google_search");
+      if (!gs.length || (j.content ?? []).some((c: Any) => c.type === "tool_use" && c.name === "act")) break;
+      await stillTyping();
+      const results = await Promise.all(gs.map(async (c: Any) => ({ type: "tool_result", tool_use_id: c.id, content: await googleSearch(String(c.input?.query ?? "")).catch((e) => "החיפוש נכשל: " + String((e as Error).message ?? e)) })));
+      msgs.push({ role: "assistant", content: j.content }, { role: "user", content: results });
+      r = await call([tool, GS]); j = await r.json();
+      if (!r.ok) throw new Error("שגיאת Claude: " + (j?.error?.message ?? r.status));
+    }
     let res = (j.content ?? []).find((c: Any) => c.type === "tool_use")?.input;
     /* 3.58: לפעמים המודל "כותב" את הקריאה לכלי כטקסט (act(answer=..., ops=[...])) במקום להפעיל אותו.
        מנסים לפענח את זה, ואם לא — קריאה חוזרת בלי כלי החיפוש. טקסט כזה לעולם לא נשלח למשתמש. */
@@ -1395,6 +1407,22 @@ function inRange(r: string) {
   const [a, b] = r.split("-").map((x) => { const [h, m] = x.split(":").map(Number); return h * 60 + (m || 0); });
   const n = ilNow(), m = n.getHours() * 60 + n.getMinutes();
   return a <= b ? (m >= a && m < b) : (m >= a || m < b);
+}
+
+/* ---------------- 3.60: חיפוש בגוגל (Gemini + Google Search grounding) ---------------- */
+async function googleSearch(q: string) {
+  if (!GK) throw new Error("חסר GEMINI_API_KEY");
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GM}:generateContent?key=${GK}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contents: [{ parts: [{ text: `חפש בגוגל ותן תשובה עובדתית ומדויקת בעברית, עם פרטים מעשיים (שעות, מחירים, מסלולים, כתובות) ושמות האתרים. היום ${new Date().toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem" })}, המשתמש בבית שמש, ישראל.\nשאלה: ${q}` }] }],
+      tools: [{ google_search: {} }] }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j?.error?.message ?? "Gemini " + r.status);
+  const c = j?.candidates?.[0] ?? {};
+  const txt = (c.content?.parts ?? []).map((p: Any) => p.text ?? "").join("").trim();
+  const src = (c.groundingMetadata?.groundingChunks ?? []).map((g: Any) => g.web).filter(Boolean).slice(0, 6).map((w: Any) => `- ${w.title ?? ""}: ${w.uri ?? ""}`).join("\n");
+  return clip(txt + (src ? "\n\nמקורות:\n" + src : ""), 6000) || "לא נמצאו תוצאות.";
 }
 
 /* ---------------- 3.55: הדרכות (סרטונים / קישורים) ---------------- */
