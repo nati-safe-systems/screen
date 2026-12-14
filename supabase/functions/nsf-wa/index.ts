@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.69 · 14.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.70 · 14.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.70: pbxPhone — מספר מהמרכזייה בלי 0 מוביל (26718484) מזוהה נכון
 //   • 3.69: ?gabbai=1 — הקשת חדר מהמרכזייה, בית הכנסת לפי הרשאות הגבאי
 //   • 3.68: יומן שיחות כולל גם בדיקת ה-CRM בניתוק; סיבה נפרדת "dup" (נשלח ב-10 דק' האחרונות)
 //   • 3.67: גם ב-0 ימים — לא כפול בתוך 10 דקות (מענה + ניתוק ב-CRM)
@@ -177,8 +178,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.69", VER_DATE = "14.12.26";
+const VER = "3.70", VER_DATE = "14.12.26";
 const VER_NEW = [
+  "☎️ זיהוי נכון של מספרים מהמרכזייה גם כשחסר 0 בהתחלה (קווים נייחים)",
   "☎️ גבאי בטלפון: מתקשר, מקיש מספר חדר — וההודעה קופצת רק במסכים של בית הכנסת שלו",
   "📞 תיקון: \"0 ימים\" באמת שולח הודעה בכל שיחה",
   "📞 יומן פניות מהמרכזייה בממשק — רואים כל שיחה שהגיעה ולמה נשלחה או לא",
@@ -839,6 +841,8 @@ async function applyAdmin(o: Any, who: Any) {
     await db("wa_users", "POST", { phone, name: o.name || null, [col]: id, role: o.role === "admin" ? "admin" : "editor", active: true }, { Prefer: "return=minimal" });
   } else await db(`wa_users?phone=eq.${phone}&${col}=eq.${enc(id)}`, "DELETE");
 }
+/* 3.70: המרכזייה שולחת לפעמים מספר בלי 0 בהתחלה (26718484 / 527171280) */
+function pbxPhone(p: string) { let d = String(p ?? "").replace(/\D/g, "").replace(/^00/, ""); if (!d.startsWith("0") && !d.startsWith("972") && (d.length === 8 || d.length === 9)) d = "0" + d; return normPhone(d); }
 function normPhone(p: string) { const d = String(p ?? "").replace(/\D/g, ""); return d.startsWith("0") ? "972" + d.slice(1) : d; }
 async function brain(scopes: string[]) {
   const rows = await db(`wa_brain?active=eq.true&select=id,scope,title,body&order=created_at`).catch(() => []);
@@ -3445,7 +3449,7 @@ Deno.serve(async (req) => {
   if (new URL(req.url).searchParams.get("gabbai") === "1") {
     const q = new URL(req.url).searchParams; const J = (o: Any, st = 200) => new Response(JSON.stringify(o), { status: st, headers: CORS });
     const log = async (o: Any) => { try { const l = JSON.parse(await cfgStr("gabbai_hits", "[]")); l.unshift({ at: new Date().toISOString(), ...o }); await cfgSet("gabbai_hits", JSON.stringify(l.slice(0, 15))); } catch { /* */ } };
-    const ph = normPhone(String(q.get("no") ?? "").replace(/\D/g, "").replace(/^00/, "")); const room = String(q.get("r") ?? "").replace(/\D/g, ""); const cancel = q.get("p") === "cancel";
+    const ph = pbxPhone(String(q.get("no") ?? "")); const room = String(q.get("r") ?? "").replace(/\D/g, ""); const cancel = q.get("p") === "cancel";
     if (q.get("k") !== (await cfgStr("call_key", "")).trim()) { await log({ caller: ph, room, reason: "key" }); return J({ ok: false, err: "key" }, 403); }
     if (!ph || !room) { await log({ caller: ph, room, reason: "bad" }); return J({ ok: false, err: "bad" }); }
     const us = await db(`wa_users?phone=eq.${ph}&active=eq.true&site_id=not.is.null&select=site_id,name`).catch(() => []);
@@ -3470,7 +3474,7 @@ Deno.serve(async (req) => {
     const caller = f(["no", "caller", "from", "callerid", "caller_id", "cid", "src", "ani", "phone", "number", "clid"]);
     const alt = f(["wa", "to_wa", "digits", "dtmf", "target", "whatsapp"]);
     const ivr = /^(1|true|yes)$/i.test(P.ivr ?? "");
-    const r = await callHook(alt || caller, alt ? caller : "", false, ivr).catch((e) => ({ sent: false, reason: String(e) }));
+    const r = await callHook(pbxPhone(alt || caller), alt ? caller : "", false, ivr).catch((e) => ({ sent: false, reason: String(e) }));
     await hit({ caller: alt || caller || JSON.stringify(P).slice(0, 120), ivr, sent: r.sent, reason: r.reason });
     return new Response(JSON.stringify({ ok: true, ...r }), { status: 200, headers: CORS });
   }
