@@ -410,7 +410,7 @@ function rems() {
     (R.length ? R.map((r) => `<div class="card"><div class="row"><b class="grow">⏰ ${esc(r.text)}</b><button class="btn bad sm" onclick="if(confirm('למחוק את התזכורת?'))act('rem_del',{id:${r.id}},'נמחקה')">מחק</button></div>
       <div class="mut" style="margin-top:4px">${esc(r.when)} · ל${esc(r.name || nameOf(r.phone) || ph0(r.phone))}</div>
       ${r.follow ? `<div class="tiny" style="margin-top:4px">🔁 מעקב: נשלחו ${r.follow.n} מתוך ${r.follow.max} תזכורות חוזרות</div>` : ""}</div>`).join("") : `<div class="card empty">אין תזכורות פעילות</div>`) +
-    ((S.followups || []).length ? `<h2 style="margin-top:18px">🔁 מחכות ל"בוצע"</h2>` + S.followups.map((f) => `<div class="card"><b>${esc(f.text)}</b><div class="mut">${esc(nameOf(f.phone) || ph0(f.phone))} · ${f.n}/${f.max} · ${f.n < f.max ? "הבאה: " + dt(f.next) : "הסתיים"}</div><button class="btn bad sm" style="margin-top:8px" onclick="act('rem_del',{id:${JSON.stringify(f.rid)}},'נסגר')">סגור — לא להזכיר עוד</button></div>`).join("") : "");
+    ((S.followups || []).length ? `<h2 style="margin-top:18px">🔁 מחכות ל"בוצע"</h2>` + S.followups.map((f) => `<div class="card"><b>${esc(f.text)}</b><div class="mut">${esc(nameOf(f.phone) || ph0(f.phone))} · ${f.n}/${f.max} · ${f.n < f.max ? "הבאה: " + dt(f.next) : "הסתיים"}</div><button class="btn bad sm" style="margin-top:8px" onclick="act('rem_del',{id:'${f.rid}'},'נסגר')">סגור — לא להזכיר עוד</button></div>`).join("") : "");
 }
 
 /* ---------- לידים ---------- */
