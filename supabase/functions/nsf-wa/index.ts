@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.64 · 14.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.65 · 14.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.65: call_hits — יומן 15 הפניות האחרונות מהמרכזייה
 //   • 3.64: admin ivr_tts — הקלטת נתב בקול מקצועי (Google TTS), MP3 + WAV 8kHz
 //   • 3.63: הקשה על 1 במרכזייה (וואן-קום) → ?call=1&k=..&ivr=1&no=${CALLERID(num)} — שולח מיד, בלי כלל 30 הימים
 //   • 3.44: שיחה טלפונית → וואטסאפ. המרכזייה (וואן-קום) קוראת ל-?call=1&k=<call_key>&caller=<מספר>
@@ -172,8 +173,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.64", VER_DATE = "14.12.26";
+const VER = "3.65", VER_DATE = "14.12.26";
 const VER_NEW = [
+  "📞 יומן פניות מהמרכזייה בממשק — רואים כל שיחה שהגיעה ולמה נשלחה או לא",
   "🎙️ הקלטה מקצועית לנתב השיחות — נוצרת מהממשק (הגדרות ← שיחות טלפון)",
   "📞 תפריט קולי: לקוח שמקיש 1 בשיחה מקבל מיד הודעת וואטסאפ מהבוט",
   "תיקון PDF: שלח קובץ עם \"תקן: ...\" — ומקבלים אותו בחזרה מתוקן",
@@ -3241,7 +3243,7 @@ async function adminApi(b: Any) {
     let terminals: Any[] = []; try { terminals = (await fsTerminals()).map((t: Any) => ({ id: t.id, name: t.name, area: t.area ?? "", online: !!t.online })); } catch { /* */ }
     const remfu = await remFu();
     let callKey = await cfgStr("call_key", ""); if (!callKey.trim()) { callKey = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join(""); await cfgSet("call_key", callKey); }
-    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, call: { key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, ivr: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey + "&ivr=1&no=${CALLERID(num)}", tpl: (await cfgStr("tpl_call", "")).trim() },
+    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, call: { hits: JSON.parse(await cfgStr("call_hits", "[]") || "[]"), key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, ivr: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey + "&ivr=1&no=${CALLERID(num)}", tpl: (await cfgStr("tpl_call", "")).trim() },
       family: await csv("wa_family"), family2: await csv("wa_family2"), ha_users: await csv("ha_users"), vocab: await vocab(),
       perms: await haScreenPerms(), hours: await jcfg("wa_user_hours", {}), fsmap: await fsMap(), last_err: await cfgStr("wa_last_err", ""),
       brain: brainRows, contacts, users, sites, screens, terminals, leads,
@@ -3434,12 +3436,15 @@ Deno.serve(async (req) => {
     const q = new URL(req.url).searchParams; const P: Record<string, string> = {}; q.forEach((v, k) => P[k.toLowerCase()] = v);
     if (req.method === "POST") { const t = await req.text().catch(() => ""); try { const j = JSON.parse(t); for (const k of Object.keys(j ?? {})) P[k.toLowerCase()] = String(j[k] ?? ""); } catch { new URLSearchParams(t).forEach((v, k) => P[k.toLowerCase()] = v); } }
     const real = (await cfgStr("call_key", "")).trim();
-    if (!real || P.k !== real) return new Response(JSON.stringify({ ok: false, err: "key" }), { status: 403, headers: CORS });
+    /* 3.65: יומן פניות מהמרכזייה — רואים בממשק מה הגיע ולמה נשלח/לא נשלח */
+    const hit = async (o: Any) => { try { const l = JSON.parse(await cfgStr("call_hits", "[]")); l.unshift({ at: new Date().toISOString(), ...o }); await cfgSet("call_hits", JSON.stringify(l.slice(0, 15))); } catch { /* */ } };
+    if (!real || P.k !== real) { await hit({ caller: P.no ?? P.caller ?? "", reason: "key" }); return new Response(JSON.stringify({ ok: false, err: "key" }), { status: 403, headers: CORS }); }
     const f = (ks: string[]) => ks.map((k) => P[k]).find((v) => v && /\d{9,}/.test(v.replace(/\D/g, ""))) ?? "";
     const caller = f(["no", "caller", "from", "callerid", "caller_id", "cid", "src", "ani", "phone", "number", "clid"]);
     const alt = f(["wa", "to_wa", "digits", "dtmf", "target", "whatsapp"]);
     const ivr = /^(1|true|yes)$/i.test(P.ivr ?? "");
     const r = await callHook(alt || caller, alt ? caller : "", false, ivr).catch((e) => ({ sent: false, reason: String(e) }));
+    await hit({ caller: alt || caller || JSON.stringify(P).slice(0, 120), ivr, sent: r.sent, reason: r.reason });
     return new Response(JSON.stringify({ ok: true, ...r }), { status: 200, headers: CORS });
   }
   if (new URL(req.url).searchParams.get("admin") === "1") {
