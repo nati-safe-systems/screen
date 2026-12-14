@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.74 · 15.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.75 · 15.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.75: runTutSeed מעדכן גם שם/תיאור של הדרכה קיימת
 //   • 3.74: runTutSeed — tutorials/index.json באתר → wa_brain (כל 5 דק', פעם אחת לקובץ)
 //   • 3.73: "הדרכה: X" כהודעה נפרדת לפני הסרטון (tuttitle_<phone>, 15 דק')
 //   • 3.72: סרטון מנתי בלי כיתוב "הדרכה:" → שאלה + שמירה כהדרכה (tutpend_<phone>, 10 דק')
@@ -182,7 +183,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.74", VER_DATE = "15.12.26";
+const VER = "3.75", VER_DATE = "15.12.26";
 const VER_NEW = [
   "🎬 הדרכות גדולות: נדחסות ומועלות לשרת — ונכנסות למאגר אוטומטית",
   "🎬 אפשר לכתוב קודם \"הדרכה: שם\" ורק אחר כך לשלוח את הסרטון",
@@ -2930,7 +2931,12 @@ async function runTutSeed() {
   const list: Any[] = await r.json().catch(() => []); let done: string[] = []; try { done = JSON.parse(await cfgStr("tut_seed_done", "[]")); } catch { /* */ }
   let n = 0;
   for (const t of Array.isArray(list) ? list : []) {
-    const url = TUT_BASE + String(t.file ?? ""); if (!t.file || !t.title || done.includes(url)) continue;
+    const url = TUT_BASE + String(t.file ?? ""); if (!t.file || !t.title) continue;
+    if (done.includes(url)) {   /* 3.75: שם/תיאור שתוקנו בקובץ — מתעדכנים גם במאגר */
+      const ex = await db(`wa_brain?scope=eq.tutorial&body=like.*${encodeURIComponent(String(t.file))}*&select=id,title,body`).catch(() => []);
+      for (const e of ex) { if (e.title !== String(t.title)) { let b: Any = {}; try { b = JSON.parse(e.body); } catch { /* */ } await db(`wa_brain?id=eq.${e.id}`, "PATCH", { title: clip(String(t.title), 120), body: JSON.stringify({ ...b, desc: String(t.desc ?? b.desc ?? "") }) }, { Prefer: "return=minimal" }).catch(() => {}); } }
+      continue;
+    }
     await db("wa_brain", "POST", { scope: "tutorial", active: true, title: clip(String(t.title), 120), body: JSON.stringify({ url, kind: "video", desc: String(t.desc ?? "") }) }, { Prefer: "return=minimal" });
     done.push(url); n++;
     for (const sp of SUPER.slice(0, 1)) await say(sp, `🎬 נוספה הדרכה למאגר: *${t.title}*\nלקוחות יקבלו אותה מ"הדרכות ותמיכה".`).catch(() => {});
