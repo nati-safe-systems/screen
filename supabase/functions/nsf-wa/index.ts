@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.68 · 14.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.69 · 14.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.69: ?gabbai=1 — הקשת חדר מהמרכזייה, בית הכנסת לפי הרשאות הגבאי
 //   • 3.68: יומן שיחות כולל גם בדיקת ה-CRM בניתוק; סיבה נפרדת "dup" (נשלח ב-10 דק' האחרונות)
 //   • 3.67: גם ב-0 ימים — לא כפול בתוך 10 דקות (מענה + ניתוק ב-CRM)
 //   • 3.66: wa_call_days=0 נכבד (באג: 0 נקרא כברירת מחדל 30)
@@ -176,8 +177,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.68", VER_DATE = "14.12.26";
+const VER = "3.69", VER_DATE = "14.12.26";
 const VER_NEW = [
+  "☎️ גבאי בטלפון: מתקשר, מקיש מספר חדר — וההודעה קופצת רק במסכים של בית הכנסת שלו",
   "📞 תיקון: \"0 ימים\" באמת שולח הודעה בכל שיחה",
   "📞 יומן פניות מהמרכזייה בממשק — רואים כל שיחה שהגיעה ולמה נשלחה או לא",
   "🎙️ הקלטה מקצועית לנתב השיחות — נוצרת מהממשק (הגדרות ← שיחות טלפון)",
@@ -3249,7 +3251,7 @@ async function adminApi(b: Any) {
     let terminals: Any[] = []; try { terminals = (await fsTerminals()).map((t: Any) => ({ id: t.id, name: t.name, area: t.area ?? "", online: !!t.online })); } catch { /* */ }
     const remfu = await remFu();
     let callKey = await cfgStr("call_key", ""); if (!callKey.trim()) { callKey = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join(""); await cfgSet("call_key", callKey); }
-    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, call: { hits: JSON.parse(await cfgStr("call_hits", "[]") || "[]"), key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, ivr: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey + "&ivr=1&no=${CALLERID(num)}", tpl: (await cfgStr("tpl_call", "")).trim() },
+    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, gabbai: { hits: JSON.parse(await cfgStr("gabbai_hits", "[]") || "[]"), url: SB_URL + "/functions/v1/nsf-wa?gabbai=1&k=" + callKey + "&no=${CALLERID(num)}&r=" }, call: { hits: JSON.parse(await cfgStr("call_hits", "[]") || "[]"), key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, ivr: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey + "&ivr=1&no=${CALLERID(num)}", tpl: (await cfgStr("tpl_call", "")).trim() },
       family: await csv("wa_family"), family2: await csv("wa_family2"), ha_users: await csv("ha_users"), vocab: await vocab(),
       perms: await haScreenPerms(), hours: await jcfg("wa_user_hours", {}), fsmap: await fsMap(), last_err: await cfgStr("wa_last_err", ""),
       brain: brainRows, contacts, users, sites, screens, terminals, leads,
@@ -3438,6 +3440,25 @@ Deno.serve(async (req) => {
   }
   /* 3.38: ממשק ניהול — POST ?admin=1, גוף JSON (text/plain כדי לחסוך preflight) עם key */
   /* 3.44: שיחה נכנסת מהמרכזייה → הודעת וואטסאפ */
+  /* 3.69: גבאי מתקשר למרכזייה ומקיש מספר חדר → "התפילה מתחילה" במסך של *בית הכנסת שלו בלבד*.
+     ?gabbai=1&k=<call_key>&no=${CALLERID(num)}&r=<חדר>[&p=cancel] — הבית-כנסת נקבע לפי ההרשאות בממשק (wa_users.site_id) */
+  if (new URL(req.url).searchParams.get("gabbai") === "1") {
+    const q = new URL(req.url).searchParams; const J = (o: Any, st = 200) => new Response(JSON.stringify(o), { status: st, headers: CORS });
+    const log = async (o: Any) => { try { const l = JSON.parse(await cfgStr("gabbai_hits", "[]")); l.unshift({ at: new Date().toISOString(), ...o }); await cfgSet("gabbai_hits", JSON.stringify(l.slice(0, 15))); } catch { /* */ } };
+    const ph = normPhone(String(q.get("no") ?? "").replace(/\D/g, "").replace(/^00/, "")); const room = String(q.get("r") ?? "").replace(/\D/g, ""); const cancel = q.get("p") === "cancel";
+    if (q.get("k") !== (await cfgStr("call_key", "")).trim()) { await log({ caller: ph, room, reason: "key" }); return J({ ok: false, err: "key" }, 403); }
+    if (!ph || !room) { await log({ caller: ph, room, reason: "bad" }); return J({ ok: false, err: "bad" }); }
+    const us = await db(`wa_users?phone=eq.${ph}&active=eq.true&site_id=not.is.null&select=site_id,name`).catch(() => []);
+    const ids = [...new Set(us.map((u: Any) => u.site_id))];
+    if (!ids.length) { await log({ caller: ph, room, reason: "not_gabbai" }); return J({ ok: false, err: "not_gabbai" }); }
+    if (ids.length > 1) { await log({ caller: ph, room, reason: "multi", name: us[0]?.name }); return J({ ok: false, err: "multi" }); }
+    const site = (await db(`sites?id=eq.${ids[0]}&select=name,call_key`).catch(() => []))[0];
+    if (!site?.call_key) { await log({ caller: ph, room, reason: "no_site_key", name: us[0]?.name }); return J({ ok: false, err: "no_site_key" }); }
+    const r = await fetch(`${SB_URL}/functions/v1/nsf-room?k=${encodeURIComponent(site.call_key)}&room=${room}${cancel ? "&p=cancel" : ""}`).catch(() => null);
+    const t = r ? await r.text().catch(() => "") : ""; const ok = !!r?.ok && !/"ok"\s*:\s*false/.test(t);
+    await log({ caller: ph, room, cancel, name: us[0]?.name, site: site.name, reason: ok ? "ok" : "room_err", detail: clip(t, 120) });
+    return J({ ok });
+  }
   if (new URL(req.url).searchParams.get("call") === "1") {
     const q = new URL(req.url).searchParams; const P: Record<string, string> = {}; q.forEach((v, k) => P[k.toLowerCase()] = v);
     if (req.method === "POST") { const t = await req.text().catch(() => ""); try { const j = JSON.parse(t); for (const k of Object.keys(j ?? {})) P[k.toLowerCase()] = String(j[k] ?? ""); } catch { new URLSearchParams(t).forEach((v, k) => P[k.toLowerCase()] = v); } }

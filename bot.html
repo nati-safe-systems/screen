@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.15 · 14.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.16 · 14.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.15 · 14.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.16 · 14.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.15 · 14.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.16 · 14.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.15 · 14.12.26";
+const UI_VER = "v1.16 · 14.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -451,6 +451,14 @@ function settings() {
     <div class="tiny">${(S.call?.hits || []).length ? (S.call.hits).map((h) => { const R = { dup: "🔁 כבר נשלחה לו הודעה ב-10 הדקות האחרונות", ok: "✅ נשלחה הודעה", recent: "⏸️ כבר קיבל/דיבר עם הבוט לאחרונה (כלל הימים)", family: "👨‍👩‍👧 משפחה/מנהל — לא שולחים", shabbat: "🕯️ שבת/חג", disabled: "⛔ השליחה כבויה", not_mobile: "❓ מספר לא תקין/חסוי", key: "🔑 מפתח שגוי בקישור", template_pending: "⏳ התבנית עוד לא אושרה", no_template: "⚠️ אין תבנית", twilio_error: "⚠️ שגיאת שליחה" }; return `<div style="padding:4px 0;border-bottom:1px solid #eee">${new Date(h.at).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${h.src === "crm" ? "בניתוק (CRM)" : "במענה"} · <span dir="ltr">${esc(String(h.caller || ""))}</span> · ${R[h.reason] || esc(String(h.reason || ""))}</div>`; }).join("") : "עוד לא הגיעה אף פנייה מהמרכזייה — כלומר ה-curl לא מגיע לבוט."}</div>
     <label class="f">☎️ הקשה על 1 <span class="tiny">(לא חובה — שולח גם למי שכבר קיבל לאחרונה)</span></label>
     <div class="row"><input type="text" id="ivrUrl" readonly dir="ltr" class="grow" value="${esc(S.call?.ivr || "")}"><button class="btn sec sm" onclick="navigator.clipboard.writeText($('#ivrUrl').value);toast('הועתק')">העתק</button></div>
+  </div>
+  <div class="card"><h3>☎️ גבאים בטלפון → הודעת תפילה במסך</h3>
+    <div class="mut">הגבאי מתקשר, מקיש מספר חדר — ו"התפילה מתחילה" קופצת <b>רק במסכים של בית הכנסת שלו</b>. בית הכנסת נקבע לפי לשונית <b>הרשאות</b>: מי שלא רשום שם כגבאי של בית כנסת — לא יקרה כלום.</div>
+    <label class="f">כתובת לכל חדר <span class="tiny">(יעד מותאם אישית במרכזייה — curl. אותם יעדים לכל בתי הכנסת)</span></label>
+    ${[1,2,3,4,5,6].map((n) => `<div class="row" style="margin-top:4px"><b style="min-width:52px">חדר ${n}</b><input type="text" readonly dir="ltr" class="grow" value="${esc((S.gabbai?.url || "") + n)}"><button class="btn sec sm" onclick="navigator.clipboard.writeText(this.previousElementSibling.value);toast('הועתק')">העתק</button></div>`).join("")}
+    <div class="tiny" style="margin-top:4px">ביטול הודעה: אותה כתובת + <span dir="ltr">&amp;p=cancel</span> בסוף.</div>
+    <label class="f">📋 הקשות אחרונות של גבאים</label>
+    <div class="tiny">${(S.gabbai?.hits || []).length ? S.gabbai.hits.map((h) => { const R = { ok: "✅ הוצג במסך", not_gabbai: "⛔ המספר לא רשום כגבאי — לא הוצג", multi: "⚠️ רשום בכמה בתי כנסת — לא הוצג", no_site_key: "⚠️ לבית הכנסת אין קוד שלט", room_err: "⚠️ אין חדר כזה / שגיאה", key: "🔑 מפתח שגוי בקישור", bad: "❓ חסר מספר או חדר" }; return `<div style="padding:4px 0;border-bottom:1px solid #eee">${new Date(h.at).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${esc(h.name || "")} <span dir="ltr">${esc(String(h.caller || ""))}</span> · ${h.site ? esc(h.site) + " · " : ""}חדר ${esc(String(h.room || ""))}${h.cancel ? " (ביטול)" : ""} · ${R[h.reason] || esc(String(h.reason || ""))}</div>`; }).join("") : "עוד לא היו הקשות."}</div>
   </div>
   <div class="card"><h3>🎙️ הקלטה לנתב השיחות</h3>
     <div class="mut">כותבים את הנוסח, בוחרים קול — ומקבלים הקלטה מקצועית להעלאה למרכזייה. כתוב "סייף" ולא "Safe" כדי שיבטא נכון.</div>
