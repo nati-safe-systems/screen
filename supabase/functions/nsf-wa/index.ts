@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.73 · 15.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.74 · 15.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.74: runTutSeed — tutorials/index.json באתר → wa_brain (כל 5 דק', פעם אחת לקובץ)
 //   • 3.73: "הדרכה: X" כהודעה נפרדת לפני הסרטון (tuttitle_<phone>, 15 דק')
 //   • 3.72: סרטון מנתי בלי כיתוב "הדרכה:" → שאלה + שמירה כהדרכה (tutpend_<phone>, 10 דק')
 //   • 3.71: wa_phone_perm — הפרדה בין עורך לגבאי טלפון; גבאי-טלפון בלבד לא עורך בוואטסאפ
@@ -181,8 +182,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.73", VER_DATE = "15.12.26";
+const VER = "3.74", VER_DATE = "15.12.26";
 const VER_NEW = [
+  "🎬 הדרכות גדולות: נדחסות ומועלות לשרת — ונכנסות למאגר אוטומטית",
   "🎬 אפשר לכתוב קודם \"הדרכה: שם\" ורק אחר כך לשלוח את הסרטון",
   "🎬 שלח סרטון לבוט — הוא שואל אם לשמור כהדרכה ובאיזה שם (לא צריך יותר לכתוב \"הדרכה:\")",
   "🕍 תפקידים בבית כנסת: מנהל · עורך · עורך + גבאי בטלפון · גבאי (טלפון בלבד)",
@@ -2921,6 +2923,21 @@ async function tplApproved(key: string) {
   return "";
 }
 /* 3.57: מעקב אישור תבניות — הודעה לנתי ברגע שוואטסאפ מאשרים / דוחים (בדיקה כל 20 דקות) */
+/* 3.74: הדרכות שנתי/Claude מעלים לאתר (screen/tutorials/index.json) נכנסות אוטומטית למאגר — פעם אחת לכל קובץ */
+const TUT_BASE = "https://nati-safe-systems.github.io/screen/tutorials/";
+async function runTutSeed() {
+  const r = await fetch(TUT_BASE + "index.json?t=" + Date.now()).catch(() => null); if (!r?.ok) return 0;
+  const list: Any[] = await r.json().catch(() => []); let done: string[] = []; try { done = JSON.parse(await cfgStr("tut_seed_done", "[]")); } catch { /* */ }
+  let n = 0;
+  for (const t of Array.isArray(list) ? list : []) {
+    const url = TUT_BASE + String(t.file ?? ""); if (!t.file || !t.title || done.includes(url)) continue;
+    await db("wa_brain", "POST", { scope: "tutorial", active: true, title: clip(String(t.title), 120), body: JSON.stringify({ url, kind: "video", desc: String(t.desc ?? "") }) }, { Prefer: "return=minimal" });
+    done.push(url); n++;
+    for (const sp of SUPER.slice(0, 1)) await say(sp, `🎬 נוספה הדרכה למאגר: *${t.title}*\nלקוחות יקבלו אותה מ"הדרכות ותמיכה".`).catch(() => {});
+  }
+  if (n) await cfgSet("tut_seed_done", JSON.stringify(done));
+  return n;
+}
 async function runTplWatch() {
   const NM: Record<string, string> = { tpl_call: "הודעה למי שמתקשר", tpl_quote: "הצעת מחיר מוכנה", tpl_notice: "הודעה כללית" };
   for (const k of Object.keys(NM)) {
@@ -3557,6 +3574,7 @@ Deno.serve(async (req) => {
     await dailySummary().catch((e) => console.error("daily", e));
     await runScreenWatch().catch((e) => console.error("screenwatch", e));
     await runCrmCalls().catch((e) => console.error("crmcalls", e));
+    if (new Date().getMinutes() % 5 === 0) await runTutSeed().catch((e) => console.error("tutseed", e));
     if (new Date().getMinutes() % 20 === 0) await runTplWatch().catch((e) => console.error("tplwatch", e));
     if (ilNow().getMinutes() < 10) await balanceWatch().catch((e) => console.error("balwatch", e));
     return new Response(JSON.stringify({ sent: n, idle: i, after: a }), { status: 200, headers: { "Content-Type": "application/json" } });
