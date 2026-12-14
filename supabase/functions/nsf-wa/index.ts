@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.70 · 14.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.71 · 15.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.71: wa_phone_perm — הפרדה בין עורך לגבאי טלפון; גבאי-טלפון בלבד לא עורך בוואטסאפ
 //   • 3.70: pbxPhone — מספר מהמרכזייה בלי 0 מוביל (26718484) מזוהה נכון
 //   • 3.69: ?gabbai=1 — הקשת חדר מהמרכזייה, בית הכנסת לפי הרשאות הגבאי
 //   • 3.68: יומן שיחות כולל גם בדיקת ה-CRM בניתוק; סיבה נפרדת "dup" (נשלח ב-10 דק' האחרונות)
@@ -178,8 +179,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.70", VER_DATE = "14.12.26";
+const VER = "3.71", VER_DATE = "15.12.26";
 const VER_NEW = [
+  "🕍 תפקידים בבית כנסת: מנהל · עורך · עורך + גבאי בטלפון · גבאי (טלפון בלבד)",
   "☎️ זיהוי נכון של מספרים מהמרכזייה גם כשחסר 0 בהתחלה (קווים נייחים)",
   "☎️ גבאי בטלפון: מתקשר, מקיש מספר חדר — וההודעה קופצת רק במסכים של בית הכנסת שלו",
   "📞 תיקון: \"0 ימים\" באמת שולח הודעה בכל שיחה",
@@ -1377,6 +1379,8 @@ async function luach(day: string) {
   return out;
 }
 
+/* 3.71: הרשאת טלפון לבתי כנסת — nsf_config wa_phone_perm {"<phone>|<site_id>": "gabbai" (טלפון בלבד) | "phone" (עורך + טלפון)}. מנהל — תמיד גם טלפון */
+async function phonePerm(): Promise<Record<string, string>> { try { return JSON.parse(await cfgStr("wa_phone_perm", "{}")) || {}; } catch { return {}; } }
 /* ---------------- מי השולח ---------------- */
 async function whoIs(phone: string, profile: string) {
   const isSuper = SUPER.includes(phone); let org = "";
@@ -1386,7 +1390,8 @@ async function whoIs(phone: string, profile: string) {
     targets = [...sites.map((s: Any) => ({ key: "site:" + s.id, kind: "site", id: String(s.id), name: s.name, role: "admin", super: true })),
       ...screens.map((s: Any) => ({ key: "screen:" + s.screen_id, kind: "screen", id: String(s.screen_id), name: s.building_name || s.screen_id, role: "admin", super: true }))];
   } else {
-    const us = await db(`wa_users?phone=eq.${enc(phone)}&active=eq.true&select=*`);
+    const pp = await phonePerm();
+    const us = (await db(`wa_users?phone=eq.${enc(phone)}&active=eq.true&select=*`)).filter((u: Any) => !(u.site_id && pp[`${phone}|${u.site_id}`] === "gabbai"));   /* 3.71: גבאי-טלפון בלבד — בלי עריכה בוואטסאפ */
     const sIds = us.filter((u: Any) => u.site_id).map((u: Any) => enc(String(u.site_id)));
     const cIds = us.filter((u: Any) => u.screen_id).map((u: Any) => enc(String(u.screen_id)));
     const [sn, cn] = await Promise.all([sIds.length ? db(`sites?id=in.(${sIds.join(",")})&select=id,name`) : [], cIds.length ? db(`screens?screen_id=in.(${cIds.join(",")})&select=screen_id,building_name`) : []]);
@@ -3255,7 +3260,7 @@ async function adminApi(b: Any) {
     let terminals: Any[] = []; try { terminals = (await fsTerminals()).map((t: Any) => ({ id: t.id, name: t.name, area: t.area ?? "", online: !!t.online })); } catch { /* */ }
     const remfu = await remFu();
     let callKey = await cfgStr("call_key", ""); if (!callKey.trim()) { callKey = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join(""); await cfgSet("call_key", callKey); }
-    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, gabbai: { hits: JSON.parse(await cfgStr("gabbai_hits", "[]") || "[]"), url: SB_URL + "/functions/v1/nsf-wa?gabbai=1&k=" + callKey + "&no=${CALLERID(num)}&r=" }, call: { hits: JSON.parse(await cfgStr("call_hits", "[]") || "[]"), key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, ivr: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey + "&ivr=1&no=${CALLERID(num)}", tpl: (await cfgStr("tpl_call", "")).trim() },
+    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, phone_perm: await phonePerm(), gabbai: { hits: JSON.parse(await cfgStr("gabbai_hits", "[]") || "[]"), url: SB_URL + "/functions/v1/nsf-wa?gabbai=1&k=" + callKey + "&no=${CALLERID(num)}&r=" }, call: { hits: JSON.parse(await cfgStr("call_hits", "[]") || "[]"), key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, ivr: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey + "&ivr=1&no=${CALLERID(num)}", tpl: (await cfgStr("tpl_call", "")).trim() },
       family: await csv("wa_family"), family2: await csv("wa_family2"), ha_users: await csv("ha_users"), vocab: await vocab(),
       perms: await haScreenPerms(), hours: await jcfg("wa_user_hours", {}), fsmap: await fsMap(), last_err: await cfgStr("wa_last_err", ""),
       brain: brainRows, contacts, users, sites, screens, terminals, leads,
@@ -3318,18 +3323,22 @@ async function adminApi(b: Any) {
     const [kind, id] = String(b.target ?? "").split(":"); if (!id || !["site", "screen"].includes(kind)) throw new Error("יעד לא תקין");
     const col = kind === "site" ? "site_id" : "screen_id";
     const ex = await db(`wa_users?phone=eq.${ph}&${col}=eq.${enc(id)}&select=*`).catch(() => []);
-    const row: Any = { name: String(b.name ?? "").trim() || null, role: b.role === "admin" ? "admin" : "editor", active: b.active !== false };
+    const rk = String(b.role ?? "editor");
+    const row: Any = { name: String(b.name ?? "").trim() || null, role: rk === "admin" ? "admin" : "editor", active: b.active !== false };
+    if (b.role !== undefined && kind === "site") { const pp = await phonePerm(); const key = `${ph}|${id}`; if (rk === "gabbai" || rk === "phone") pp[key] = rk; else delete pp[key]; await cfgSet("wa_phone_perm", JSON.stringify(pp)); }
+    if (b.role === undefined) delete row.role;
     if (b.alerts === true || b.alerts === false) row.alerts = b.alerts;
     if (ex.length) await db(`wa_users?phone=eq.${ph}&${col}=eq.${enc(id)}`, "PATCH", row, { Prefer: "return=minimal" });
     else await db("wa_users", "POST", { phone: ph, [col]: id, ...row }, { Prefer: "return=minimal" });
-    await adminAudit(ex.length ? "הרשאה עודכנה" : "מורשה נוסף", `${row.name ?? ""} 0${ph.replace(/^972/, "")} · ${row.role === "admin" ? "מנהל" : "עורך"}${row.active ? "" : " · מושבת"}`, String(b.target_name ?? b.target));
+    await adminAudit(ex.length ? "הרשאה עודכנה" : "מורשה נוסף", `${row.name ?? ""} 0${ph.replace(/^972/, "")} · ${({ admin: "מנהל", editor: "עורך", phone: "עורך + גבאי בטלפון", gabbai: "גבאי (טלפון בלבד)" } as Any)[rk] ?? "עורך"}${row.active ? "" : " · מושבת"}`, String(b.target_name ?? b.target));
     let msg = "";
-    if (!ex.length && b.welcome) { const su = await whoIs(SUPER[0] ?? "", ""); msg = (await adminDone([{ op: "wa_add", phone: ph, name: row.name, role: row.role, target: b.target }], su)).join("\n"); }
+    if (!ex.length && b.welcome && rk !== "gabbai") { const su = await whoIs(SUPER[0] ?? "", ""); msg = (await adminDone([{ op: "wa_add", phone: ph, name: row.name, role: row.role, target: b.target }], su)).join("\n"); }
     return { ok: true, msg };
   }
   if (act === "user_del") {
     const ph = normPhone(String(b.phone ?? "")); const [kind, id] = String(b.target ?? "").split(":"); const col = kind === "site" ? "site_id" : "screen_id";
     await db(`wa_users?phone=eq.${ph}&${col}=eq.${enc(id)}`, "DELETE");
+    if (kind === "site") { const pp = await phonePerm(); if (pp[`${ph}|${id}`]) { delete pp[`${ph}|${id}`]; await cfgSet("wa_phone_perm", JSON.stringify(pp)); } }
     await adminAudit("הרשאה הוסרה", `0${ph.replace(/^972/, "")}`, String(b.target_name ?? b.target)); return { ok: true };
   }
   if (act === "person_save") {
@@ -3452,7 +3461,8 @@ Deno.serve(async (req) => {
     const ph = pbxPhone(String(q.get("no") ?? "")); const room = String(q.get("r") ?? "").replace(/\D/g, ""); const cancel = q.get("p") === "cancel";
     if (q.get("k") !== (await cfgStr("call_key", "")).trim()) { await log({ caller: ph, room, reason: "key" }); return J({ ok: false, err: "key" }, 403); }
     if (!ph || !room) { await log({ caller: ph, room, reason: "bad" }); return J({ ok: false, err: "bad" }); }
-    const us = await db(`wa_users?phone=eq.${ph}&active=eq.true&site_id=not.is.null&select=site_id,name`).catch(() => []);
+    const pp = await phonePerm();
+    const us = (await db(`wa_users?phone=eq.${ph}&active=eq.true&site_id=not.is.null&select=site_id,name,role`).catch(() => [])).filter((u: Any) => u.role === "admin" || ["gabbai", "phone"].includes(pp[`${ph}|${u.site_id}`]));
     const ids = [...new Set(us.map((u: Any) => u.site_id))];
     if (!ids.length) { await log({ caller: ph, room, reason: "not_gabbai" }); return J({ ok: false, err: "not_gabbai" }); }
     if (ids.length > 1) { await log({ caller: ph, room, reason: "multi", name: us[0]?.name }); return J({ ok: false, err: "multi" }); }
