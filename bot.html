@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.11 · 14.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.12 · 14.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.11 · 14.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.12 · 14.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.11 · 14.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.12 · 14.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.11 · 14.12.26";
+const UI_VER = "v1.12 · 14.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -444,6 +444,9 @@ function settings() {
     <label class="f">🔗 חיבור ל-CRM <span class="tiny">(ה-Publishable key של פרויקט NatiSafe_CRM — מתחיל ב-sb_publishable_)</span></label>
     <div class="row"><input type="password" id="c_crm_key" class="grow" dir="ltr" value="${esc((c.crm_key || "").trim())}" placeholder="sb_publishable_..."><button class="btn sec sm" onclick="crmTest()">בדוק חיבור</button></div>
     <div id="crmBox" class="tiny" style="margin-top:6px"></div>
+    <label class="f">☎️ הקשה על 1 בתפריט הקולי <span class="tiny">(להעביר לאופיר מוואן-קום — "יעדים מותאמים אישית" → curl)</span></label>
+    <div class="row"><input type="text" id="ivrUrl" readonly dir="ltr" class="grow" value="${esc(S.call?.ivr || "")}"><button class="btn sec sm" onclick="navigator.clipboard.writeText($('#ivrUrl').value);toast('הועתק')">העתק</button></div>
+    <div class="tiny" style="margin-top:4px">לקוח שמקיש 1 מקבל מיד הודעת וואטסאפ — גם אם דיבר עם הבוט לאחרונה.</div>
     <details style="margin-top:10px"><summary>חיבור ישיר מהמרכזייה (לא חובה)</summary>
       <div class="row" style="margin-top:8px"><input type="text" id="callUrl" readonly dir="ltr" class="grow" value="${esc((S.call?.url || "") + "&caller=")}"><button class="btn sec sm" onclick="copyUrl()">העתק</button></div>
       <div class="tiny" style="margin-top:4px">רק אם תרצה בעתיד שלוחת "הקש מספר אחר" לטלפונים כשרים: <span dir="ltr">&wa=</span> עם המספר שהוקש.</div></details>

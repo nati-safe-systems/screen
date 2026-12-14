@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.62 · 14.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.63 · 14.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.63: הקשה על 1 במרכזייה (וואן-קום) → ?call=1&k=..&ivr=1&no=${CALLERID(num)} — שולח מיד, בלי כלל 30 הימים
 //   • 3.44: שיחה טלפונית → וואטסאפ. המרכזייה (וואן-קום) קוראת ל-?call=1&k=<call_key>&caller=<מספר>
 //     (אופציונלי: &wa=<מספר אחר שהמתקשר הקיש>). נייד שלא דיבר עם הבוט 30 יום (wa_call_days) מקבל
 //     הודעת וואטסאפ עם כפתורים. מחוץ לחלון 24 שעות — תבנית מאושרת (tpl_call) שנוצרת ונשלחת לאישור מהממשק.
@@ -170,8 +171,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.62", VER_DATE = "14.12.26";
+const VER = "3.63", VER_DATE = "14.12.26";
 const VER_NEW = [
+  "📞 תפריט קולי: לקוח שמקיש 1 בשיחה מקבל מיד הודעת וואטסאפ מהבוט",
   "תיקון PDF: שלח קובץ עם \"תקן: ...\" — ומקבלים אותו בחזרה מתוקן",
   "שתף מיקום בוואטסאפ (📎 ← מיקום) — והחיפושים יהיו לפי המקום שלך",
   "חיפוש בגוגל (דרך Gemini) — טיסות, נסיעות, מניינים, מסעדות — בלי שום הגדרה נוספת",
@@ -2869,14 +2871,16 @@ async function runTplWatch() {
     else if (st === "rejected") for (const a of ALERT) await send(a, `❌ וואטסאפ דחו את התבנית "${NM[k]}"${j?.whatsapp?.rejection_reason ? ": " + j.whatsapp.rejection_reason : ""}.\nשלח לי (לקלוד) את הסיבה ואתקן את הנוסח.`).catch(() => {});
   }
 }
-async function callHook(target: string, caller: string, test: boolean): Promise<{ sent: boolean; reason: string; to?: string; say?: string }> {
+async function callHook(target: string, caller: string, test: boolean, ivr = false): Promise<{ sent: boolean; reason: string; to?: string; say?: string }> {
   const p = normPhone(String(target ?? "").replace(/\D/g, "").replace(/^00/, ""));
   if (!test && (await cfgStr("call_enabled", "1")).trim() === "0") return { sent: false, reason: "disabled" };
   if (!/^972\d{8,9}$/.test(p)) return { sent: false, reason: "not_mobile" };   /* 3.47: נייד וגם נייח (וואטסאפ עסקי על קו נייח). חסוי / לא תקין — לא */
   if (!test && await holyNow().catch(() => false)) return { sent: false, reason: "shabbat" };
   if (!test && (SUPER.includes(p) || (await cfgStr("wa_family", "")).split(",").map((x) => x.trim()).includes(p))) return { sent: false, reason: "family" };
   const days = await cfgNum("wa_call_days", 30, 0, 365);
-  if (!test && days > 0) { const since = new Date(Date.now() - days * 864e5).toISOString(); const rec = await db(`wa_log?phone=eq.${p}&created_at=gte.${since}&select=id&limit=1`).catch(() => []); if (rec.length) return { sent: false, reason: "recent", to: p }; }
+  /* 3.63: לקוח שהקיש 1 בתפריט הקולי ביקש בעצמו — שולחים גם אם דיבר איתנו לאחרונה (רק לא כפול בתוך 10 דקות) */
+  if (!test && ivr) { const since = new Date(Date.now() - 10 * 6e4).toISOString(); const rec = await db(`wa_log?phone=eq.${p}&dir=eq.out&created_at=gte.${since}&select=id&limit=1`).catch(() => []); if (rec.length) return { sent: false, reason: "recent", to: p }; }
+  else if (!test && days > 0) { const since = new Date(Date.now() - days * 864e5).toISOString(); const rec = await db(`wa_log?phone=eq.${p}&created_at=gte.${since}&select=id&limit=1`).catch(() => []); if (rec.length) return { sent: false, reason: "recent", to: p }; }
   const note = caller && normPhone(caller) !== p ? ` (השיחה הגיעה מ-0${normPhone(caller).replace(/^972/, "")})` : "";
   if (await inWindow(p)) {
     await sendMenu(p, strangerMenu(), false, "שלום 👋 כאן *נתבוט* — העוזר החכם של נתי Safe מערכות.\nראינו שהתקשרת אלינו — אפשר להמשיך כאן בוואטסאפ, בלי להמתין 🙂");
@@ -3235,7 +3239,7 @@ async function adminApi(b: Any) {
     let terminals: Any[] = []; try { terminals = (await fsTerminals()).map((t: Any) => ({ id: t.id, name: t.name, area: t.area ?? "", online: !!t.online })); } catch { /* */ }
     const remfu = await remFu();
     let callKey = await cfgStr("call_key", ""); if (!callKey.trim()) { callKey = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join(""); await cfgSet("call_key", callKey); }
-    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, call: { key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, tpl: (await cfgStr("tpl_call", "")).trim() },
+    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, call: { key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, ivr: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey + "&ivr=1&no=${CALLERID(num)}", tpl: (await cfgStr("tpl_call", "")).trim() },
       family: await csv("wa_family"), family2: await csv("wa_family2"), ha_users: await csv("ha_users"), vocab: await vocab(),
       perms: await haScreenPerms(), hours: await jcfg("wa_user_hours", {}), fsmap: await fsMap(), last_err: await cfgStr("wa_last_err", ""),
       brain: brainRows, contacts, users, sites, screens, terminals, leads,
@@ -3419,9 +3423,10 @@ Deno.serve(async (req) => {
     const real = (await cfgStr("call_key", "")).trim();
     if (!real || P.k !== real) return new Response(JSON.stringify({ ok: false, err: "key" }), { status: 403, headers: CORS });
     const f = (ks: string[]) => ks.map((k) => P[k]).find((v) => v && /\d{9,}/.test(v.replace(/\D/g, ""))) ?? "";
-    const caller = f(["caller", "from", "callerid", "caller_id", "cid", "src", "ani", "phone", "number", "clid"]);
+    const caller = f(["no", "caller", "from", "callerid", "caller_id", "cid", "src", "ani", "phone", "number", "clid"]);
     const alt = f(["wa", "to_wa", "digits", "dtmf", "target", "whatsapp"]);
-    const r = await callHook(alt || caller, alt ? caller : "", false).catch((e) => ({ sent: false, reason: String(e) }));
+    const ivr = /^(1|true|yes)$/i.test(P.ivr ?? "");
+    const r = await callHook(alt || caller, alt ? caller : "", false, ivr).catch((e) => ({ sent: false, reason: String(e) }));
     return new Response(JSON.stringify({ ok: true, ...r }), { status: 200, headers: CORS });
   }
   if (new URL(req.url).searchParams.get("admin") === "1") {
