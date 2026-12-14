@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.60 · 14.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.61 · 14.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -137,6 +137,7 @@
 //     ההצעות הקודמות (בלי דגם → 2–3 אפשרויות בלחצנים), מוסיף אביזר נלווה, יוצר טיוטה ב-CRM ושולח סיכום
 //     + קישור. תיקונים בהקלטה ("תוריד מצלמה, תוסיף דיסק 4 טרה"). "שלח ללקוח" → קישור חתימה ללקוח מ-058.
 //     דורש סוד CRM_KEY (sb_secret). תבנית "הצעת מחיר מוכנה" נוצרת מהממשק (tpl_quote).
+//   • 3.61: שיתוף מיקום בוואטסאפ (📎 ← מיקום) — נשמר, והחיפושים "קרוב אליי" משתמשים בו (נתי/משפחה בלבד).
 //   • 3.60: חיפוש באינטרנט דרך Google Search של Gemini (המפתח הקיים) — במקום החיפוש של Anthropic שדרש הפעלה בחשבון.
 //   • 3.59: התאמה אוטומטית למספר המשתנים בתבנית ההודעה הכללית הקיימת (WA_TPL_NOTICE).
 //   • 3.58: הודעה מתוזמנת לאחרים (מלכי, דודי) — נשלחת כהודעה רגילה בלי "בוצע?"; אם לא נמסרה — נתי מקבל התראה עם קישור
@@ -167,8 +168,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.60", VER_DATE = "14.12.26";
+const VER = "3.61", VER_DATE = "14.12.26";
 const VER_NEW = [
+  "שתף מיקום בוואטסאפ (📎 ← מיקום) — והחיפושים יהיו לפי המקום שלך",
   "חיפוש בגוגל (דרך Gemini) — טיסות, נסיעות, מניינים, מסעדות — בלי שום הגדרה נוספת",
   "תוקן: הבוט שלח קוד טכני במקום לבצע את הבקשה",
   "הודעה אוטומטית אליך כשוואטסאפ מאשרים או דוחים תבנית",
@@ -871,6 +873,8 @@ ${HEB_RULES}
 
 ${who.isSuper ? `*CRM והצעות מחיר:* מהשיחה הזאת אין לך גישה ל-CRM. לעולם אל תכתוב שרשמת/יצרת/מצאת לקוח או הצעה. אם נתי מדבר על לקוח או הצעת מחיר — ענה במשפט אחד: "כדי לבנות הצעה כתוב או הקלט: *הצעת מחיר ל<שם הלקוח>: <הפריטים>*".
 
+` : ""}${who.loc ? `*מיקום השולח* (שיתף ${who.loc.ago}): ${who.loc.addr || ""} (${who.loc.lat.toFixed(5)}, ${who.loc.lon.toFixed(5)}). לשאלות "קרוב אליי / באזור שלי / איך מגיעים" — חפש לפי המיקום הזה. אם המיקום ישן (יותר משעתיים) ונראה שהוא לא בבית — שאל בקצרה אם הוא עדיין שם.
+` : (who.isSuper || who.family || who.family2) ? `אין מיקום משותף. לשאלה שתלויה במיקום — אם לא ברור מההקשר, בקש בקצרה: "שלח לי מיקום (📎 ← מיקום) ואחפש לידך".
 ` : ""}${who.isSuper || who.family || who.family2 ? `*עוזר אישי:* יש לך כלי google_search. השתמש בו לכל שאלה על העולם האמיתי שמשתנה: טיסות ומחירים, תחבורה ציבורית ונסיעות (רכבת, אוטובוסים, זמני נסיעה), מניינים וזמני תפילות בבתי כנסת, מסעדות ומשלוחים, שעות פתיחה, חדשות, מזג אוויר. תשובה קצרה ומעשית: האפשרות הכי טובה קודם, 2–4 חלופות, וקישור ישיר להזמנה/לפרטים (Google Flights, Skyscanner, מוביט, רכבת ישראל, Gett, Wolt וכו'). אל תמציא מחירים או זמנים — רק ממה שמצאת, ואם המידע לא בטוח אמור זאת. אין לך יכולת להזמין או לשלם בפועל — תן קישור מוכן.
 ` : ""}${who.family2 ? `השולח מהמשפחה המורחבת של נתי: עזור בחופשיות בשאלות כלליות ובחיפושים. אין לו גישה לבית החכם, ללקוחות, ללידים או למסכים — אם מבקש, "❌ לא יכול: אין הרשאה".
 ` : ""}
@@ -1386,8 +1390,11 @@ async function whoIs(phone: string, profile: string) {
   /* 3.38: שעות פעילות למורשה (מסכים) */
   let offHours = "";
   if (!isSuper && targets.length) { try { const H = JSON.parse(await cfgStr("wa_user_hours", "{}")) || {}; const h = String(H[phone] ?? ""); if (/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(h) && !inRange(h)) offHours = h; } catch { /* */ } }
+  /* 3.61: מיקום אחרון ששותף */
+  let loc: Any = null;
+  if (isSuper || family || family2) { try { const L = JSON.parse(await cfgStr("loc_" + phone, "")); if (L?.lat) { const min = Math.round((Date.now() - L.at) / 60000); loc = { ...L, ago: min < 60 ? `לפני ${min} דק׳` : min < 1440 ? `לפני ${Math.round(min / 60)} שעות` : `לפני ${Math.round(min / 1440)} ימים` }; } } catch { /* */ } }
   if (family2 && !profile) { const ct = await db(`wa_contacts?phone=eq.${enc(phone)}&select=name`).catch(() => []); profile = ct[0]?.name || ""; }
-  return { phone, isSuper, family, family2, haUser, targets, name: profile, org, cur: "", rems, offHours } as Any;
+  return { phone, isSuper, family, family2, haUser, targets, name: profile, org, cur: "", rems, offHours, loc } as Any;
 }
 
 /* 3.38: רשימת האנשים למנהל-על — מורשים לפי יעד, משפחה, שליטה בבית, אנשי קשר */
@@ -2262,6 +2269,14 @@ async function handle(m: Any, profile: string) {
   const fresh = !!st.sess?.open && st.updated_at && Date.now() - new Date(st.updated_at).getTime() < 3 * 3600e3;
   who.cur = fresh && who.targets.some((t: Any) => t.key === st.site_id) ? st.site_id : (who.targets.length === 1 ? who.targets[0].key : "");
 
+  /* 3.61: מיקום ששותף — נשמר לעוזר האישי (נתי, משפחה, משפחה מורחבת) */
+  if (m.loc && (who.isSuper || who.family || who.family2)) {
+    let addr = m.loc.label;
+    if (!addr) { try { const g = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=he&lat=${m.loc.lat}&lon=${m.loc.lon}`, { headers: { "User-Agent": "natisafe-bot/1.0" } }); const gj = await g.json(); addr = [gj?.address?.road, gj?.address?.suburb || gj?.address?.neighbourhood, gj?.address?.city || gj?.address?.town].filter(Boolean).join(", "); } catch { /* */ } }
+    await cfgSet("loc_" + phone, JSON.stringify({ lat: m.loc.lat, lon: m.loc.lon, addr, at: Date.now() }));
+    await say(phone, `📍 קיבלתי את המיקום${addr ? ": " + addr : ""}.\nמעכשיו חיפושים ("מניין קרוב", "איך מגיעים", "מסעדה באזור") יתחשבו בו.`);
+    return;
+  }
   let txt = (m.text?.body ?? "").trim();
   /* 3.36: תשובה במספר לשאלה עם לחצנים (אם הלחצנים הוצגו כטקסט) */
   const ch0: string[] = st.sess?.open && !st.sess?.menu && Array.isArray(st.sess?.choices) ? st.sess.choices : [];
@@ -2766,7 +2781,9 @@ function fromTwilio(p: URLSearchParams) {
   const btn = p.get("ButtonPayload") || p.get("ListId") || "";
   return { id: p.get("MessageSid") ?? p.get("SmsMessageSid") ?? "", from: phone, type,
     text: { body: (btn ? (p.get("ListTitle") || p.get("ButtonText")) : "") || p.get("Body") || "" }, media: n > 0 ? { url: p.get("MediaUrl0") ?? "", mime } : null,
-    replyTo: p.get("OriginalRepliedMessageSid") ?? "", btn };
+    replyTo: p.get("OriginalRepliedMessageSid") ?? "", btn,
+    /* 3.61: שיתוף מיקום בוואטסאפ */
+    loc: p.get("Latitude") && p.get("Longitude") ? { lat: Number(p.get("Latitude")), lon: Number(p.get("Longitude")), label: p.get("Label") || p.get("Address") || "" } : null };
 }
 
 
