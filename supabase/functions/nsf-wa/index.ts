@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.66 · 14.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.67 · 14.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.67: גם ב-0 ימים — לא כפול בתוך 10 דקות (מענה + ניתוק ב-CRM)
 //   • 3.66: wa_call_days=0 נכבד (באג: 0 נקרא כברירת מחדל 30)
 //   • 3.65: call_hits — יומן 15 הפניות האחרונות מהמרכזייה
 //   • 3.64: admin ivr_tts — הקלטת נתב בקול מקצועי (Google TTS), MP3 + WAV 8kHz
@@ -174,7 +175,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.66", VER_DATE = "14.12.26";
+const VER = "3.67", VER_DATE = "14.12.26";
 const VER_NEW = [
   "📞 תיקון: \"0 ימים\" באמת שולח הודעה בכל שיחה",
   "📞 יומן פניות מהמרכזייה בממשק — רואים כל שיחה שהגיעה ולמה נשלחה או לא",
@@ -2885,7 +2886,7 @@ async function callHook(target: string, caller: string, test: boolean, ivr = fal
   if (!test && (SUPER.includes(p) || (await cfgStr("wa_family", "")).split(",").map((x) => x.trim()).includes(p))) return { sent: false, reason: "family" };
   const dRaw = (await cfgStr("wa_call_days", "")).trim(); const days = dRaw === "" || !isFinite(Number(dRaw)) ? 30 : Math.min(365, Math.max(0, Number(dRaw)));   /* 3.66: 0 = לשלוח בכל שיחה (קודם 0 נקרא כ-30) */
   /* 3.63: לקוח שהקיש 1 בתפריט הקולי ביקש בעצמו — שולחים גם אם דיבר איתנו לאחרונה (רק לא כפול בתוך 10 דקות) */
-  if (!test && ivr) { const since = new Date(Date.now() - 10 * 6e4).toISOString(); const rec = await db(`wa_log?phone=eq.${p}&dir=eq.out&created_at=gte.${since}&select=id&limit=1`).catch(() => []); if (rec.length) return { sent: false, reason: "recent", to: p }; }
+  if (!test && (ivr || days === 0)) { const since = new Date(Date.now() - 10 * 6e4).toISOString(); const rec = await db(`wa_log?phone=eq.${p}&dir=eq.out&created_at=gte.${since}&select=id&limit=1`).catch(() => []); if (rec.length) return { sent: false, reason: "recent", to: p }; }
   else if (!test && days > 0) { const since = new Date(Date.now() - days * 864e5).toISOString(); const rec = await db(`wa_log?phone=eq.${p}&created_at=gte.${since}&select=id&limit=1`).catch(() => []); if (rec.length) return { sent: false, reason: "recent", to: p }; }
   const note = caller && normPhone(caller) !== p ? ` (השיחה הגיעה מ-0${normPhone(caller).replace(/^972/, "")})` : "";
   if (await inWindow(p)) {
