@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.63 · 14.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.64 · 14.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.64: admin ivr_tts — הקלטת נתב בקול מקצועי (Google TTS), MP3 + WAV 8kHz
 //   • 3.63: הקשה על 1 במרכזייה (וואן-קום) → ?call=1&k=..&ivr=1&no=${CALLERID(num)} — שולח מיד, בלי כלל 30 הימים
 //   • 3.44: שיחה טלפונית → וואטסאפ. המרכזייה (וואן-קום) קוראת ל-?call=1&k=<call_key>&caller=<מספר>
 //     (אופציונלי: &wa=<מספר אחר שהמתקשר הקיש>). נייד שלא דיבר עם הבוט 30 יום (wa_call_days) מקבל
@@ -171,8 +172,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.63", VER_DATE = "14.12.26";
+const VER = "3.64", VER_DATE = "14.12.26";
 const VER_NEW = [
+  "🎙️ הקלטה מקצועית לנתב השיחות — נוצרת מהממשק (הגדרות ← שיחות טלפון)",
   "📞 תפריט קולי: לקוח שמקיש 1 בשיחה מקבל מיד הודעת וואטסאפ מהבוט",
   "תיקון PDF: שלח קובץ עם \"תקן: ...\" — ומקבלים אותו בחזרה מתוקן",
   "שתף מיקום בוואטסאפ (📎 ← מיקום) — והחיפושים יהיו לפי המקום שלך",
@@ -3390,6 +3392,17 @@ async function adminApi(b: Any) {
     const sid = (await cfgStr("tpl_quote", "")).trim(); if (!sid) return { ok: true, status: "none" };
     const r = await fetch(`https://content.twilio.com/v1/Content/${sid}/ApprovalRequests`, { headers: { Authorization: TW_AUTH } });
     const j = await r.json().catch(() => ({})); return { ok: true, sid, status: j?.whatsapp?.status ?? "unknown", reason: j?.whatsapp?.rejection_reason ?? "" };
+  }
+  /* 3.64: הקלטה מקצועית לנתב שיחות — Google TTS (אותו מפתח של הכרזות המסכים: GOOGLE_TTS_KEY) */
+  if (act === "ivr_tts") {
+    const key = ENV("GOOGLE_TTS_KEY"); if (!key) return { ok: false, err: "חסר GOOGLE_TTS_KEY בסודות של Supabase" };
+    const text = String(b.text ?? "").trim().slice(0, 4500); if (!text) return { ok: false, err: "אין טקסט" };
+    const voice = /^he-IL-[A-Za-z0-9-]+$/.test(String(b.voice ?? "")) ? String(b.voice) : "he-IL-Chirp3-HD-Charon";
+    const rate = Math.min(1.3, Math.max(0.75, Number(b.rate) || 1));
+    await cfgSet("ivr_text", text); await cfgSet("ivr_voice", voice); await cfgSet("ivr_rate", String(rate));
+    const syn = async (ac: Any) => { const r = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { text }, voice: { languageCode: "he-IL", name: voice }, audioConfig: { speakingRate: rate, ...ac } }) }); const j = await r.json().catch(() => ({})); if (!r.ok || !j.audioContent) throw new Error("Google TTS: " + (j?.error?.message ?? r.status)); return j.audioContent as string; };
+    try { const [mp3, wav] = await Promise.all([syn({ audioEncoding: "MP3", sampleRateHertz: 44100 }), syn({ audioEncoding: "LINEAR16", sampleRateHertz: 8000 })]); return { ok: true, mp3, wav, voice }; }
+    catch (e) { return { ok: false, err: String((e as Error).message ?? e) }; }
   }
   if (act === "call_test") { return { ok: true, ...(await callHook(String(b.phone ?? ""), "", true)) }; }
   if (act === "balance") { const B = await twBalance(); return { ok: true, ...B, lim: Number(await cfgStr("wa_balance_alert", "10")) }; }

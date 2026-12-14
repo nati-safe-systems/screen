@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.12 · 14.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.13 · 14.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.12 · 14.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.13 · 14.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.12 · 14.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.13 · 14.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.12 · 14.12.26";
+const UI_VER = "v1.13 · 14.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -444,9 +444,21 @@ function settings() {
     <label class="f">🔗 חיבור ל-CRM <span class="tiny">(ה-Publishable key של פרויקט NatiSafe_CRM — מתחיל ב-sb_publishable_)</span></label>
     <div class="row"><input type="password" id="c_crm_key" class="grow" dir="ltr" value="${esc((c.crm_key || "").trim())}" placeholder="sb_publishable_..."><button class="btn sec sm" onclick="crmTest()">בדוק חיבור</button></div>
     <div id="crmBox" class="tiny" style="margin-top:6px"></div>
-    <label class="f">☎️ הקשה על 1 בתפריט הקולי <span class="tiny">(להעביר לאופיר מוואן-קום — "יעדים מותאמים אישית" → curl)</span></label>
+    <label class="f">⚡ הודעה מיד כשהנתב עונה <span class="tiny">(לאופיר: "יעד מותאם אישית" עם curl — לשים ראשון בניתוב הנכנס, לפני ההקלטה)</span></label>
+    <div class="row"><input type="text" id="ansUrl" readonly dir="ltr" class="grow" value="${esc((S.call?.url || "") + "&no=${CALLERID(num)}")}"><button class="btn sec sm" onclick="navigator.clipboard.writeText($('#ansUrl').value);toast('הועתק')">העתק</button></div>
+    <div class="tiny" style="margin-top:4px">כל מתקשר מקבל וואטסאפ תוך שניות מהמענה — לפי כלל הימים שלמעלה. בניתוק ה-CRM לא ישלח שוב.</div>
+    <label class="f">☎️ הקשה על 1 <span class="tiny">(לא חובה — שולח גם למי שכבר קיבל לאחרונה)</span></label>
     <div class="row"><input type="text" id="ivrUrl" readonly dir="ltr" class="grow" value="${esc(S.call?.ivr || "")}"><button class="btn sec sm" onclick="navigator.clipboard.writeText($('#ivrUrl').value);toast('הועתק')">העתק</button></div>
-    <div class="tiny" style="margin-top:4px">לקוח שמקיש 1 מקבל מיד הודעת וואטסאפ — גם אם דיבר עם הבוט לאחרונה.</div>
+  </div>
+  <div class="card"><h3>🎙️ הקלטה לנתב השיחות</h3>
+    <div class="mut">כותבים את הנוסח, בוחרים קול — ומקבלים הקלטה מקצועית להעלאה למרכזייה. כתוב "סייף" ולא "Safe" כדי שיבטא נכון.</div>
+    <label class="f">נוסח</label><textarea id="ivrText" rows="6">${esc(c.ivr_text || "שלום, ותודה שהתקשרתם לנתי סייף מערכות — טכנולוגיות אבטחה מתקדמות לבית ולעסק. חברתנו מתמחה במצלמות אבטחה, מערכות אזעקה, אינטרקום ובקרת כניסה, ובית חכם. ברגעים אלה נשלחת אליכם הודעת וואטסאפ מהעוזר החכם שלנו — שם תוכלו לפתוח קריאת שירות, לבקש הצעת מחיר ולקבל מענה מהיר. הנכם מועברים כעת לנציג.")}</textarea>
+    <label class="f">קול</label><select id="ivrVoice">${[["he-IL-Chirp3-HD-Charon","גבר 1 — רציני (Charon)"],["he-IL-Chirp3-HD-Orus","גבר 2 — חם (Orus)"],["he-IL-Chirp3-HD-Alnilam","גבר 3 (Alnilam)"],["he-IL-Chirp3-HD-Iapetus","גבר 4 (Iapetus)"],["he-IL-Chirp3-HD-Fenrir","גבר 5 — אנרגטי (Fenrir)"],["he-IL-Chirp3-HD-Kore","אישה 1 (Kore)"],["he-IL-Chirp3-HD-Aoede","אישה 2 (Aoede)"],["he-IL-Chirp3-HD-Leda","אישה 3 (Leda)"],["he-IL-Chirp3-HD-Despina","אישה 4 (Despina)"],["he-IL-Chirp3-HD-Sulafat","אישה 5 (Sulafat)"]].map(([v,n]) => `<option value="${v}" ${(c.ivr_voice||"he-IL-Chirp3-HD-Charon")===v?"selected":""}>${n}</option>`).join("")}</select>
+    <label class="f">מהירות דיבור <span id="ivrRateL">${c.ivr_rate || "1"}</span></label><input type="range" id="ivrRate" min="0.8" max="1.2" step="0.05" value="${esc(c.ivr_rate || "1")}" oninput="$('#ivrRateL').textContent=this.value" style="width:100%">
+    <div class="row" style="margin-top:10px"><button class="btn" id="ivrBtn" onclick="ivrMake()">🎙️ צור הקלטה</button></div>
+    <div id="ivrOut" style="margin-top:10px"></div>
+  </div>
+  <div class="card"><h3>📞 שיחות — הגדרות נוספות</h3>
     <details style="margin-top:10px"><summary>חיבור ישיר מהמרכזייה (לא חובה)</summary>
       <div class="row" style="margin-top:8px"><input type="text" id="callUrl" readonly dir="ltr" class="grow" value="${esc((S.call?.url || "") + "&caller=")}"><button class="btn sec sm" onclick="copyUrl()">העתק</button></div>
       <div class="tiny" style="margin-top:4px">רק אם תרצה בעתיד שלוחת "הקש מספר אחר" לטלפונים כשרים: <span dir="ltr">&wa=</span> עם המספר שהוקש.</div></details>
@@ -467,6 +479,18 @@ function settings() {
   <div class="card"><h3>📖 מילון תמלול</h3><div class="mut">שורה לכל מונח. <b>שגוי=נכון</b> לתיקון (למשל <span dir="ltr">אי ויז'ן=Hikvision</span>), או מילה לבד כמונח שצריך לזהות. שמות מאנשי הקשר ומותגים נפוצים כבר מוכרים אוטומטית.</div>
     <textarea id="vocab" style="min-height:140px;margin-top:8px">${esc((S.vocab || []).join("\n"))}</textarea></div>
   <div class="sticky-save"><button class="btn" onclick="saveSettings()">💾 שמירת כל ההגדרות</button></div>`;
+}
+async function ivrMake() {
+  const b = $("#ivrBtn"); b.disabled = true; b.textContent = "יוצר...";
+  try {
+    const j = await api("ivr_tts", { text: $("#ivrText").value, voice: $("#ivrVoice").value, rate: $("#ivrRate").value });
+    const mp3 = "data:audio/mpeg;base64," + j.mp3, wav = "data:audio/wav;base64," + j.wav;
+    $("#ivrOut").innerHTML = `<audio controls src="${mp3}" style="width:100%"></audio>
+      <div class="row" style="margin-top:8px"><a class="btn" download="הקלטת נתב.mp3" href="${mp3}">⬇️ MP3</a><a class="btn sec" download="הקלטת נתב 8kHz.wav" href="${wav}">⬇️ WAV למרכזייה</a></div>
+      <div class="tiny" style="margin-top:6px">לא אהבת? שנה נוסח/קול/מהירות ולחץ שוב.</div>`;
+    toast("ההקלטה מוכנה ✓");
+  } catch (e) { toast(e.message, true); }
+  b.disabled = false; b.textContent = "🎙️ צור הקלטה";
 }
 function copyUrl() { const i = $("#callUrl"); i.select(); try { navigator.clipboard.writeText(i.value); } catch (e) { document.execCommand("copy"); } toast("הועתק ✓"); }
 const TPL_ST = { approved: "✅ מאושרת — פעיל", pending: "⏳ ממתינה לאישור של וואטסאפ (בדרך כלל דקות עד יום)", received: "⏳ נשלחה לאישור", rejected: "❌ נדחתה", none: "⚪ עוד לא נוצרה תבנית", unknown: "❔ לא ידוע" };
