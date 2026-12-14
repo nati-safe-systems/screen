@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.61 · 14.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.62 · 14.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -137,6 +137,8 @@
 //     ההצעות הקודמות (בלי דגם → 2–3 אפשרויות בלחצנים), מוסיף אביזר נלווה, יוצר טיוטה ב-CRM ושולח סיכום
 //     + קישור. תיקונים בהקלטה ("תוריד מצלמה, תוסיף דיסק 4 טרה"). "שלח ללקוח" → קישור חתימה ללקוח מ-058.
 //     דורש סוד CRM_KEY (sb_secret). תבנית "הצעת מחיר מוכנה" נוצרת מהממשק (tpl_quote).
+//   • 3.62: תיקון מהיר של PDF — שולחים PDF עם "תקן: מנחה 13:30 במקום 13:15" (או PDF ואז בקשת תיקון תוך 15 דק׳),
+//     ומקבלים בחזרה את אותו PDF מתוקן (אותו מקום, אותו גודל). נתי ומשפחה. PDF סרוק — לא נתמך.
 //   • 3.61: שיתוף מיקום בוואטסאפ (📎 ← מיקום) — נשמר, והחיפושים "קרוב אליי" משתמשים בו (נתי/משפחה בלבד).
 //   • 3.60: חיפוש באינטרנט דרך Google Search של Gemini (המפתח הקיים) — במקום החיפוש של Anthropic שדרש הפעלה בחשבון.
 //   • 3.59: התאמה אוטומטית למספר המשתנים בתבנית ההודעה הכללית הקיימת (WA_TPL_NOTICE).
@@ -168,8 +170,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.61", VER_DATE = "14.12.26";
+const VER = "3.62", VER_DATE = "14.12.26";
 const VER_NEW = [
+  "תיקון PDF: שלח קובץ עם \"תקן: ...\" — ומקבלים אותו בחזרה מתוקן",
   "שתף מיקום בוואטסאפ (📎 ← מיקום) — והחיפושים יהיו לפי המקום שלך",
   "חיפוש בגוגל (דרך Gemini) — טיסות, נסיעות, מניינים, מסעדות — בלי שום הגדרה נוספת",
   "תוקן: הבוט שלח קוד טכני במקום לבצע את הבקשה",
@@ -1432,6 +1435,91 @@ async function googleSearch(q: string) {
   return clip(txt + (src ? "\n\nמקורות:\n" + src : ""), 6000) || "לא נמצאו תוצאות.";
 }
 
+/* ---------------- 3.62: תיקון מהיר של PDF ---------------- */
+// נתי / משפחה שולחים PDF עם כיתוב "תקן: ...". הבוט מחלץ את הטקסטים עם המיקום שלהם (pdf.js), Claude מחליט מה להחליף,
+// ומעל הטקסט הישן נכתב החדש באותו מקום ובאותו גודל (pdf-lib + גופן עברי). העיצוב המקורי נשמר.
+const PDF_FONT_URL = "https://nati-safe-systems.github.io/screen/fonts/LiberationSans-Regular.ttf";
+const PDF_FONT_BOLD_URL = "https://nati-safe-systems.github.io/screen/fonts/LiberationSans-Bold.ttf";
+const isPdfFixAsk = (t: string) => /^(תקן|תתקן|לתקן|תיקון|שנה|תשנה|תחליף|להחליף|במקום|עדכן|תעדכן|fix)(?=$|[\s:,.\-])|תקן (את|לי)|במקום\s+\S+\s+(תכתוב|לכתוב|צריך)/i.test(t.trim());
+function bidiVisual(s: string) {
+  if (!/[֐-׿]/.test(s)) return s;
+  const M: Record<string, string> = { "(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{", "<": ">", ">": "<" };
+  const runs = s.match(/[A-Za-z0-9₪%][A-Za-z0-9:.\/\-+%,₪']*|[^A-Za-z0-9₪%]+/g) ?? [s];
+  return runs.reverse().map((r) => /^[A-Za-z0-9₪%]/.test(r) ? r : [...r].reverse().map((c) => M[c] ?? c).join("")).join("");
+}
+async function pdfLibs() {
+  // @ts-ignore — מודולים חיצוניים, נטענים רק כשצריך (תקלה כאן לא משפיעה על שאר הבוט)
+  const pl = await import("npm:pdf-lib@1.17.1");
+  // @ts-ignore
+  const fk = await import("npm:@pdf-lib/fontkit@1.1.1");
+  // @ts-ignore
+  const pdfjs = await import("npm:pdfjs-dist@4.10.38/legacy/build/pdf.mjs");
+  // @ts-ignore
+  (globalThis as Any).pdfjsWorker = await import("npm:pdfjs-dist@4.10.38/legacy/build/pdf.worker.mjs");
+  return { PDFDocument: pl.PDFDocument, rgb: pl.rgb, fontkit: fk.default ?? fk, pdfjs };
+}
+async function pdfItems(pdfjs: Any, bytes: Uint8Array) {
+  const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, useSystemFonts: false, disableFontFace: true }).promise;
+  const out: Any[] = [];
+  for (let p = 1; p <= Math.min(doc.numPages, 10); p++) {
+    const pg = await doc.getPage(p); const tc = await pg.getTextContent();
+    for (const it of tc.items as Any[]) {
+      if (!String(it.str ?? "").trim()) continue;
+      const [a, b, , d, e, f] = it.transform; const size = Math.hypot(a, b) || Math.abs(d) || it.height || 10;
+      out.push({ i: out.length + 1, page: p - 1, str: it.str, x: e, y: f, w: it.width, size, dir: it.dir, bold: /bold|black|heavy/i.test(String(tc.styles?.[it.fontName]?.fontFamily ?? it.fontName ?? "")) });
+    }
+  }
+  return out;
+}
+async function pdfFix(bytes: Uint8Array, instruction: string, libs: Any, fontBytes: { reg: Uint8Array; bold?: Uint8Array } | null) {
+  const items = await pdfItems(libs.pdfjs, bytes);
+  if (!items.length) throw new Error("זה PDF סרוק (תמונה) — אין בו טקסט שאפשר להחליף. אפשר לשלוח את הקובץ המקורי (Word/PDF רגיל).");
+  const list = items.slice(0, 900).map((t) => `${t.i}|${t.str}`).join("\n");
+  const tool = { name: "pdf_edit", description: "החלפות טקסט ב-PDF", input_schema: { type: "object", properties: {
+    edits: { type: "array", items: { type: "object", properties: { item: { type: "integer" }, text: { type: "string", description: "הטקסט המלא החדש לפריט (במקום כל הפריט)" }, bg: { type: "string", description: "צבע הרקע מאחורי הפריט (hex, למשל #ffffff) — לפי מה שרואים במסמך" }, color: { type: "string", description: "צבע הטקסט (hex)" } }, required: ["item", "text"] } },
+    summary: { type: "string", description: "סיכום קצר בעברית של מה שתוקן" }, problem: { type: "string", description: "אם אי אפשר לבצע — למה" } }, required: ["edits"] } };
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 3000, tools: [tool], tool_choice: { type: "auto" },
+      system: "אתה מתקן מסמכי PDF. מקבלים את המסמך ורשימת פריטי הטקסט שלו (מספר|טקסט, בסדר לוגי). בצע את בקשת התיקון רק ע״י החלפת טקסט של פריטים קיימים: לכל פריט שצריך לשנות — החזר את הטקסט המלא החדש שלו. שנה רק מה שהתבקש, שמור על אותו סגנון כתיבה ופורמט (למשל שעות 13:30). לכל פריט שאתה משנה החזר גם bg (צבע הרקע מאחוריו) ו-color (צבע הטקסט) לפי מה שאתה רואה במסמך. אם הבקשה דורשת להוסיף שורה חדשה שאין לה פריט — כתוב זאת ב-problem. ענה דרך הכלי pdf_edit.",
+      messages: [{ role: "user", content: [{ type: "document", source: { type: "base64", media_type: "application/pdf", data: b64(bytes) } }, { type: "text", text: `פריטי הטקסט:\n${list}\n\nבקשת התיקון: ${instruction}` }] }] }) });
+  const j = await r.json(); if (!r.ok) throw new Error("AI: " + (j?.error?.message ?? r.status));
+  const res = (j.content ?? []).find((c: Any) => c.type === "tool_use")?.input ?? { edits: [] };
+  const edits = (res.edits ?? []).filter((e: Any) => items[e.item - 1] && typeof e.text === "string");
+  if (!edits.length) return { pdf: null, summary: res.problem || res.summary || "לא מצאתי מה לתקן לפי הבקשה." };
+  const doc = await libs.PDFDocument.load(bytes, { ignoreEncryption: true });
+  if (libs.fontkit) doc.registerFontkit(libs.fontkit);
+  const fReg = fontBytes ? await doc.embedFont(fontBytes.reg, { subset: false }) : await doc.embedFont("Helvetica");
+  const fBold = fontBytes?.bold ? await doc.embedFont(fontBytes.bold, { subset: false }) : fReg;
+  const hex = (h: string, d: number[]) => { const m = String(h ?? "").match(/^#?([0-9a-f]{6})$/i); if (!m) return libs.rgb(d[0], d[1], d[2]); const n = parseInt(m[1], 16); return libs.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
+  for (const e of edits) {
+    const it = items[e.item - 1]; const pg = doc.getPage(it.page); const font = it.bold ? fBold : fReg;
+    const vis = bidiVisual(e.text); let size = it.size; let tw = font.widthOfTextAtSize(vis, size);
+    const room = Math.max(it.w * 1.25, it.w + size); if (tw > room) { size = size * room / tw; tw = font.widthOfTextAtSize(vis, size); }
+    pg.drawRectangle({ x: it.x - 1.5, y: it.y - it.size * 0.28, width: Math.max(it.w, tw) + 3, height: it.size * 1.22, color: hex(e.bg, [1, 1, 1]) });
+    const rtl = it.dir === "rtl" || /[֐-׿]/.test(e.text);
+    pg.drawText(vis, { x: rtl ? it.x + it.w - tw : it.x, y: it.y, size, font, color: hex(e.color, [0, 0, 0]) });
+  }
+  return { pdf: new Uint8Array(await doc.save()), summary: res.summary || edits.map((e: Any) => `«${items[e.item - 1].str}» ← «${e.text}»`).join("\n") };
+}
+let PDF_FONTS: { reg: Uint8Array; bold?: Uint8Array } | null = null;
+async function pdfFonts() {
+  if (PDF_FONTS) return PDF_FONTS;
+  const [a, b] = await Promise.all([fetch(PDF_FONT_URL), fetch(PDF_FONT_BOLD_URL)]);
+  if (!a.ok) throw new Error("לא הצלחתי לטעון את הגופן העברי");
+  PDF_FONTS = { reg: new Uint8Array(await a.arrayBuffer()), bold: b.ok ? new Uint8Array(await b.arrayBuffer()) : undefined };
+  return PDF_FONTS;
+}
+async function pdfFixFlow(phone: string, url: string, mime: string, instruction: string) {
+  await typing();
+  try {
+    const f = await media(url, mime);
+    const out = await pdfFix(f.bytes, instruction, await pdfLibs(), await pdfFonts());
+    if (!out.pdf) { await say(phone, "⚠️ " + out.summary); return; }
+    const u = await upload("pdf-fix", out.pdf, "application/pdf");
+    await sendMedia(phone, u, `✅ תוקן:\n${clip(out.summary, 600)}`);
+  } catch (e) { console.error("pdffix", e); await say(phone, "❌ לא הצלחתי לתקן את הקובץ: " + clip(String((e as Error).message ?? e), 300)); }
+}
+
 /* ---------------- 3.55: הדרכות (סרטונים / קישורים) ---------------- */
 // נשמרות ב-wa_brain עם scope=tutorial; body = JSON {url, kind: video|link, desc}
 async function tutorials(): Promise<Any[]> {
@@ -2349,6 +2437,15 @@ async function handle(m: Any, profile: string) {
   const shm = clean.match(/^שיחה\s+(?:עם\s+)?\+?([\d\- ]{9,15})$/);
   if (who.isSuper && shm) { await say(phone, await threadText(normPhone(shm[1].replace(/\D/g, "")))); return; }
 
+  /* ===== 3.62: תיקון PDF — קובץ עם כיתוב "תקן: ...", או בקשת תיקון עד 15 דקות אחרי ששלחת PDF ===== */
+  if (who.isSuper || who.family || who.family2) {
+    const isPdf = !!m.media?.url && /pdf/i.test(String(m.media.mime));
+    if (isPdf) await cfgSet("lastpdf_" + phone, JSON.stringify({ url: m.media.url, mime: m.media.mime, at: Date.now() }));
+    if (isPdf && clean && isPdfFixAsk(clean)) { await pdfFixFlow(phone, m.media.url, m.media.mime, clean); return; }
+    if (!m.media && clean && isPdfFixAsk(clean)) {
+      try { const L = JSON.parse(await cfgStr("lastpdf_" + phone, "")); if (L?.url && Date.now() - L.at < 15 * 60e3) { await pdfFixFlow(phone, L.url, L.mime, clean); return; } } catch { /* */ }
+    }
+  }
   /* ===== 3.55: הדרכה חדשה מנתי — סרטון עם כיתוב "הדרכה: כותרת" או "הדרכה: כותרת <קישור>" ===== */
   {
     const tm = clean.match(/^הדרכה\s*[:\-–]?\s*([\s\S]+)$/);
