@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.78 · 15.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.79 · 15.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.79: ?crm_send=1 — שליחה מה-CRM דרך הבוט (JWT של CRM), pendoc_ — הקובץ נשלח כשהלקוח עונה לתבנית
 //   • 3.78: כפתור שפה גם בתפריט של מנהלי מסכים + תיאורים באנגלית
 //   • 3.77: תבנית שיחה דו-לשונית — כפתורים בלי אימוג'י (נדחתה), נוצרת מחדש אוטומטית
 //   • 3.76: בחירת שפה (m:en / m:he), תפריט אנגלי עם תיאורים, "תקלה או שיחה עם נתי" מאוחד, תבנית שיחה דו-לשונית tpl_call2
@@ -186,8 +187,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.78", VER_DATE = "15.12.26";
+const VER = "3.79", VER_DATE = "15.12.26";
 const VER_NEW = [
+  "📨 הצעות מחיר, אישורי אזעקה ומסמכים מה-CRM נשלחים מהבוט (058) — כולל הקובץ עצמו",
   "🇬🇧 עברית / English: כפתור שפה בתפריט ובהודעה למתקשרים — באנגלית הכל באנגלית",
   "🎬 הדרכות גדולות: נדחסות ומועלות לשרת — ונכנסות למאגר אוטומטית",
   "🎬 אפשר לכתוב קודם \"הדרכה: שם\" ורק אחר כך לשלוח את הסרטון",
@@ -2444,6 +2446,11 @@ async function handle(m: Any, profile: string) {
       try { const L = JSON.parse(await cfgStr("lastpdf_" + phone, "")); if (L?.url && Date.now() - L.at < 15 * 60e3) { await pdfFixFlow(phone, L.url, L.mime, clean); return; } } catch { /* */ }
     }
   }
+  /* 3.79: מסמך מה-CRM שחיכה לתשובת הלקוח (נשלח קודם בתבנית) — נשלח עכשיו כקובץ */
+  {
+    const pr = await cfgStr("pendoc_" + phone, "").catch(() => "");
+    if (pr) { await cfgSet("pendoc_" + phone, ""); try { const d = JSON.parse(pr); if (Date.now() - Number(d.at) < 14 * 864e5) await sendMedia(phone, d.url, "📄 " + d.cap).catch(() => {}); } catch { /* */ } }
+  }
   /* ===== 3.55: הדרכה חדשה מנתי — סרטון עם כיתוב "הדרכה: כותרת" או "הדרכה: כותרת <קישור>" ===== */
   {
     const tm = clean.match(/^הדרכה\s*[:\-–]?\s*([\s\S]+)$/);
@@ -3587,6 +3594,38 @@ Deno.serve(async (req) => {
     const r = await callHook(pbxPhone(alt || caller), alt ? caller : "", false, ivr).catch((e) => ({ sent: false, reason: String(e) }));
     await hit({ caller: alt || caller || JSON.stringify(P).slice(0, 120), ivr, sent: r.sent, reason: r.reason });
     return new Response(JSON.stringify({ ok: true, ...r }), { status: 200, headers: CORS });
+  }
+  /* 3.79: שליחה מה-CRM דרך הבוט (058) — הצעות מחיר, אישורי אזעקה, מסמכים. הרשאה: משתמש מחובר ל-CRM (JWT נבדק מול ה-CRM) */
+  if (new URL(req.url).searchParams.get("crm_send") === "1") {
+    const H = { ...CORS, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type, authorization" };
+    if (req.method === "OPTIONS") return new Response("", { status: 204, headers: H });
+    const J = (o: Any) => new Response(JSON.stringify(o), { status: 200, headers: H });
+    try {
+      let b: Any = {}; try { b = JSON.parse(await req.text()); } catch { /* */ }
+      const jwt = String(req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "") || String(b.jwt ?? "");
+      const key = await crmKey(); if (!key) return J({ ok: false, err: "הבוט לא מחובר ל-CRM" });
+      const ur = await fetch(`${CRM_URL}/auth/v1/user`, { headers: { apikey: key, Authorization: "Bearer " + jwt } }).catch(() => null);
+      if (!jwt || !ur?.ok) return J({ ok: false, err: "צריך להיות מחובר ל-CRM" });
+      const to = normPhone(String(b.to ?? "").replace(/\D/g, "").replace(/^00/, ""));
+      if (!/^972\d{8,9}$/.test(to)) return J({ ok: false, err: "מספר וואטסאפ לא תקין" });
+      const text = clip(String(b.text ?? "").trim(), 3000); const fileUrl = /^https:\/\/[a-z0-9.-]+\.supabase\.co\//i.test(String(b.url ?? "")) ? String(b.url) : "";
+      const cap = clip(String(b.file_caption ?? b.title ?? "המסמך"), 200);
+      let mode = "";
+      if (await inWindow(to)) {
+        if (text) await say(to, text);
+        if (fileUrl && /\.pdf(\?|$)/i.test(fileUrl)) await sendMedia(to, fileUrl, "📄 " + cap).catch(() => {});
+        mode = "free";
+      } else {
+        const nm = String(b.name ?? "").trim();
+        const qt = b.quote_id ? await tplApproved("tpl_quote") : "";
+        if (qt && (await sendTpl(to, qt, { "1": nm || "לקוח יקר", "2": `${CRM_APP}/?sign=${b.quote_id}` }))) mode = "tpl";
+        else { const nt = await noticeTpl(); if (nt && (await sendTpl(to, nt, await noticeVars(text || cap)))) mode = "tpl"; }
+        if (mode) { await logMsg(null, to, null, "out", text || cap); if (fileUrl) await cfgSet("pendoc_" + to, JSON.stringify({ url: fileUrl, cap, at: Date.now() })); }
+      }
+      if (!mode) return J({ ok: false, err: "אין תבנית מאושרת לשליחה ללקוח שלא כתב לבוט ב-24 השעות האחרונות" });
+      await adminAudit("נשלח מה-CRM", `${cap} → 0${to.replace(/^972/, "")}`).catch(() => {});
+      return J({ ok: true, mode, to });
+    } catch (e) { return J({ ok: false, err: String((e as Error).message ?? e) }); }
   }
   if (new URL(req.url).searchParams.get("admin") === "1") {
     if (req.method === "OPTIONS") return new Response("", { status: 204, headers: { ...CORS, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type" } });
