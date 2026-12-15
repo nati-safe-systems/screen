@@ -5147,8 +5147,8 @@ function hc_mevMolad(info){
     var gNx=nx||tmFirst;
     var nxSh=gNx;
     var shNote=String((window.NSF_SH_NOTE||"")).trim();   /* 4.43: הערה מתחת לכותרת שחרית (מהאדמין) */
-    if(set("h-shi",(shNote?'<div class="shn">'+E(shNote)+'</div>':'')+(shTm?'<div class="tmw">'+TMW+' · יום '+E(NatiHebDate.DOW[(base.getDay()+1)%7])+'</div>':'')+block(shA,shTm?-1:nowMin,nxSh))) fit(document.getElementById("h-shi"),"--k");
-    set("h-sh-b",E(prName("shacharit"))+(shTm?" · "+TMW:""));
+    if(set("h-shi",(shNote?'<div class="shn">'+E(shNote)+'</div>':'')+(shTm&&!night?'<div class="tmw">'+TMW+' · יום '+E(NatiHebDate.DOW[(base.getDay()+1)%7])+'</div>':'')+block(shA,shTm?-1:nowMin,nxSh))) fit(document.getElementById("h-shi"),"--k");
+    set("h-sh-b",E(prName("shacharit"))+(shTm&&!night?" · "+TMW:""));   /* 4.69: בלי "הבוקר" — רק "מחר" בערב */
     var mi=list.filter(function(x){ return x.pk==="mincha"; }), ar=list.filter(function(x){ return x.pk==="arvit"; }), mmTm=false;
     /* 4.58: אין היום מנחה/מעריב (למשל בשבת, כשמוגדרים רק לימות החול) או שכולם עברו — מציגים את של מחר */
     if(!(mi.length||ar.length) || allPast(mi.concat(ar))){
@@ -5160,7 +5160,8 @@ function hc_mevMolad(info){
     var TMD=night?"היום":"מחר";
     /* 4.54: כשזמני השבת מוצגים והמנחה כבר עברה — מסתירים אותה, כדי שכל מנייני מעריב ייכנסו בגודל קריא */
     var hideMi=showSb && !mmTm && mi.length>0 && mi.every(function(x){ return (x.window?x.window[1]:x.minutes)<nowMin; });
-    var mmH=(hideMi?'':'<div class="sub"><span>'+E(prName("mincha"))+(mmTm?" · "+TMD:"")+'</span></div>'+block(mi,nmm,nxMm,[3,8]))+'<div class="sub'+(hideMi?'':' m2')+'"><span>'+E(prName("arvit"))+(mmTm?" · "+TMD:"")+'</span></div>'+block(ar,nmm,nxMm,[3,8]);
+    var SFX=(mmTm && !night)?" · "+TMD:"";   /* 4.69: "היום" מיותר — מציינים רק כשמוצגים המניינים של מחר */
+    var mmH=(hideMi?'':'<div class="sub"><span>'+E(prName("mincha"))+SFX+'</span></div>'+block(mi,nmm,nxMm,[3,8]))+'<div class="sub'+(hideMi?'':' m2')+'"><span>'+E(prName("arvit"))+SFX+'</span></div>'+block(ar,nmm,nxMm,[3,8]);
     if(set("h-mmi",mmH)) fit(document.getElementById("h-mmi"),"--k");
     set("h-mm-b",E(prName("mincha"))+" · "+E(prName("arvit")));
 
@@ -5186,7 +5187,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.68 · 15.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.69 · 16.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
