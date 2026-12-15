@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.75 · 15.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.76 · 15.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.76: בחירת שפה (m:en / m:he), תפריט אנגלי עם תיאורים, "תקלה או שיחה עם נתי" מאוחד, תבנית שיחה דו-לשונית tpl_call2
 //   • 3.75: runTutSeed מעדכן גם שם/תיאור של הדרכה קיימת
 //   • 3.74: runTutSeed — tutorials/index.json באתר → wa_brain (כל 5 דק', פעם אחת לקובץ)
 //   • 3.73: "הדרכה: X" כהודעה נפרדת לפני הסרטון (tuttitle_<phone>, 15 דק')
@@ -183,8 +184,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.75", VER_DATE = "15.12.26";
+const VER = "3.76", VER_DATE = "15.12.26";
 const VER_NEW = [
+  "🇬🇧 עברית / English: כפתור שפה בתפריט ובהודעה למתקשרים — באנגלית הכל באנגלית",
   "🎬 הדרכות גדולות: נדחסות ומועלות לשרת — ונכנסות למאגר אוטומטית",
   "🎬 אפשר לכתוב קודם \"הדרכה: שם\" ורק אחר כך לשלוח את הסרטון",
   "🎬 שלח סרטון לבוט — הוא שואל אם לשמור כהדרכה ובאיזה שם (לא צריך יותר לכתוב \"הדרכה:\")",
@@ -1585,7 +1587,7 @@ async function stranger(phone: string, profile: string, text: string, hist: stri
   const minCams = await cfgNum("wa_min_cams", 3, 1, 20);
   const TUT = await tutorials();
   const system = `אתה "נתבוט" — הנציג הדיגיטלי של "נתי Safe מערכות" בוואטסאפ. כשמציגים את עצמך: "נתבוט · העוזר החכם של נתי Safe מערכות".
-אתה מדבר עם פונה מהציבור (לא מוכר במערכת). ${EN ? "The user writes in English — answer in English, and write the choices in English." : "*ענה רק בעברית* — גם הטקסט וגם האפשרויות (choices). גם אם בהיסטוריה יש אנגלית."}
+אתה מדבר עם פונה מהציבור (לא מוכר במערכת). ${EN ? "The user chose English — answer ONLY in English, including all choices/buttons and summaries. Write natural, professional, courteous native-level English (not a literal translation from Hebrew). Use English names for systems (CCTV cameras, alarm system, intercom & access control, smart home). Keep the same rules, limits and lead flow below." : "*ענה רק בעברית* — גם הטקסט וגם האפשרויות (choices). גם אם בהיסטוריה יש אנגלית."}
 
 ${BUSINESS_KB}
 ${know.length ? "\nידע נוסף מהעסק (עדיפות עליונה):\n" + know.map((k: Any) => `• ${k.title}: ${k.body}`).join("\n") : ""}
@@ -2208,7 +2210,8 @@ function strangerMenu() {
     { k: "multi", t: "כמה מערכות יחד", d: "למשל מצלמות + אזעקה + בית חכם" },
     { k: "more", t: "תחומים נוספים", d: "רשתות ו-Wi-Fi, סאונד, שילוט דיגיטלי" },
     { k: "tut", t: "הדרכות ותמיכה", d: "סרטונים: איך מתחברים, שכחתי סיסמה ועוד" },
-    { k: "service", t: "תקלה / קריאת שירות", d: "ללקוחות קיימים" }, { k: "human", t: "שיחה עם נתי", d: "" }];
+    { k: "contact", t: "תקלה או שיחה עם נתי", d: "קריאת שירות ללקוחות קיימים / נציג" },
+    { k: "lang", t: "🌐 English", d: "Continue in English" }];   /* 3.76: בחירת שפה */
 }
 /* 3.43: בחירה מרובה — מסמנים אחת-אחת, הרשימה נשלחת מחדש עם ✓ */
 const multiTitles = (sel: string[]) => [...Object.entries(DOMAINS).map(([k, t]) => (sel.includes(k) ? "✓ " : "") + t), ...(sel.length ? ["✅ סיימתי לבחור"] : [])];
@@ -2235,12 +2238,16 @@ function menuFor(who: Any) {
   M.push({ k: "human", t: "שיחה עם נתי", d: "", reply: "" });
   return M;
 }
-const MENU_EN: Any = { tut: "Guides & support", faq: "Questions & info", more: "More services", menu: "Menu", multi: "Several systems", update: "Update a screen", file: "Upload image or file", status: "Screens status", luach: "Zmanim & calendar", rem: "Reminders",
+const DESC_EN: Any = { faq: "Advice, products, accessories — no commitment", cams: "Local recording, view from your phone", alarm: "Including insurance approval", intercom: "Video, keypads, open from your phone",
+  smart: "Lighting, shutters, A/C, Shabbat mode", multi: "e.g. cameras + alarm + smart home", more: "Networks & Wi-Fi, sound, digital signage", tut: "Videos: connecting, forgot password and more",
+  contact: "Service for existing customers / a person", quote: "Cameras, alarms, smart home and more" };
+const MENU_EN: Any = { contact: "Service or talk to Nati", tut: "Guides & support", faq: "Questions & info", more: "More services", menu: "Menu", multi: "Several systems", update: "Update a screen", file: "Upload image or file", status: "Screens status", luach: "Zmanim & calendar", rem: "Reminders",
   quote: "Quote / advice", service: "Report a problem", human: "Talk to Nati", cams: "Security cameras", alarm: "Alarm systems", intercom: "Intercom & access",
   smart: "Smart home", net: "Networks & Wi-Fi", audio: "Sound & home cinema", signage: "Digital signage" };
 async function sendMenu(to: string, M: Any[], en = false, head = "") {
   const body = (head ? head + "\n\n" : "") + (en ? "How can I help? Pick a topic from the list, or just write:" : "במה אפשר לעזור? בחר נושא מהרשימה, או פשוט כתוב:");
-  await sendChoices(to, body, M.map((x) => ({ id: "m:" + x.k, title: en ? (MENU_EN[x.k] ?? x.t) : x.t, desc: en ? "" : x.d })), en ? "Menu" : "תפריט");
+  await sendChoices(to, body, M.map((x) => x.k === "lang" ? { id: en ? "m:he" : "m:en", title: en ? "🌐 עברית" : "🌐 English", desc: en ? "המשך בעברית" : "Continue in English" }
+    : ({ id: "m:" + x.k, title: en ? (MENU_EN[x.k] ?? x.t) : x.t, desc: en ? (DESC_EN[x.k] ?? "") : x.d })), en ? "Menu" : "תפריט");
 }
 async function cfgNum(k: string, d: number, lo: number, hi: number) {
   const r = await db(`nsf_config?k=eq.${k}&select=v`).catch(() => []);
@@ -2704,8 +2711,15 @@ async function handle(m: Any, profile: string) {
   const menu = menuFor(who);
   /* 3.36: בחירה מהתפריט — לחיצה על לחצן (m:...) או מספר */
   const bk = String(m.btn ?? "").startsWith("m:") ? String(m.btn).slice(2) : "";
-  const pick: Any = (bk ? menu.find((x: Any) => x.k === bk) ?? (DOMAINS[bk] ? { k: bk, t: DOMAINS[bk] } : ["faq", "more", "menu", "service", "multi", "tut"].includes(bk) ? { k: bk, t: bk } : null) : null) ??
+  const pick: Any = (bk ? menu.find((x: Any) => x.k === bk) ?? (DOMAINS[bk] ? { k: bk, t: DOMAINS[bk] } : ["faq", "more", "menu", "service", "multi", "tut", "contact", "human", "en", "he"].includes(bk) ? { k: bk, t: bk } : null) : null) ??
     (sessOpen && S0.menu && /^\d{1,2}$/.test(clean) ? menu[Number(clean) - 1] ?? null : null);
+  /* 3.76: בחירת שפה מהתפריט / מהתבנית — מכאן הכל בשפה שנבחרה */
+  if (pick?.k === "en" || pick?.k === "he" || (!m.btn && /^(english|in english|אנגלית|עברית|hebrew)$/i.test(clean))) {
+    const toEn = pick ? pick.k === "en" : /^(english|in english|אנגלית)$/i.test(clean);
+    sess.lang = toEn ? "en" : "he"; sess.menu = true; sess.leadMode = false; await putSess();
+    await sendMenu(phone, menu, toEn, toEn ? greeting(who, profile, true) + "\nFrom now on I'll answer you in English 🇬🇧" : greeting(who, profile, false) + "\nממשיכים בעברית 🙂");
+    return;
+  }
   if (!who.isSuper && (/^(נציג|נציג אנושי|לדבר עם נציג|לדבר עם נתי|נתי|agent|human|person|representative)$/i.test(clean) || pick?.k === "human")) {
     sess.handoff = true; sess.handoff_at = new Date().toISOString(); sess.menu = false;
     await putSess();
@@ -2731,6 +2745,7 @@ async function handle(m: Any, profile: string) {
     if (pick.k === "quote" || pick.k === "service" || DOMAINS[pick.k]) { sess.leadMode = true; sess.lead_sent = false; sess.faq = false; await putSess(); }
     if (pick.k === "status") { await say(phone, await screensStatus(who)); return; }
     if (pick.k === "tut") { await sendTutList(phone, EN); return; }
+    if (pick.k === "contact") { await sendChoices(phone, EN ? "How can I help?" : "במה אפשר לעזור?", [{ id: "m:service", title: EN ? "Report a problem" : "תקלה / קריאת שירות" }, { id: "m:human", title: EN ? "Talk to Nati" : "שיחה עם נתי" }], EN ? "Choose" : "לבחירה"); return; }
     if (pick.k === "faq") {
       sess.faq = true; sess.leadMode = false; await putSess();
       await say(phone, EN ? "💬 Ask me anything about cameras, alarms, intercoms, smart home, networks or digital signage — products, accessories, what fits your needs. No commitment 🙂"
@@ -2944,8 +2959,20 @@ async function runTutSeed() {
   if (n) await cfgSet("tut_seed_done", JSON.stringify(done));
   return n;
 }
+/* 3.76: תבנית שיחה דו-לשונית (עברית + English) — נוצרת ונשלחת לאישור אוטומטית, הישנה ממשיכה לעבוד עד האישור */
+async function createCallTpl2() {
+  const body = "שלום 👋 כאן *נתבוט* — העוזר החכם של נתי Safe מערכות.\nראינו שהתקשרת אלינו. אפשר להמשיך כאן בוואטסאפ, בלי להמתין — שאלות, הצעת מחיר או קריאת שירות.\n\nHello 👋 This is *NatBot*, the smart assistant of Nati Safe Systems. We noticed your call — tap *English* to continue in English.";
+  const nm = "nsf_call_bi_" + Date.now().toString(36);
+  const r = await fetch("https://content.twilio.com/v1/Content", { method: "POST", headers: { Authorization: TW_AUTH, "Content-Type": "application/json" },
+    body: JSON.stringify({ friendly_name: nm, language: "he", types: { "twilio/quick-reply": { body, actions: [{ title: "📋 תפריט", id: "m:menu" }, { title: "🔧 קריאת שירות", id: "m:service" }, { title: "🌐 English", id: "m:en" }] }, "twilio/text": { body } } }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok || !j?.sid) throw new Error("יצירת תבנית נכשלה: " + clip(JSON.stringify(j), 200));
+  const a = await fetch(`https://content.twilio.com/v1/Content/${j.sid}/ApprovalRequests/whatsapp`, { method: "POST", headers: { Authorization: TW_AUTH, "Content-Type": "application/json" }, body: JSON.stringify({ name: nm, category: "UTILITY" }) });
+  const aj = await a.json().catch(() => ({})); if (!a.ok) throw new Error("שליחה לאישור נכשלה: " + clip(JSON.stringify(aj), 200));
+  await cfgSet("tpl_call2", j.sid); return j.sid;
+}
 async function runTplWatch() {
-  const NM: Record<string, string> = { tpl_call: "הודעה למי שמתקשר", tpl_quote: "הצעת מחיר מוכנה", tpl_notice: "הודעה כללית" };
+  if (!(await cfgStr("tpl_call2", "")).trim()) await createCallTpl2().catch((e) => console.error("tpl_call2", e));
+  const NM: Record<string, string> = { tpl_call2: "הודעה למי שמתקשר (עברית + English)", tpl_call: "הודעה למי שמתקשר", tpl_quote: "הצעת מחיר מוכנה", tpl_notice: "הודעה כללית" };
   for (const k of Object.keys(NM)) {
     const sid = (await cfgStr(k, "")).trim(); if (!sid) continue;
     const r = await fetch(`https://content.twilio.com/v1/Content/${sid}/ApprovalRequests`, { headers: { Authorization: TW_AUTH } }).catch(() => null);
@@ -2971,9 +2998,9 @@ async function callHook(target: string, caller: string, test: boolean, ivr = fal
   else if (!test && days > 0) { const since = new Date(Date.now() - days * 864e5).toISOString(); const rec = await db(`wa_log?phone=eq.${p}&created_at=gte.${since}&select=id&limit=1`).catch(() => []); if (rec.length) return { sent: false, reason: "recent", to: p }; }
   const note = caller && normPhone(caller) !== p ? ` (השיחה הגיעה מ-0${normPhone(caller).replace(/^972/, "")})` : "";
   if (await inWindow(p)) {
-    await sendMenu(p, strangerMenu(), false, "שלום 👋 כאן *נתבוט* — העוזר החכם של נתי Safe מערכות.\nראינו שהתקשרת אלינו — אפשר להמשיך כאן בוואטסאפ, בלי להמתין 🙂");
+    await sendMenu(p, strangerMenu(), false, "שלום 👋 כאן *נתבוט* — העוזר החכם של נתי Safe מערכות.\nראינו שהתקשרת אלינו — אפשר להמשיך כאן בוואטסאפ, בלי להמתין 🙂\n\n🇬🇧 For English — tap the menu and choose *English*.");
   } else {
-    const tpl = await tplApproved("tpl_call");
+    const tpl = (await tplApproved("tpl_call2")) || await tplApproved("tpl_call");   /* 3.76: התבנית הדו-לשונית כשתאושר */
     if (!tpl) return { sent: false, reason: (await cfgStr("tpl_call", "")).trim() ? "template_pending" : "no_template", to: p };
     if (!(await sendTpl(p, tpl, {}))) return { sent: false, reason: "twilio_error", to: p };
     await logMsg(null, p, null, "out", "[שיחה נכנסת → הודעת פתיחה מהבוט]" + note);
@@ -3435,7 +3462,8 @@ async function adminApi(b: Any) {
   }
   if (act === "lead_status") { await db(`wa_leads?id=eq.${enc(String(b.id))}`, "PATCH", { status: String(b.status ?? "new") }, { Prefer: "return=minimal" }); return { ok: true }; }
   /* 3.44: תבנית הודעה לשיחה נכנסת — יצירה ושליחה לאישור WhatsApp, וסטטוס */
-  if (act === "call_tpl_create") {
+  if (act === "call_tpl_create") { const sid = await createCallTpl2(); return { ok: true, sid, status: "received" }; }
+  if (act === "call_tpl_create_old") {
     const body = "שלום 👋 כאן *נתבוט* — העוזר החכם של נתי Safe מערכות.\nראינו שהתקשרת אלינו. אפשר להמשיך כאן בוואטסאפ, בלי להמתין:\n• פתיחת קריאת שירות\n• שאלות ומידע על מערכות ומוצרים\n• הצעת מחיר\n\nבחר מהכפתורים, או פשוט כתוב 🙂";
     const nm = "nsf_call_welcome_" + Date.now().toString(36);
     const r = await fetch("https://content.twilio.com/v1/Content", { method: "POST", headers: { Authorization: TW_AUTH, "Content-Type": "application/json" },
@@ -3446,7 +3474,7 @@ async function adminApi(b: Any) {
     await cfgSet("tpl_call", j.sid); return { ok: true, sid: j.sid, status: aj?.status ?? "received" };
   }
   if (act === "call_tpl_status") {
-    const sid = (await cfgStr("tpl_call", "")).trim(); if (!sid) return { ok: true, status: "none" };
+    const sid = (await cfgStr("tpl_call2", "")).trim() || (await cfgStr("tpl_call", "")).trim(); if (!sid) return { ok: true, status: "none" };
     const r = await fetch(`https://content.twilio.com/v1/Content/${sid}/ApprovalRequests`, { headers: { Authorization: TW_AUTH } });
     const j = await r.json().catch(() => ({})); return { ok: true, sid, status: j?.whatsapp?.status ?? "unknown", reason: j?.whatsapp?.rejection_reason ?? "" };
   }
