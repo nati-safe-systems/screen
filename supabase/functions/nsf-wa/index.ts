@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.77 · 15.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.78 · 15.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.78: כפתור שפה גם בתפריט של מנהלי מסכים + תיאורים באנגלית
 //   • 3.77: תבנית שיחה דו-לשונית — כפתורים בלי אימוג'י (נדחתה), נוצרת מחדש אוטומטית
 //   • 3.76: בחירת שפה (m:en / m:he), תפריט אנגלי עם תיאורים, "תקלה או שיחה עם נתי" מאוחד, תבנית שיחה דו-לשונית tpl_call2
 //   • 3.75: runTutSeed מעדכן גם שם/תיאור של הדרכה קיימת
@@ -185,7 +186,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.77", VER_DATE = "15.12.26";
+const VER = "3.78", VER_DATE = "15.12.26";
 const VER_NEW = [
   "🇬🇧 עברית / English: כפתור שפה בתפריט ובהודעה למתקשרים — באנגלית הכל באנגלית",
   "🎬 הדרכות גדולות: נדחסות ומועלות לשרת — ונכנסות למאגר אוטומטית",
@@ -2237,11 +2238,12 @@ function menuFor(who: Any) {
   M.push({ k: "quote", t: "הצעת מחיר / ייעוץ", d: "מצלמות, אזעקה, בית חכם ועוד", reply: "" });
   M.push({ k: "service", t: "תקלה / קריאת שירות", d: "", reply: "" });
   M.push({ k: "human", t: "שיחה עם נתי", d: "", reply: "" });
+  M.push({ k: "lang", t: "🌐 English", d: "Continue in English", reply: "" });   /* 3.78 */
   return M;
 }
 const DESC_EN: Any = { faq: "Advice, products, accessories — no commitment", cams: "Local recording, view from your phone", alarm: "Including insurance approval", intercom: "Video, keypads, open from your phone",
   smart: "Lighting, shutters, A/C, Shabbat mode", multi: "e.g. cameras + alarm + smart home", more: "Networks & Wi-Fi, sound, digital signage", tut: "Videos: connecting, forgot password and more",
-  contact: "Service for existing customers / a person", quote: "Cameras, alarms, smart home and more" };
+  update: "Prayer times, notices, sponsors", file: "Or design a greeting with AI", status: "Online / offline", contact: "Service for existing customers / a person", quote: "Cameras, alarms, smart home and more" };
 const MENU_EN: Any = { contact: "Service or talk to Nati", tut: "Guides & support", faq: "Questions & info", more: "More services", menu: "Menu", multi: "Several systems", update: "Update a screen", file: "Upload image or file", status: "Screens status", luach: "Zmanim & calendar", rem: "Reminders",
   quote: "Quote / advice", service: "Report a problem", human: "Talk to Nati", cams: "Security cameras", alarm: "Alarm systems", intercom: "Intercom & access",
   smart: "Smart home", net: "Networks & Wi-Fi", audio: "Sound & home cinema", signage: "Digital signage" };
