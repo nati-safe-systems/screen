@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.76 · 15.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.77 · 15.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.77: תבנית שיחה דו-לשונית — כפתורים בלי אימוג'י (נדחתה), נוצרת מחדש אוטומטית
 //   • 3.76: בחירת שפה (m:en / m:he), תפריט אנגלי עם תיאורים, "תקלה או שיחה עם נתי" מאוחד, תבנית שיחה דו-לשונית tpl_call2
 //   • 3.75: runTutSeed מעדכן גם שם/תיאור של הדרכה קיימת
 //   • 3.74: runTutSeed — tutorials/index.json באתר → wa_brain (כל 5 דק', פעם אחת לקובץ)
@@ -184,7 +185,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.76", VER_DATE = "15.12.26";
+const VER = "3.77", VER_DATE = "15.12.26";
 const VER_NEW = [
   "🇬🇧 עברית / English: כפתור שפה בתפריט ובהודעה למתקשרים — באנגלית הכל באנגלית",
   "🎬 הדרכות גדולות: נדחסות ומועלות לשרת — ונכנסות למאגר אוטומטית",
@@ -2960,18 +2961,19 @@ async function runTutSeed() {
   return n;
 }
 /* 3.76: תבנית שיחה דו-לשונית (עברית + English) — נוצרת ונשלחת לאישור אוטומטית, הישנה ממשיכה לעבוד עד האישור */
+const CALL_TPL_V = "2";   /* 3.77: גרסת נוסח — שינוי גורם ליצירה מחדש */
 async function createCallTpl2() {
   const body = "שלום 👋 כאן *נתבוט* — העוזר החכם של נתי Safe מערכות.\nראינו שהתקשרת אלינו. אפשר להמשיך כאן בוואטסאפ, בלי להמתין — שאלות, הצעת מחיר או קריאת שירות.\n\nHello 👋 This is *NatBot*, the smart assistant of Nati Safe Systems. We noticed your call — tap *English* to continue in English.";
   const nm = "nsf_call_bi_" + Date.now().toString(36);
   const r = await fetch("https://content.twilio.com/v1/Content", { method: "POST", headers: { Authorization: TW_AUTH, "Content-Type": "application/json" },
-    body: JSON.stringify({ friendly_name: nm, language: "he", types: { "twilio/quick-reply": { body, actions: [{ title: "📋 תפריט", id: "m:menu" }, { title: "🔧 קריאת שירות", id: "m:service" }, { title: "🌐 English", id: "m:en" }] }, "twilio/text": { body } } }) });
+    body: JSON.stringify({ friendly_name: nm, language: "he", types: { "twilio/quick-reply": { body, actions: [{ title: "תפריט", id: "m:menu" }, { title: "קריאת שירות", id: "m:service" }, { title: "English", id: "m:en" }] }, "twilio/text": { body } } }) });
   const j = await r.json().catch(() => ({})); if (!r.ok || !j?.sid) throw new Error("יצירת תבנית נכשלה: " + clip(JSON.stringify(j), 200));
   const a = await fetch(`https://content.twilio.com/v1/Content/${j.sid}/ApprovalRequests/whatsapp`, { method: "POST", headers: { Authorization: TW_AUTH, "Content-Type": "application/json" }, body: JSON.stringify({ name: nm, category: "UTILITY" }) });
   const aj = await a.json().catch(() => ({})); if (!a.ok) throw new Error("שליחה לאישור נכשלה: " + clip(JSON.stringify(aj), 200));
-  await cfgSet("tpl_call2", j.sid); return j.sid;
+  await cfgSet("tpl_call2", j.sid); await cfgSet("tpl_call2_v", CALL_TPL_V); await cfgSet("tpl_call2_st", ""); return j.sid;
 }
 async function runTplWatch() {
-  if (!(await cfgStr("tpl_call2", "")).trim()) await createCallTpl2().catch((e) => console.error("tpl_call2", e));
+  if (!(await cfgStr("tpl_call2", "")).trim() || (await cfgStr("tpl_call2_v", "")).trim() !== CALL_TPL_V) await createCallTpl2().catch((e) => console.error("tpl_call2", e));
   const NM: Record<string, string> = { tpl_call2: "הודעה למי שמתקשר (עברית + English)", tpl_call: "הודעה למי שמתקשר", tpl_quote: "הצעת מחיר מוכנה", tpl_notice: "הודעה כללית" };
   for (const k of Object.keys(NM)) {
     const sid = (await cfgStr(k, "")).trim(); if (!sid) continue;
