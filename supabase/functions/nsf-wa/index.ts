@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.82 · 15.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.83 · 16.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.83: clientFlow — הקמת לקוח ב-CRM מהבוט (כתיבה/הקלטה), בדיקת כפילות, אישור בכפתור, תיקונים
 //   • 3.82: StatusCallback לכל הודעה (twPost), התראת אי-מסירה + סיבה, אישור "נמסרה" להודעות לצד שלישי, שיחות יוצאות בלבד מופיעות ברשימה
 //   • 3.81: notify + use_file — שליחת הקובץ עצמו לאיש קשר; מחוץ ל-24 שעות נשלח כשהוא עונה (pendoc_)
 //   • 3.80: ?gabbai=1&plain=1 → "1"/"0" למרכזייה
@@ -190,8 +191,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.82", VER_DATE = "15.12.26";
+const VER = "3.83", VER_DATE = "16.12.26";
 const VER_NEW = [
+  "👤 \"תקים לקוח חדש: שם, טלפון, עיר\" — הבוט מקים את הלקוח ב-CRM (בודק כפילויות, מאשר לפני)",
   "✓✓ מעקב מסירה: הודעה ששלחת למישהו — מקבל אישור \"נמסרה\", ואם לא נמסרה — התראה עם הסיבה וקישור לשליחה ידנית",
   "📎 \"תשלח את הקובץ ל...\" — הקובץ עצמו נשלח (קודם יצא רק הטקסט)",
   "📨 הצעות מחיר, אישורי אזעקה ומסמכים מה-CRM נשלחים מהבוט (058) — כולל הקובץ עצמו",
@@ -910,7 +912,7 @@ async function agent(text: string, who: Any, file: { url: string; kind: string }
 
 ${HEB_RULES}
 
-${who.isSuper ? `*CRM והצעות מחיר:* מהשיחה הזאת אין לך גישה ל-CRM. לעולם אל תכתוב שרשמת/יצרת/מצאת לקוח או הצעה. אם נתי מדבר על לקוח או הצעת מחיר — ענה במשפט אחד: "כדי לבנות הצעה כתוב או הקלט: *הצעת מחיר ל<שם הלקוח>: <הפריטים>*".
+${who.isSuper ? `*CRM והצעות מחיר:* מהשיחה הזאת אין לך גישה ל-CRM. לעולם אל תכתוב שרשמת/יצרת/מצאת לקוח או הצעה, ולעולם אל תכתוב שאי אפשר. ענה במשפט אחד: להקמת לקוח — "כתוב או הקלט: *תקים לקוח חדש: שם, טלפון, עיר*"; להצעה — "כתוב או הקלט: *הצעת מחיר ל<שם הלקוח>: <הפריטים>*".
 
 ` : ""}${who.loc ? `*מיקום השולח* (שיתף ${who.loc.ago}): ${who.loc.addr || ""} (${who.loc.lat.toFixed(5)}, ${who.loc.lon.toFixed(5)}). לשאלות "קרוב אליי / באזור שלי / איך מגיעים" — חפש לפי המיקום הזה. אם המיקום ישן (יותר משעתיים) ונראה שהוא לא בבית — שאל בקצרה אם הוא עדיין שם.
 ` : (who.isSuper || who.family || who.family2) ? `אין מיקום משותף. לשאלה שתלויה במיקום — אם לא ברור מההקשר, בקש בקצרה: "שלח לי מיקום (📎 ← מיקום) ואחפש לידך".
@@ -2824,6 +2826,7 @@ async function handle(m: Any, profile: string) {
   } catch (e) { await say(phone, "⚠️ " + String((e as Error).message ?? e)); return; }
 
   /* 3.47: הצעות מחיר — מנהל-על בלבד */
+  if (who.isSuper && !file && (text || m.btn) && await clientFlow(phone, text || "", String(m.btn ?? ""))) return;
   if (who.isSuper && !file && (text || m.btn) && await quoteFlow(phone, text || "", String(m.btn ?? ""), sess)) return;
   if (pick?.k === "luach") text = "מה זמני היום והלוח העברי להיום?";
   if (pick?.k === "quote") text = EN ? "I'd like a price quote" : "אני רוצה הצעת מחיר";
@@ -3276,6 +3279,48 @@ async function quoteSend(phone: string, qd: Any) {
   await crm(`quotes?id=eq.${qd.quote_id}`, "PATCH", { status: "sent", updated_at: new Date().toISOString() }, "return=minimal").catch(() => {});
   await qdClear(phone);
   await say(phone, `📨 ההצעה${qd.quote_number ? " #" + qd.quote_number : ""} נשלחה ל*${nm}* (0${to.replace(/^972/, "")}). כשהוא יפתח ויחתום — תקבל התראה מה-CRM.`);
+}
+/* 3.83: הקמת לקוח ב-CRM מהבוט (מנהל-על) — "תקים לקוח חדש: ישראל כהן 050..., בית שמש" */
+const isClientAsk = (t: string) => /(תקים|תפתח|תוסיף|תיצור|תרשום|תכניס|הקם|פתח|צור|רשום|הוסף|להקים|לפתוח|להוסיף|לרשום)\s+(לי\s+)?(את\s+)?(ה)?(לקוח|כרטיס לקוח|ליד)|(^|\s)(לקוח חדש|כרטיס לקוח חדש)/.test(t) && !/הצע(ת|ה|ות)/.test(t);
+async function clientParse(text: string) {
+  const tool = { name: "client", description: "פרטי לקוח", input_schema: { type: "object", properties: { name: { type: "string" }, phone: { type: "string", description: "ספרות בלבד, כמו שנאמר" }, city: { type: "string" }, address: { type: "string", description: "רחוב ומספר" } } } };
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 400, tools: [tool], tool_choice: { type: "auto" }, system: "חלץ מההודעה (שיכולה להיות הקלטה מתומללת) את פרטי הלקוח שנתי רוצה להקים ב-CRM: שם מלא (או שם עסק/מוסד), טלפון, עיר, כתובת. רק מה שנאמר, בלי להמציא. ענה דרך הכלי client.", messages: [{ role: "user", content: text }] }) });
+  const j = await r.json(); return (j.content ?? []).find((c: Any) => c.type === "tool_use")?.input ?? {};
+}
+async function clientFlow(phone: string, text: string, btn: string): Promise<boolean> {
+  const key = "wa_cc_" + phone; let st: Any = null; try { st = JSON.parse(await cfgStr(key, "") || "null"); } catch { /* */ }
+  if (st && Date.now() - Number(st.at) > 10 * 60e3) { st = null; await cfgSet(key, ""); }
+  if (!st && !isClientAsk(text)) return false;
+  if (!(await crmKey())) { await say(phone, "❌ ה-CRM לא מחובר לבוט (חסר הסוד CRM_KEY)."); return true; }
+  const show = (n: Any) => `👤 *${n.name || "—"}*${n.phone ? "\n📞 " + n.phone : ""}${n.city ? "\n📍 " + n.city : ""}${n.address ? ", " + n.address : ""}`;
+  if (st) {
+    if (btn === "cc:n" || /^(לא|בטל|ביטול|עזוב)$/.test(text.trim())) { await cfgSet(key, ""); await say(phone, "בסדר, לא הקמתי."); return true; }
+    if (btn === "cc:y" || /^(כן|אשר|מאשר|תקים|יאללה)$/.test(text.trim())) {
+      await cfgSet(key, "");
+      const n = st.c; const ph = String(n.phone ?? "").replace(/\D/g, "");
+      try {
+        const [r] = await crm("clients?select=id,full_name,phone", "POST", { full_name: n.name, phone: ph || null, whatsapp_number: ph || null, city: n.city || null, address: n.address || null, status: "ליד", lead_source: "נתבוט" }, "return=representation");
+        await crmPush("🆕 לקוח חדש (נתבוט)", `${r.full_name}${ph ? " · " + ph : ""}${n.city ? " · " + n.city : ""}`);
+        await say(phone, `✅ הלקוח *${r.full_name}* הוקם ב-CRM.\nאפשר עכשיו: *הצעת מחיר ל${r.full_name}: ...*`);
+      } catch (e) { await say(phone, "❌ לא הצלחתי להקים: " + String((e as Error).message ?? e)); }
+      return true;
+    }
+    /* תיקון פרטים */
+    const add = await clientParse(`פרטים קיימים: ${JSON.stringify(st.c)}\nתיקון/תוספת מנתי: ${text}\nהחזר את הפרטים המעודכנים המלאים.`).catch(() => ({}));
+    const upd = Object.fromEntries(Object.entries(add).filter(([k, v]) => String(v ?? "").trim() && String(v) !== String(st.c?.[k] ?? "")));
+    if (!Object.keys(upd).length) { await cfgSet(key, ""); return false; }   /* לא קשור ללקוח — ממשיכים כרגיל */
+    st.c = { ...st.c, ...upd }; st.at = Date.now(); await cfgSet(key, JSON.stringify(st));
+    await sendChoices(phone, "עודכן:\n" + show(st.c) + "\n\nלהקים ב-CRM?", [{ id: "cc:y", title: "✅ הקם לקוח" }, { id: "cc:n", title: "❌ ביטול" }]); return true;
+  }
+  const c = await clientParse(text).catch(() => ({} as Any));
+  if (!String(c.name ?? "").trim()) { await cfgSet(key, JSON.stringify({ c: {}, at: Date.now() })); await say(phone, "👤 מה שם הלקוח? (ואם יש — טלפון, עיר וכתובת)"); return true; }
+  const ph = String(c.phone ?? "").replace(/\D/g, "");
+  const ex = await searchClients(String(c.name), ph).catch(() => []);
+  const same = ex.filter((x: Any) => (ph && String(x.phone ?? "").replace(/\D/g, "").endsWith(ph.slice(-9))) || String(x.full_name ?? "").trim() === String(c.name).trim()).slice(0, 3);
+  await cfgSet(key, JSON.stringify({ c, at: Date.now() }));
+  await sendChoices(phone, `${show(c)}${same.length ? `\n\n⚠️ כבר קיים ב-CRM:\n${same.map((x: Any) => "• " + x.full_name + (x.phone ? " · " + x.phone : "")).join("\n")}` : ""}\n\nלהקים ב-CRM? (אפשר גם לכתוב/להקליט תיקון)`, [{ id: "cc:y", title: same.length ? "✅ הקם בכל זאת" : "✅ הקם לקוח" }, { id: "cc:n", title: "❌ ביטול" }]);
+  return true;
 }
 /* נקודת הכניסה — מחזיר true אם ההודעה טופלה כאן */
 async function quoteFlow(phone: string, text: string, btn: string, _sess: Any): Promise<boolean> {
