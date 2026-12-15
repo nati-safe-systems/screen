@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.80 · 15.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.81 · 15.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.81: notify + use_file — שליחת הקובץ עצמו לאיש קשר; מחוץ ל-24 שעות נשלח כשהוא עונה (pendoc_)
 //   • 3.80: ?gabbai=1&plain=1 → "1"/"0" למרכזייה
 //   • 3.79: ?crm_send=1 — שליחה מה-CRM דרך הבוט (JWT של CRM), pendoc_ — הקובץ נשלח כשהלקוח עונה לתבנית
 //   • 3.78: כפתור שפה גם בתפריט של מנהלי מסכים + תיאורים באנגלית
@@ -188,8 +189,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.80", VER_DATE = "15.12.26";
+const VER = "3.81", VER_DATE = "15.12.26";
 const VER_NEW = [
+  "📎 \"תשלח את הקובץ ל...\" — הקובץ עצמו נשלח (קודם יצא רק הטקסט)",
   "📨 הצעות מחיר, אישורי אזעקה ומסמכים מה-CRM נשלחים מהבוט (058) — כולל הקובץ עצמו",
   "🇬🇧 עברית / English: כפתור שפה בתפריט ובהודעה למתקשרים — באנגלית הכל באנגלית",
   "🎬 הדרכות גדולות: נדחסות ומועלות לשרת — ונכנסות למאגר אוטומטית",
@@ -978,6 +980,7 @@ ${who.isSuper ? `- חשוב: wa_add *רק* כשנתי אמר במפורש באי
 
 הודעה יזומה לאדם אחר:
 - "תשלח/תכתוב/תודיע למלכי ש..." → notify (phone, name, text = ההודעה המנוסחת, יפה וקצרה, בשם השולח).
+- "תשלח את הקובץ/התמונה ל..." (כשיש קובץ בהודעה או קובץ שנשלח קודם) → notify עם use_file: true — הקובץ עצמו יישלח יחד עם ההודעה.
 - מותר רק למורשה של יעד שהשולח מנהל בו (או מנהל-על). מספר זר — הסבר שאי אפשר.
 - אל תכתוב שאין לך אפשרות לשלוח הודעות — יש לך notify.
 
@@ -1228,7 +1231,7 @@ function describeAdmin(o: Any, who: Any) {
   if (o.op === "brain_remove") return `🧠 לשכוח ידע מס׳ ${o.id}`;
   if (o.op === "reminder_add") return `⏰ תזכורת ל*${o.name || o.phone}*: «${clip(String(o.text), 200)}»\n${remWhen({ days: o.days, at_time: o.time, once_date: o.once ? o.date : null, end_date: o.end_date })}`;
   if (o.op === "reminder_remove") { const x = (who.rems ?? []).find((r: Any) => String(r.id) === String(o.id)); return `⏰ מחיקת תזכורת: «${clip(String(x?.text ?? o.id), 120)}» (${x ? remWhen(x) : ""})`; }
-  if (o.op === "notify") return `📨 לשלוח ל*${o.name || o.phone}* (${o.phone}):\n«${clip(String(o.text ?? ""), 600)}»`;
+  if (o.op === "notify") return `📨 לשלוח ל*${o.name || o.phone}* (${o.phone}):\n«${clip(String(o.text ?? ""), 600)}»${o.use_file || /מצורף|קובץ/.test(String(o.text ?? "")) ? "\n📎 + הקובץ" : ""}`;
   return o.op;
 }
 
@@ -1261,7 +1264,7 @@ async function adminDone(adm: Any[], who: Any) {
   return out;
 }
 // הודעה יזומה למורשה — רק למי שמורשה ביעד שהשולח מנהל בו (או מנהל-על)
-async function notify(o: Any, who: Any) {
+async function notify(o: Any, who: Any, file?: Any) {
   const p = normPhone(o.phone), nm = o.name || p;
   if (!/^972\d{8,9}$/.test(p)) return `❌ מספר לא תקין: ${o.phone}`;
   if (!who.isSuper) {
@@ -1272,6 +1275,17 @@ async function notify(o: Any, who: Any) {
   }
   const text = `📨 הודעה מ${who.name || "נתי SAFE"}:\n\n${String(o.text).trim()}`;
   const how = await reach(p, text, await noticeTpl(), await noticeVars(String(o.text)));
+  /* 3.81: שליחת הקובץ עצמו (קודם נשלח רק הטקסט "מצורף הקובץ" — בלי הקובץ) */
+  const wantFile = file?.url && (o.use_file === true || /מצורף|קובץ|תמונה|pdf|מסמך/i.test(String(o.text ?? "")));
+  if (how && wantFile) {
+    const fcap = file.name ? String(file.name) : file.kind === "pdf" ? "המסמך" : "התמונה";
+    if (how === "free") {
+      const ok = await sendMedia(p, file.url, "📎 " + fcap).then(() => true).catch(() => false);
+      return ok ? `📨 ההודעה והקובץ נשלחו ל${nm}.` : `📨 ההודעה נשלחה ל${nm}, אבל ⚠️ *הקובץ לא נשלח* (שגיאה בשליחה).`;
+    }
+    await cfgSet("pendoc_" + p, JSON.stringify({ url: file.url, cap: fcap, at: Date.now() }));
+    return `📨 ההודעה נשלחה ל${nm}.\n⚠️ ${nm} לא כתב/ה לבוט ב-24 השעות האחרונות, ולכן וואטסאפ לא מאפשר לצרף קובץ להודעה הראשונה. *הקובץ יישלח אוטומטית ברגע ש${nm} יענה/תענה.*`;
+  }
   return how ? `📨 ההודעה נשלחה ל${nm}.` : `⚠️ ההודעה *לא נשלחה* ל${nm}: ${nm} עוד לא כתב/ה לבוט ב-24 השעות האחרונות, ותבנית ההודעות היזומות עוד לא הוגדרה.`;
 }
 
@@ -2839,7 +2853,7 @@ async function handle(m: Any, profile: string) {
       }
       for (const o of adm) await applyAdmin(o, who);
       done.push(...await adminDone(adm, who));
-      for (const o of msgs) done.push(await notify(o, who));
+      for (const o of msgs) done.push(await notify(o, who, P.file));
       for (const o of rems) done.push(await applyReminder(o, who));
       for (const o of has) { if (!who.haUser && !(who.scrHa ?? []).some((x: Any) => x.entity_id === o.entity_id)) continue; try { await haStates(); done.push(await haCall(o)); } catch (e) { done.push("❌ " + String((e as Error).message ?? e)); } }
       await say(phone, "✅ *בוצע*\n\n" + done.join("\n\n"));
