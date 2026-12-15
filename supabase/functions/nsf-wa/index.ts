@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.79 · 15.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.80 · 15.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.80: ?gabbai=1&plain=1 → "1"/"0" למרכזייה
 //   • 3.79: ?crm_send=1 — שליחה מה-CRM דרך הבוט (JWT של CRM), pendoc_ — הקובץ נשלח כשהלקוח עונה לתבנית
 //   • 3.78: כפתור שפה גם בתפריט של מנהלי מסכים + תיאורים באנגלית
 //   • 3.77: תבנית שיחה דו-לשונית — כפתורים בלי אימוג'י (נדחתה), נוצרת מחדש אוטומטית
@@ -187,7 +188,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.79", VER_DATE = "15.12.26";
+const VER = "3.80", VER_DATE = "15.12.26";
 const VER_NEW = [
   "📨 הצעות מחיר, אישורי אזעקה ומסמכים מה-CRM נשלחים מהבוט (058) — כולל הקובץ עצמו",
   "🇬🇧 עברית / English: כפתור שפה בתפריט ובהודעה למתקשרים — באנגלית הכל באנגלית",
@@ -3563,7 +3564,9 @@ Deno.serve(async (req) => {
   /* 3.69: גבאי מתקשר למרכזייה ומקיש מספר חדר → "התפילה מתחילה" במסך של *בית הכנסת שלו בלבד*.
      ?gabbai=1&k=<call_key>&no=${CALLERID(num)}&r=<חדר>[&p=cancel] — הבית-כנסת נקבע לפי ההרשאות בממשק (wa_users.site_id) */
   if (new URL(req.url).searchParams.get("gabbai") === "1") {
-    const q = new URL(req.url).searchParams; const J = (o: Any, st = 200) => new Response(JSON.stringify(o), { status: st, headers: CORS });
+    const q = new URL(req.url).searchParams;
+    /* 3.80: &plain=1 — תשובה "1" (הוצג) / "0" (לא מורשה / שגיאה), כדי שהמרכזייה תוכל להשמיע הקלטה לפי התוצאה */
+    const J = (o: Any, st = 200) => q.get("plain") === "1" ? new Response(o?.ok ? "1" : "0", { status: 200, headers: { "Content-Type": "text/plain" } }) : new Response(JSON.stringify(o), { status: st, headers: CORS });
     const log = async (o: Any) => { try { const l = JSON.parse(await cfgStr("gabbai_hits", "[]")); l.unshift({ at: new Date().toISOString(), ...o }); await cfgSet("gabbai_hits", JSON.stringify(l.slice(0, 15))); } catch { /* */ } };
     const ph = pbxPhone(String(q.get("no") ?? "")); const room = String(q.get("r") ?? "").replace(/\D/g, ""); const cancel = q.get("p") === "cancel";
     if (q.get("k") !== (await cfgStr("call_key", "")).trim()) { await log({ caller: ph, room, reason: "key" }); return J({ ok: false, err: "key" }, 403); }
