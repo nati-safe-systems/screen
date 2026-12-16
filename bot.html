@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.19 · 15.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.20 · 16.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.19 · 15.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.20 · 16.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.19 · 15.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.20 · 16.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.19 · 15.12.26";
+const UI_VER = "v1.20 · 16.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -327,6 +327,8 @@ function users() {
     .sort((a, b) => (a[1][0].name || "").localeCompare(b[1][0].name || "", "he"));
   let h = `<div class="help">כל אדם וההרשאות שלו. <b>עורך</b> = מעדכן תוכן. <b>מנהל</b> = גם מוסיף/מסיר אנשים. הצ'קבוקסים = שליטה במסך עצמו (עוצמה, הדלקה וכו'). כל שינוי נשמר מיד ונרשם בלוג.</div>
   <div class="row" style="margin-bottom:10px"><input class="grow" type="text" placeholder="חיפוש שם / מספר / מסך" value="${esc(q)}" oninput="SUB.uq=this.value;clearTimeout(window._ut);window._ut=setTimeout(render,300)"><button class="btn" onclick="SUB.uNew=!SUB.uNew;render()">+ מורשה חדש</button></div>`;
+  /* 1.20: שינויי הרשאות מתוזמנים (הוספה עתידית / גישה זמנית) — אפשר לבטל */
+  if ((S.wa_sched || []).length) h += `<div class="card"><h3>⏳ שינויים מתוזמנים</h3>${S.wa_sched.slice().sort((a, b) => a.at - b.at).map((x) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid #eee;padding:6px 0"><div>${x.act === "add" ? "➕ הוספה" : x.trial ? "⏳ סוף ניסיון — הסרה" : "➖ הסרה"} · <b>${esc(x.name || ("0" + String(x.phone).replace(/^972/, "")))}</b> · ${esc(x.tname || "")}<div class="tiny">${new Date(+x.at).toLocaleString("he-IL", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${x.hours ? " · לגישה של " + x.hours + " שעות" : ""}</div></div><button class="btn sec sm" onclick="if(confirm('לבטל את השינוי המתוזמן?'))act('sched_del',{id:'${x.id}'},'בוטל')">ביטול</button></div>`).join("")}</div>`;
   if (SUB.uNew) h += `<div class="card" style="border-color:var(--gold)"><h3>מורשה חדש</h3>
     <div class="row"><div class="grow"><label class="f">שם</label><input type="text" id="nuN" placeholder="דודי"></div><div class="grow"><label class="f">טלפון</label><input type="tel" id="nuP" placeholder="05X-XXXXXXX"></div></div>
     <label class="f">מסך / בית כנסת</label><select id="nuT">${T.map((t) => `<option value="${t.key}">${esc(t.label)}</option>`).join("")}</select>

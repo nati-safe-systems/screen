@@ -2685,6 +2685,9 @@ function load(){
       sf("announcements?site_id=eq."+sid+"&select=*&active=eq.true&date_from=lte."+iso+"&date_to=gte."+iso+"&order=priority")
     ]).then(function(r){
       SITE=r[0][0]; ROOMS=r[1]||[]; MINS=r[2]||[]; ANN=r[3]||[];
+      /* 4.70: הגדרות לוח המודעות (נשמרות מהבוט) — כמה קבצים בכל פעם */
+      fetch(SB+"/storage/v1/object/public/screen-media/cfg/site-"+sid+".json?t="+Math.floor(Date.now()/120000)).then(function(x){ return x.ok?x.json():{}; })
+        .then(function(c){ var k=JSON.stringify(c||{}); if(k!==window.__sitecfgK){ window.SITECFG=c||{}; window.__sitecfgK=k; ANNPG.i=0; drawAnn(); } }).catch(function(){});
       var _sn=document.getElementById("siteName"); if(_sn) _sn.textContent=SITE?SITE.name:"";
       try{ NatiAlerts.init({supa:SB,key:SK,areas:(SITE&&SITE.alert_areas)||[],seconds:(SITE&&SITE.alert_seconds)||60,
         /* רק התראות באזור בית הכנסת — לפי קו הרוחב/אורך של האתר */
@@ -2703,9 +2706,17 @@ function zmans(now){
 /* הודעות: טקסט (כותרת + פירוט) או קובץ (PDF שהומר לתמונה / תמונה).
    קבצים: 1–8 — הלוח מתחלק לפי הכמות; יותר — נוסעים ברצף.
    טקסט וקבצים יחד — מתחלפים כל 20 שניות. */
+/* 4.70: עמודים בלוח — per קבצים בכל פעם, מתחלפים כל sec שניות (הגדרה מהבוט) */
+var ANNPG={i:0,t:null,n:0};
 function drawAnn(){
   var e=document.getElementById("ann");
   var files=ANN.filter(function(a){ return !!a.image_url; });
+  var C=window.SITECFG||{}, per=+C.ann_per_page||0, psec=Math.max(5,+C.ann_page_sec||15);
+  if(per>0 && files.length>per){
+    var pages=Math.ceil(files.length/per); if(ANNPG.i>=pages) ANNPG.i=0;
+    files=files.slice(ANNPG.i*per, ANNPG.i*per+per);
+    if(!ANNPG.t || ANNPG.n!==psec){ clearInterval(ANNPG.t); ANNPG.n=psec; ANNPG.t=setInterval(function(){ ANNPG.i++; drawAnn(); }, psec*1000); }
+  } else if(ANNPG.t){ clearInterval(ANNPG.t); ANNPG.t=null; ANNPG.i=0; }
   var texts=ANN.filter(function(a){ return !a.image_url; });
   var t=e.querySelector(".ann-t"), f=e.querySelector(".ann-f");
   if(!t){ e.innerHTML='<div class="ann-t"></div><div class="ann-f" style="display:none"></div>';
@@ -5187,7 +5198,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.69 · 16.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.70 · 16.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
