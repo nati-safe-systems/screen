@@ -2128,7 +2128,7 @@ function parseDisplayConfig(raw){
     rss_url: c.rss_url||"",
     show_haft: c.show_haft||"",
     ann_on: !!c.ann_on, ann_test: !!c.ann_test, ann_keys: Array.isArray(c.ann_keys)?c.ann_keys:null,
-    ann_before: +c.ann_before||10, ann_vol: (c.ann_vol!=null?+c.ann_vol:90), ann_voice: c.ann_voice||"", ann_rate: +c.ann_rate||0.95, ann_boost: +c.ann_boost||0, ann_out: c.ann_out||"screen", ann_quiet: c.ann_quiet||"",
+    ann_before: +c.ann_before||10, ann_vol: (c.ann_vol!=null?+c.ann_vol:90), ann_voice: c.ann_voice||"", ann_rate: +c.ann_rate||0.95, ann_boost: +c.ann_boost||0, ann_out: c.ann_out||"screen", ann_quiet: c.ann_quiet||"", ann_gabbai: !!c.ann_gabbai,
     news_sources: Array.isArray(c.news_sources)?c.news_sources:[],
     ads_list:Array.isArray(c.ads_list)?c.ads_list:null,
     protected: c.protected,
@@ -5622,7 +5622,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.41 · 10.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.42 · 16.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו
@@ -5689,7 +5689,7 @@ setInterval(fitTimer, 60000);
 })();
 </script>
 <script src="nsf-font.js?v=2.1-021226"></script>
-<script src="nsf-announce.js?v=1.5-071226"></script>
+<script src="nsf-announce.js?v=1.6-161226"></script>
 <script src="nsf-beat.js?v=1.1-071226"></script>
 </body>
 </html>

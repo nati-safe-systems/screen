@@ -887,6 +887,7 @@ input,select,textarea{border-radius:10px!important}
           <label>🔊 הכרזות קוליות מהמסך</label>
           <div style="font-size:12px;color:#8b949e;margin:4px 0 8px;line-height:1.5;">"בעוד עשר דקות, סוף זמן קריאת שמע" — קול גבר ממוחשב מהשרת, המוזיקה מונמכת בזמן ההכרזה. בשבת ובחג — שקט. מסכי בניין ומסכי בית כנסת.</div>
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" id="edit-sc-ann-on" onchange="markCustom()"> הכרזות פעילות</label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:4px;"><input type="checkbox" id="edit-sc-ann-gabbai" onchange="markCustom()"> 📢 הכרזת גבאי — בלחיצה על השלט: "תפילת מנחה תתחיל בעוד שלוש דקות, בשטיבל אלף", ובסוף הספירה "…מתחילה עכשיו" <span style="color:#8b949e">(במסך הראשי בלבד)</span></label>
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:6px;"><input type="checkbox" id="edit-sc-ann-test" onchange="markCustom()"> 🧪 מצב בדיקת קולות (המסך משמיע 4 קולות גבר, כל אחד עם המספר שלו — כבה אחרי הבחירה)</label>
           <div style="margin-top:8px;"><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="szM" onchange="markCustom()"> סוף זמן ק"ש מג"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="szG" onchange="markCustom()"> סוף זמן ק"ש גר"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="tfM" onchange="markCustom()"> סוף זמן תפילה מג"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="tfG" onchange="markCustom()"> סוף זמן תפילה גר"א</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="chatzot" onchange="markCustom()"> חצות</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="shkia" onchange="markCustom()"> שקיעה</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="candle" onchange="markCustom()"> הדלקת נרות (ערב שבת/חג)</label><label style="display:inline-flex;align-items:center;gap:5px;margin:3px 10px 3px 0;font-size:13px;"><input type="checkbox" class="ann-k" value="tz" onchange="markCustom()"> צאת הכוכבים</label></div>
           <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:13px;">
@@ -3151,6 +3152,7 @@ function readDisplayConfig(){
     sh_note: ((document.getElementById('edit-sc-shnote')||{}).value||'').trim(),
     show_haft: ((document.getElementById('edit-sc-haft')||{}).value||''),
     ann_on: !!((document.getElementById('edit-sc-ann-on')||{}).checked),
+    ann_gabbai: !!((document.getElementById('edit-sc-ann-gabbai')||{}).checked),
     ann_test: !!((document.getElementById('edit-sc-ann-test')||{}).checked),
     ann_keys: Array.prototype.map.call(document.querySelectorAll('.ann-k:checked'), function(x){ return x.value; }),
     ann_before: +((document.getElementById('edit-sc-ann-before')||{}).value||10),
@@ -3726,6 +3728,7 @@ function fillDisplayConfig(cfg){
   var _ao=document.getElementById('edit-sc-alertsoff'); if(_ao) _ao.checked=!!cfg.alerts_off;
   var _sl=document.getElementById('edit-sc-seal'); if(_sl) _sl.checked=!!cfg.safe_seal;
   var _shn=document.getElementById('edit-sc-shnote'); if(_shn) _shn.value=cfg.sh_note||'';
+  (function(){ var gb=document.getElementById('edit-sc-ann-gabbai'); if(gb) gb.checked=!!cfg.ann_gabbai; })();
   (function(){ var on=document.getElementById('edit-sc-ann-on'); if(!on) return; on.checked=!!cfg.ann_on;
     document.getElementById('edit-sc-ann-test').checked=!!cfg.ann_test;
     var ks=Array.isArray(cfg.ann_keys)?cfg.ann_keys:["szM","szG","tfG","shkia","candle"];
@@ -4467,7 +4470,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.41 · 12.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.42 · 16.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){

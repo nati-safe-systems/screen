@@ -1,5 +1,7 @@
 /* בס"ד
-   נתי SAFE · nsf-announce.js · v1.5 · 07.12.26
+   נתי SAFE · nsf-announce.js · v1.6 · 16.12.26
+   - 1.6: תזמון מדויק — ההכרזה יוצאת בשנייה של היעד (לא באיחור של עד 20 שניות), וההקלטה נטענת מראש כדקה וחצי לפני.
+          הכרזת גבאי (ann_gabbai): "תפילת מנחה תתחיל בעוד שלוש דקות, בשטיבל אלף" / "…מתחילה עכשיו" — מופעל מלחיצת השלט (room-call.js)
    - 1.5: מכשיר כריזה מציג מסך שחור עם סטטוס בלבד (לא משמש כמסך נוסף)
    - 1.4: מסכי בית כנסת (auto) · שעות שקטות (ann_quiet "06:30-07:45, 13:00-13:30")
           כריזה חיצונית (ann_out): "screen" המסך מכריז · "pa" רק מכשיר הכריזה · "both" שניהם.
@@ -91,10 +93,20 @@
   var FN="https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-tts";
   function vnum(){ var v=String(CFG.ann_voice||"").trim(); if(/^[A-Za-z]{3,20}$/.test(v)) return v; var n=parseInt(v,10); return (n>=1&&n<=4)?n:1; }
   var NEEDTAP=false;
+  /* 1.6: טעינה מראש — ההקלטה כבר בזיכרון כשמגיע הרגע */
+  var PRE={};
+  function preload(qs){
+    if(PRE[qs]) return; PRE[qs]="loading";
+    try{
+      fetch(FN+"?"+qs).then(function(r){ return r.ok ? r.blob() : null; })
+        .then(function(b){ if(b && b.size>500) PRE[qs]=URL.createObjectURL(b); else delete PRE[qs]; })
+        .catch(function(){ delete PRE[qs]; });
+    }catch(e){ delete PRE[qs]; }
+  }
   function playCloud(qs, done){
     var fin=false, end=function(ok,why){ if(fin) return; fin=true; done && done(ok,why); };
     try{
-      var a=new Audio(FN+"?"+qs);
+      var a=new Audio((PRE[qs] && PRE[qs]!=="loading") ? PRE[qs] : FN+"?"+qs);
       a.volume=Math.max(0,Math.min(1,(CFG.ann_vol!=null?+CFG.ann_vol:90)/100));
       a.onended=function(){ end(true); };
       a.onerror=function(){ end(false,"err"); };
@@ -149,16 +161,33 @@
     if(!CFG.ann_on || (opt && opt.muted) || !outOk()) return;
     var keys=CFG.ann_keys && CFG.ann_keys.length ? CFG.ann_keys : ["szM","szG","tfG","shkia","candle"];
     var before=+CFG.ann_before||10, now=Date.now();
+    var b=MIN[before]?before:10;
     (list||[]).forEach(function(it){
       if(!it || !it.at || keys.indexOf(it.key)<0) return;
-      var t=it.at.getTime()-before*60000, id=it.key+"|"+it.at.toDateString();
-      if(now>=t && now<t+120000 && !SAID[id]){
-        SAID[id]=1;
-        if(quietNow(new Date())) return;
-        var b=MIN[before]?before:10;
-        announce("בעוד "+MIN[b]+", "+(NAMES[it.key]||it.key), "b="+b+"&z="+encodeURIComponent(it.key)+"&v="+encodeURIComponent(vnum()));
-      }
+      var t=it.at.getTime()-b*60000, id=it.key+"|"+it.at.toDateString();
+      var qs="b="+b+"&z="+encodeURIComponent(it.key)+"&v="+encodeURIComponent(vnum());
+      var txt="בעוד "+MIN[b]+", "+(NAMES[it.key]||it.key);
+      var fire=function(){
+        if(SAID[id]) return; SAID[id]=1;
+        if(!CFG.ann_on || !outOk() || quietNow(new Date())) return;
+        announce(txt, qs);
+      };
+      var dt=t-now;
+      if(dt>0 && dt<=95000) preload(qs);                                   /* מכינים את ההקלטה מראש */
+      if(dt>0 && dt<=30000 && !SCHED[id]) SCHED[id]=setTimeout(fire, dt);   /* בדיוק בשנייה */
+      else if(dt<=0 && dt>-120000) fire();                                  /* איחור (מסך שנדלק באמצע) */
     });
+  }
+  var SCHED={};
+
+  /* ---------- 1.6: הכרזת גבאי — מופעלת מלחיצת השלט (room-call.js, במסך הראשי) ----------
+     phase: "pre" = "תתחיל בעוד שלוש דקות" · "now" = "מתחילה עכשיו". room = שם השטיבל (ריק = בלי) */
+  function gabbai(prayer, phase, room, _try){
+    if(!CFG.ann_gabbai || !outOk() || quietNow(new Date())) return;
+    var qs="gp="+encodeURIComponent(prayer||"")+"&gw="+(phase==="now"?"now":"pre")+"&gr="+encodeURIComponent(room||"")+"&v="+encodeURIComponent(vnum());
+    if(phase!=="now") preload(qs.replace("&gw=pre","&gw=now"));            /* "מתחילה עכשיו" יהיה מוכן בעוד 3 דקות */
+    if(BUSY){ if((_try||0)<6) setTimeout(function(){ gabbai(prayer,phase,room,(_try||0)+1); }, 4000); return; }
+    announce("תפילת "+prayer+(phase==="now"?" מתחילה עכשיו":" תתחיל בעוד שלוש דקות")+(room?", ב"+room:""), qs);
   }
 
   /* ---------- מצב בדיקה: 4 קולות גבר מהשרת, כל אחד אומר את המספר שלו ---------- */
@@ -248,5 +277,5 @@
   }
   if(HAS){ try{ root.speechSynthesis.getVoices(); }catch(e){} }
 
-  root.NatiAnnounce={ setConfig:setConfig, tick:tick, auto:auto, isPA:function(){ return PAMODE; }, announce:announce, test:test, voices:heVoices, VERSION:"1.5" };
+  root.NatiAnnounce={ setConfig:setConfig, tick:tick, auto:auto, isPA:function(){ return PAMODE; }, announce:announce, gabbai:gabbai, test:test, voices:heVoices, VERSION:"1.6" };
 })(window);

@@ -1,5 +1,7 @@
 // בס"ד
-// נתי SAFE · nsf-tts · v1.1 · 07.12.26
+// נתי SAFE · nsf-tts · v1.4 · 16.12.26
+// 1.4: הכרזות גבאי — "תפילת מנחה תתחיל בעוד שלוש דקות, בשטיבל אלף" / "...מתחילה עכשיו, בשטיבל אלף"
+//      ?gp=mincha&gw=pre|now&gr=<שם החדר>&v=Algenib   (שם החדר: עברית בלבד, עד 30 תווים; א׳ → אלף וכו׳)
 // 1.3: הגברת ווליום המסך (FocSign דרך HA) בזמן הכרזה ← חוזר לעוצמה הקודמת אוטומטית.
 //      ?boost=<screen_id>&to=85   ·   ?restore=<screen_id>
 //      דורש את אותם סודות של הבוט: HA_URL, HA_TOKEN · שיוך מסך↔FocSign מ-nsf_config focsign_map
@@ -14,7 +16,7 @@
 //   ?test=3&v=3         →  "קול מספר שלוש. בעוד עשר דקות, סוף זמן קריאת שמע."
 //   ?ping=1             →  בדיקת מצב (JSON)
 
-const VER = "1.3";
+const VER = "1.4";
 const MALE = ["Achird","Algenib","Algieba","Alnilam","Charon","Enceladus","Fenrir","Iapetus","Orus","Puck","Rasalgethi","Sadachbia","Sadaltager","Schedar","Umbriel","Zubenelgenubi"];
 const SB = Deno.env.get("SUPABASE_URL") || "";
 const SR = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -182,6 +184,17 @@ async function boost(sid: string, to: number, sec: number, base: number | null) 
   return { ok, boosted: ok, from: orig, to };
 }
 
+/* 1.4: שם חדר להקראה — עברית בלבד; אות עם גרש נקראת בשמה (א׳ → אלף) */
+const LETTER: Record<string, string> = { "א": "אלף", "ב": "בית", "ג": "גימל", "ד": "דלת", "ה": "הא", "ו": "וו", "ז": "זין", "ח": "חית", "ט": "טית", "י": "יוד", "כ": "כף", "ל": "למד", "מ": "מם", "נ": "נון", "ס": "סמך", "ע": "עין", "פ": "פא", "צ": "צדי", "ק": "קוף", "ר": "ריש", "ש": "שין", "ת": "תו" };
+function spokenRoom(raw: string): string | null {
+  let r = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!r) return "";
+  if (r.length > 30 || !/^[\u05D0-\u05EA0-9 '"׳״\-]+$/.test(r)) return null;
+  r = r.replace(/(^|\s)([\u05D0-\u05EA])['׳](?=\s|$)/g, (_m, a, l) => a + (LETTER[l] ?? l));
+  r = r.replace(/["״]/g, "");
+  return r;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const u = new URL(req.url);
@@ -205,6 +218,22 @@ Deno.serve(async (req) => {
   }
   if (q("ping")) return json({ ok: true, ver: VER, key: !!KEY, store: !!SR, ha: !!(HA_URL && HA_TOKEN), voices: VOICES });
 
+  // 1.4: הכרזת גבאי
+  if (q("gp")) {
+    const PR: Record<string, string> = { shacharit: "שחרית", mincha: "מנחה", arvit: "ערבית", maariv: "מעריב", mussaf: "מוסף", selichot: "סליחות" };
+    const PRH: Record<string, string> = { "שחרית": "shacharit", "מנחה": "mincha", "ערבית": "arvit", "מעריב": "maariv", "מוסף": "mussaf", "סליחות": "selichot" };
+    const pk = PR[q("gp")] ? q("gp") : PRH[q("gp")];
+    if (!pk) return json({ ok: false, error: "תפילה לא מוכרת" }, 400);
+    const w = q("gw") === "now" ? "now" : "pre";
+    const room = spokenRoom(q("gr"));
+    if (room === null) return json({ ok: false, error: "שם חדר לא תקין" }, 400);
+    const vn0 = MALE.find((m) => m.toLowerCase() === q("v").toLowerCase());
+    const voice = vn0 ? `he-IL-Chirp3-HD-${vn0}` : (VOICES[q("v")] || VOICES["1"]);
+    const where = room ? `, ב${room}` : "";
+    const text = w === "now" ? `תפילת ${PR[pk]} מתחילה עכשיו${where}.` : `תפילת ${PR[pk]} תתחיל בעוד שלוש דקות${where}.`;
+    const key = [...new TextEncoder().encode(room)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 80);
+    return await serve(text, voice, `g_${voice}_${pk}_${w}_${key}.mp3`);
+  }
   // שמיעת קול גבר לפי שם: ?try=Charon
   if (q("try")) {
     const t = MALE.find((m) => m.toLowerCase() === q("try").toLowerCase());

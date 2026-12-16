@@ -1,6 +1,9 @@
 /* =====================================================================
    נתי SAFE — "תפילת ___ מתחילה כאן עכשיו"
    ---------------------------------------------------------------------
+   גרסה 2.5 · 16.12.26 — הכרזה קולית מהמסך הראשי (nsf-announce.js, אם "הכרזת גבאי" מסומן באדמין):
+     בלחיצה — "תפילת מנחה תתחיל בעוד שלוש דקות, בשטיבל אלף", ובתום הספירה — "…מתחילה עכשיו, בשטיבל אלף".
+     רק המסך הראשי (או מכשיר הכריזה) מדבר; מסכי הדלת שקטים. מסך שנדלק באמצע רצף — לא מכריז על לחיצה ישנה.
    גרסה 2.4 · 16.10.26 — לחיצה קצרה: "תתחיל כאן בעוד 3:00" עם ספירה לאחור,
    ואז "מתחילה כאן עכשיו" + חץ (המשך לפי הגדרת בית הכנסת, ברירת מחדל 3 דק'), ונעלם.
    לחיצה נוספת בזמן שההודעה רצה — לא עושה כלום. לחיצה ארוכה / "ביטול" — מבטלת מיד.
@@ -203,7 +206,7 @@ function nsfPrayerNow(d, lat, lon){
   function flowActive(){ return !!(FLOW && (Date.now()-FLOW.t0)/1000 < TOTAL); }
   function startFlow(prayer, ageSec, roomName){
     build();
-    FLOW={prayer:prayer, t0:Date.now()-Math.max(0,ageSec||0)*1000, phase:"", next:null, nextAsked:false, room:roomName||""};
+    FLOW={prayer:prayer, t0:Date.now()-Math.max(0,ageSec||0)*1000, phase:"", next:null, nextAsked:false, room:roomName||"", fresh:(ageSec||0)<20};
     loadSched();                       /* מכינים מראש את "המניין הבא" */
     clearInterval(flowT); flowT=setInterval(step,250); step();
   }
@@ -223,6 +226,13 @@ function nsfPrayerNow(d, lat, lon){
     if(ph==="end"){ FLOW=null; clearInterval(flowT); close(); return; }
     var c=box.querySelector(".c"), arrow=box.querySelector(".a");
     if(ph!==FLOW.phase){
+      /* 2.5: הכרזה קולית — רק במסך הראשי (יש שם חדר), רק ללחיצה טרייה, ובמעבר "חי" לשלב "עכשיו" */
+      try{
+        if(FLOW.room && window.NatiAnnounce && NatiAnnounce.gabbai){
+          if(ph==="pre" && FLOW.fresh) NatiAnnounce.gabbai(FLOW.prayer,"pre",FLOW.room);
+          if(ph==="now" && FLOW.phase==="pre") NatiAnnounce.gabbai(FLOW.prayer,"now",FLOW.room);
+        }
+      }catch(e){}
       FLOW.phase=ph;
       c.classList.toggle("nx", ph==="next");
       c.classList.toggle("now", ph==="now");
