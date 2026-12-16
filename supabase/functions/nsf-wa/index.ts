@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.96 · 17.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.97 · 17.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.97: planFlow — tasks/agenda ב-CRM: הוספה (source bot), שאילתה לפי טווח, סימון כבוצע, ביטול
 //   • 3.96: moneyFlow — עבודות לחיוב, הצעות שבוצעו ולא חויבו, חובות פתוחים (קריאה בלבד)
 //   • 3.95: clientUpdFlow — עדכון פרטי לקוח (מייל/טלפון/וואטסאפ/כתובת/עיר/איש קשר/ח.פ/סוג עסק/הערה); visit_date מאומת גם בתיקון
 //   • 3.94: site_name בהצעת מחיר מהבוט (עם נפילה אחורה אם העמודה חסרה)
@@ -204,8 +205,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.96", VER_DATE = "17.12.26";
+const VER = "3.97", VER_DATE = "17.12.26";
 const VER_NEW = [
+  "📅 משימות ויומן ב-CRM: \"משימה: להתקשר לכהן\", \"תקבע ביומן מחר ב-10 התקנה אצל לוי\", \"מה יש לי מחר?\"",
   "🧾 \"מה לא חויב?\" / \"חובות פתוחים\" — סיכום מה-CRM",
   "✏️ \"תעדכן לכהן מייל ...\" / \"כתובת חדשה ללוי: ...\" — עדכון פרטי לקוח ב-CRM, עם אישור",
   "🏗️ שם אתר / פרויקט בהצעת מחיר: \"הצעת מחיר לכהן לאתר רחוב הרצל 5: ...\"",
@@ -2964,6 +2966,7 @@ async function handle(m: Any, profile: string) {
   } catch (e) { await say(phone, "⚠️ " + String((e as Error).message ?? e)); return; }
 
   /* 3.47: הצעות מחיר — מנהל-על בלבד */
+  if (who.isSuper && !file && (text || m.btn) && await planFlow(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && text && !m.btn && await moneyFlow(phone, text).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await clientUpdFlow(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await workLogFlow(phone, text || "", String(m.btn ?? ""), null).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
@@ -3639,6 +3642,56 @@ async function cuConfirm(phone: string, st: Any) {
   const L = Object.entries(st.f).map(([k, v]) => `• ${CU_F[k]}: ${st.client[k] ? `~${st.client[k]}~ ← ` : ""}*${v}*`);
   if (st.note) L.push(`• הערה: ${st.note}`);
   await sendChoices(phone, `✏️ עדכון בכרטיס של *${st.client.full_name}*:\n${L.join("\n")}\n\nלעדכן?`, [{ id: "cu:y", title: "✅ עדכן" }, { id: "cu:n", title: "❌ ביטול" }]);
+}
+/* 3.97: משימות ויומן ב-CRM (tasks / agenda) — "משימה: להתקשר לכהן", "תקבע ביומן מחר ב-10 התקנה אצל לוי, הרצל 5", "מה יש לי מחר?", "משימות פתוחות" */
+const isTaskAdd = (t: string) => /^(תוסיף |הוסף |תרשום |רשום )?(משימה|מטלה)( חדשה)?\s*[:\-–]|^(תוסיף|תרשום|רשום|הוסף) (לי )?(משימה|מטלה)/.test(t.trim());
+const isAgendaAdd = (t: string) => /(תקבע|קבע|תכניס|הכנס|תוסיף|תרשום|תשים)( לי)? (ב|ל)יומן|^(ביומן|יומן)\s*[:\-–]|(תקבע|קבע) (לי )?(פגישה|התקנה|ביקור|סקר)/.test(t.trim());
+const isPlanQuery = (t: string) => /מה (יש )?(לי )?(ביומן|מחר|היום|השבוע|בשבוע הבא)|(מה|איזה) (ה)?משימות|משימות פתוחות|מה (נשאר|פתוח) לי|תראה (לי )?(את )?(ה)?יומן/.test(t.trim());
+async function planParse(text: string) {
+  const now = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Jerusalem" }).slice(0, 16);
+  const tool = { name: "plan", description: "פריט יומן/משימה", input_schema: { type: "object", properties: { title: { type: "string", description: "מה — קצר וברור" }, address: { type: "string" }, due: { type: "string", description: "YYYY-MM-DDTHH:MM שעון ישראל, אם נאמר זמן" }, remind_minutes: { type: "integer" }, details: { type: "string" },
+    range_from: { type: "string", description: "לשאילתה: YYYY-MM-DD" }, range_to: { type: "string", description: "לשאילתה: YYYY-MM-DD (כולל)" } } } };
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 400, tools: [tool], tool_choice: { type: "auto" }, system: `עכשיו ${now} (שעון ישראל, יום ${["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"][ilNow().getDay()]}). חלץ מההודעה של נתי פריט יומן/משימה (או טווח תאריכים אם הוא שואל מה יש). "מחר בבוקר" = 08:00, "בצהריים" = 12:00, "בערב" = 19:00. ענה דרך הכלי plan.`, messages: [{ role: "user", content: text }] }) });
+  const j = await r.json(); return (j.content ?? []).find((c: Any) => c.type === "tool_use")?.input ?? {};
+}
+const tFmt = (iso: string) => iso ? new Date(iso).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+async function planFlow(phone: string, text: string, btn: string): Promise<boolean> {
+  if (btn.startsWith("tk:d:")) { await crm(`tasks?id=eq.${encodeURIComponent(btn.slice(5))}`, "PATCH", { done: true, done_at: new Date().toISOString() }, "return=minimal"); await say(phone, "✅ סומן כבוצע."); return true; }
+  if (btn.startsWith("ag:d:")) { await crm(`agenda?id=eq.${encodeURIComponent(btn.slice(5))}`, "PATCH", { done: true }, "return=minimal"); await say(phone, "✅ סומן כבוצע."); return true; }
+  if (btn.startsWith("pl:x:")) { const [, , kind, id] = btn.split(":"); await crm(`${kind === "t" ? "tasks" : "agenda"}?id=eq.${encodeURIComponent(id)}`, "DELETE", undefined, "return=minimal"); await say(phone, "🗑️ בוטל ונמחק."); return true; }
+  const t = text.trim();
+  const add = isAgendaAdd(t) ? "agenda" : isTaskAdd(t) ? "task" : "";
+  if (!add && !isPlanQuery(t)) return false;
+  if (!(await crmKey())) { await say(phone, "❌ ה-CRM לא מחובר לבוט."); return true; }
+  const p = await planParse(t);
+  if (add === "task") {
+    const title = String(p.title || t.replace(/^.*?(משימה|מטלה)( חדשה)?\s*[:\-–]?\s*/, "")).trim();
+    const [row] = await crm("tasks?select=id", "POST", { title, details: p.details || null, source: "bot" }, "return=representation");
+    await sendChoices(phone, `📝 נוספה משימה: *${title}*`, [{ id: `pl:x:t:${row.id}`, title: "↩️ בטל" }]); return true;
+  }
+  if (add === "agenda") {
+    const due = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(p.due ?? "")) ? new Date(ilTime(p.due)).toISOString() : null;
+    const payload = { title: String(p.title || t).trim(), address: p.address || null, due_at: due, source: "bot", recurrence: "none", recurrence_until: null, remind_minutes: p.remind_minutes ?? 120 };
+    const [row] = await crm("agenda?select=id", "POST", payload, "return=representation");
+    await sendChoices(phone, `📅 נכנס ליומן: *${payload.title}*${due ? "\n🕒 " + tFmt(due) : "\n⚠️ בלי שעה — אפשר לעדכן ב-CRM"}${payload.address ? "\n📍 " + payload.address : ""}${due && payload.remind_minutes ? `\n🔔 תזכורת ${payload.remind_minutes >= 60 ? payload.remind_minutes / 60 + " שע'" : payload.remind_minutes + " דק'"} לפני` : ""}`, [{ id: `pl:x:a:${row.id}`, title: "↩️ בטל" }]); return true;
+  }
+  /* שאילתה */
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jerusalem" });
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(String(p.range_from ?? "")) ? p.range_from : today;
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(String(p.range_to ?? "")) ? p.range_to : from;
+  const a0 = new Date(ilTime(from + "T00:00")).toISOString(), a1 = new Date(ilTime(to + "T23:59")).toISOString();
+  const onlyTasks = /משימות/.test(t) && !/יומן|מחר|היום|השבוע/.test(t);
+  const [ag, tk] = await Promise.all([
+    onlyTasks ? Promise.resolve([]) : crm(`agenda?done=eq.false&due_at=gte.${a0}&due_at=lte.${a1}&select=id,title,address,due_at&order=due_at.asc&limit=30`).catch(() => []),
+    crm(`tasks?done=eq.false&select=id,title,created_at&order=created_at.desc&limit=30`).catch(() => []),
+  ]);
+  const L: string[] = [];
+  if (!onlyTasks) L.push(`📅 *יומן ${from === to ? tFmt(a0).split(",")[0] || from : dIL(a0) + "–" + dIL(a1)}:*\n` + (ag.length ? ag.map((x: Any) => `• ${new Date(x.due_at).toLocaleTimeString("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" })}${from !== to ? " " + dIL(x.due_at) : ""} — ${x.title}${x.address ? " · 📍 " + x.address : ""}`).join("\n") : "אין פגישות."));
+  L.push(`📝 *משימות פתוחות (${tk.length}):*\n` + (tk.length ? tk.slice(0, 15).map((x: Any) => "• " + x.title).join("\n") : "אין 🎉"));
+  const btns = [...ag.slice(0, 4).map((x: Any) => ({ id: "ag:d:" + x.id, title: clip("✅ " + x.title, 24) })), ...tk.slice(0, 8 - Math.min(4, ag.length)).map((x: Any) => ({ id: "tk:d:" + x.id, title: clip("✅ " + x.title, 24) }))];
+  if (btns.length) await sendChoices(phone, L.join("\n\n") + "\n\nלסמן משהו כבוצע?", btns, "סמן כבוצע"); else await say(phone, L.join("\n\n"));
+  return true;
 }
 /* 3.96: סיכומי כסף מה-CRM — "מה לא חויב", "חובות פתוחים", "הצעות שלא חויבו" (קריאה בלבד) */
 async function moneyFlow(phone: string, text: string): Promise<boolean> {
