@@ -2576,6 +2576,22 @@ function rkCallSel(site){
     opts.map(function(o){ return '<option value="'+o[0]+'"'+(o[0]===cur?' selected':'')+'>'+o[1]+'</option>'; }).join('')+
     '</select></div>';
 }
+/* 4.43: לוח המודעות במסך הראשי — כמה מודעות בכל פעם (sites.ann_per_page / ann_page_sec, כמו בנתבוט) */
+function rkAnnSel(site){
+  var s=RK_SITES[site]; if(!s) return '';
+  var per=+s.ann_per_page||0, sec=+s.ann_page_sec||15;
+  var P=[[0,'כל המודעות יחד'],[1,'מודעה אחת בכל פעם'],[2,'2 בכל פעם'],[3,'3 בכל פעם'],[4,'4 בכל פעם']], S=[10,15,20,30,45,60];
+  if(!P.some(function(o){return o[0]===per;})) P.push([per,per+' בכל פעם']); if(S.indexOf(sec)<0) S.push(sec);
+  return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">🖼️ לוח המודעות:'+
+    '<select id="rkap-'+s.id+'" onchange="rkAnnSave(\''+s.id+'\')" style="width:auto">'+P.map(function(o){ return '<option value="'+o[0]+'"'+(o[0]===per?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>'+
+    ' מתחלף כל <select id="rkas-'+s.id+'" onchange="rkAnnSave(\''+s.id+'\')" style="width:auto">'+S.map(function(o){ return '<option value="'+o+'"'+(o===sec?' selected':'')+'>'+o+'</option>'; }).join('')+'</select> שניות</div>';
+}
+function rkAnnSave(site){
+  var per=+document.getElementById('rkap-'+site).value||0, sec=+document.getElementById('rkas-'+site).value||15;
+  rpc('nsf_set_ann_pages',{p_token:NSF_TOKEN,p_site:site,p_per:per,p_sec:sec}).then(function(r){
+    toast(r&&r.ok?'נשמר — יתעדכן במסך תוך 2 דקות':'השמירה נכשלה — הרצת את ui_parity.sql?');
+  }).catch(function(){ toast('השמירה נכשלה — הרצת את ui_parity.sql?'); });
+}
 function rkCallSave(site,sec){
   rpc('nsf_set_call_seconds',{p_token:NSF_TOKEN,p_site:site,p_sec:sec}).then(function(r){
     toast(r&&r.ok?'נשמר — יתעדכן במסכים תוך 2 דקות':'השמירה נכשלה — הרצת את call_seconds.sql?');
@@ -2583,7 +2599,7 @@ function rkCallSave(site,sec){
 }
 function loadRoomKeys(){
   var box=document.getElementById('rk-list'); if(!box) return;
-  sf('sites?select=id,name,call_seconds').then(function(rows){
+  sf('sites?select=id,name,call_seconds,ann_per_page,ann_page_sec').catch(function(){ return sf('sites?select=id,name,call_seconds'); }).then(function(rows){
     RK_SITES={}; (Array.isArray(rows)?rows:[]).forEach(function(s){ RK_SITES[s.name]=s; });
   }).catch(function(){}).then(function(){ return rpc('nsf_room_keys',{p_token:NSF_TOKEN}); }).then(function(list){
     if(!Array.isArray(list)||!list.length){ box.textContent='אין אתרים — או שקובץ ה-SQL עוד לא הורץ.'; return; }
@@ -2599,7 +2615,7 @@ function loadRoomKeys(){
           '<select onchange="rkNusach(\''+x.key+'\',this.value)" style="width:auto">'+
             '<option value="sefard"'+(x.nusach!=='ashkenaz'?' selected':'')+'>ספרדי — "ערבית"</option>'+
             '<option value="ashkenaz"'+(x.nusach==='ashkenaz'?' selected':'')+'>אשכנזי — "מעריב"</option>'+
-          '</select></div>'+rkCallSel(x.site)+
+          '</select></div>'+rkCallSel(x.site)+rkAnnSel(x.site)+
         '<div style="margin-bottom:8px">אפליקציית הגבאי:</div>'+
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+
           '<input readonly value="'+esc2(app)+'" dir="ltr" style="flex:1;min-width:200px;font-size:12px">'+
@@ -4470,7 +4486,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.42 · 16.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.43 · 16.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){
