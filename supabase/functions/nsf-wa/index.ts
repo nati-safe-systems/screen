@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.86 · 16.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.87 · 16.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.87: ל-CRM — ?crm_log=1 (שיחת לקוח), ?crm_status=1 (סטטוס מסירה), crm_send מחזיר msg_id; סטטוס נשמר ב-nsf_config ms_<sid>
 //   • 3.86: wa_users.starts_at/expires_at (מהממשק) מבוצעים ע"י הבוט; board כותב גם ל-sites.ann_per_page/ann_page_sec אם קיימות
 //   • 3.85: op board — כמה קבצים בכל פעם בלוח המודעות (בית כנסת: cfg/site-<id>.json; בניין: pdf_cols/pdf_sec)
 //   • 3.84: to_nati — העברת בקשה לנתי מכל משתמש; wa_add/wa_remove עם hours/at (wa_sched, runSched כל דקה)
@@ -194,7 +195,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.86", VER_DATE = "16.12.26";
+const VER = "3.87", VER_DATE = "16.12.26";
 const VER_NEW = [
   "🖼️ \"להציג 2 מודעות בכל פעם, כל 15 שניות\" — הבוט מגדיר את לוח המודעות במסך",
   "📩 \"להעביר לנתי?\" — הבקשה באמת נשלחת לנתי (קודם הבוט הבטיח ולא שלח)",
@@ -338,13 +339,24 @@ function chunks(t: string, n = 1500) {
 /* 3.82: מעקב מסירה — כל הודעה יוצאת נושאת StatusCallback; כישלון מסירה → התראה, הודעה לצד שלישי → אישור "נמסר" */
 let ST_CB = "", LAST_SID = "", LAST_SID_AT = 0;
 let WATCH: { owner: string; name: string } | null = null;
+let SID_CAP: string[] | null = null; let CAPD: string[] = [];   /* 3.87: לאסוף מזהי הודעות (crm_send → msg_id) */
+const ST_RANK: Record<string, number> = { queued: 0, accepted: 0, sending: 1, sent: 1, delivered: 2, read: 3, undelivered: 4, failed: 4 };
+async function msgStatuses(ids: string[]): Promise<Record<string, Any>> {
+  const out: Record<string, Any> = {}; const keys = ids.filter((x) => /^[A-Za-z0-9]+$/.test(x)).slice(0, 300);
+  for (let i = 0; i < keys.length; i += 60) {
+    const rows = await db(`nsf_config?k=in.(${keys.slice(i, i + 60).map((x) => "ms_" + x).join(",")})&select=k,v`).catch(() => []);
+    for (const r of rows) { try { const v = JSON.parse(r.v); out[String(r.k).slice(3)] = { status: v.s === "undelivered" ? "failed" : v.s, ts: v.ts, ...(v.err ? { err: v.err } : {}) }; } catch { /* */ } }
+  }
+  return out;
+}
 async function stCb() { if (!ST_CB) { const k = (await cfgStr("call_key", "")).trim(); ST_CB = k ? `${SB_URL}/functions/v1/nsf-wa?st=1&k=${k}` : "-"; } return ST_CB === "-" ? "" : ST_CB; }
 async function twPost(params: Record<string, string>) {
   const cb = await stCb(); if (cb) params.StatusCallback = cb;
   const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TW_SID}/Messages.json`, { method: "POST", headers: { Authorization: TW_AUTH, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params) });
   if (!r.ok) { console.error("twilio", r.status, (await r.text()).slice(0, 300)); return ""; }
   let sid = ""; try { sid = (await r.json())?.sid ?? ""; } catch { /* */ }
-  if (sid) { LAST_SID = sid; LAST_SID_AT = Date.now(); if (WATCH) await cfgSet("w_" + sid, JSON.stringify({ ...WATCH, to: params.To, at: Date.now() })).catch(() => {}); }
+  if (sid && SID_CAP) SID_CAP.push(sid);
+  if (sid) { LAST_SID = sid; LAST_SID_AT = Date.now(); await cfgSet("ms_" + sid, JSON.stringify({ s: "queued", ts: new Date().toISOString() })).catch(() => {}); if (WATCH) await cfgSet("w_" + sid, JSON.stringify({ ...WATCH, to: params.To, at: Date.now() })).catch(() => {}); }
   return sid || "ok";
 }
 const TW_ERR: Record<string, string> = { "63003": "המספר לא רשום בוואטסאפ", "63016": "הנמען לא כתב לבוט ב-24 השעות האחרונות (נדרשת תבנית מאושרת)", "63024": "מספר הנמען לא תקין", "63049": "וואטסאפ (Meta) לא מסרו את ההודעה — לעיתים כשהנמען חסם הודעות עסקיות או קיבל הרבה הודעות עסקיות לאחרונה",
@@ -3727,6 +3739,9 @@ Deno.serve(async (req) => {
       const f = new URLSearchParams(await req.text());
       const sid = f.get("MessageSid") ?? "", st = f.get("MessageStatus") ?? "", code = f.get("ErrorCode") ?? "", to = (f.get("To") ?? "").replace(/\D/g, "");
       let w: Any = null; try { w = JSON.parse(await cfgStr("w_" + sid, "") || "null"); } catch { /* */ }
+      /* 3.87: שמירת סטטוס לכל הודעה (לא יורדים בדרגה) — נקרא ע"י ה-CRM */
+      if (sid && st) { let prev: Any = {}; try { prev = JSON.parse(await cfgStr("ms_" + sid, "") || "{}"); } catch { /* */ }
+        if ((ST_RANK[st] ?? 0) >= (ST_RANK[prev.s] ?? -1)) await cfgSet("ms_" + sid, JSON.stringify({ s: st, ts: new Date().toISOString(), ...(st === "failed" || st === "undelivered" ? { err: TW_ERR[code] ?? ("קוד שגיאה " + (code || "לא ידוע")), code } : {}) })); }
       if (st === "failed" || st === "undelivered") {
         const why = TW_ERR[code] ?? ("קוד שגיאה " + (code || "לא ידוע"));
         const row = (await db(`wa_log?msg_id=eq.${enc(sid)}&select=id,body`).catch(() => []))[0];
@@ -3800,6 +3815,35 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ ok: true, ...r }), { status: 200, headers: CORS });
   }
   /* 3.79: שליחה מה-CRM דרך הבוט (058) — הצעות מחיר, אישורי אזעקה, מסמכים. הרשאה: משתמש מחובר ל-CRM (JWT נבדק מול ה-CRM) */
+  /* 3.87: שיחת הוואטסאפ של לקוח + סטטוס מסירה — ל-CRM (אותו אימות JWT כמו crm_send) */
+  const CQ = new URL(req.url).searchParams;
+  if (CQ.get("crm_log") === "1" || CQ.get("crm_status") === "1") {
+    const H = { ...CORS, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type, authorization" };
+    if (req.method === "OPTIONS") return new Response("", { status: 204, headers: H });
+    const J = (o: Any, st = 200) => new Response(JSON.stringify(o), { status: st, headers: H });
+    try {
+      let b: Any = {}; try { b = JSON.parse(await req.text()); } catch { /* */ }
+      const jwt = String(req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "") || String(b.jwt ?? "");
+      const key = await crmKey(); if (!key) return J({ ok: false, err: "הבוט לא מחובר ל-CRM" });
+      const ur = await fetch(`${CRM_URL}/auth/v1/user`, { headers: { apikey: key, Authorization: "Bearer " + jwt } }).catch(() => null);
+      if (!jwt || !ur?.ok) return J({ ok: false, err: "צריך להיות מחובר ל-CRM" }, 401);
+      if (CQ.get("crm_status") === "1") return J({ ok: true, statuses: await msgStatuses((Array.isArray(b.msg_ids) ? b.msg_ids : []).map(String)) });
+      const to = normPhone(String(b.to ?? "").replace(/\D/g, "").replace(/^00/, ""));
+      if (!/^972\d{8,9}$/.test(to)) return J({ ok: false, err: "מספר לא תקין" }, 400);
+      const lim = Math.max(1, Math.min(500, +b.limit || 200));
+      const rows = await db(`wa_log?phone=eq.${to}&select=id,msg_id,dir,body,created_at&order=id.desc&limit=${lim}`).catch(() => []);
+      const sts = await msgStatuses(rows.filter((r: Any) => r.dir === "out" && r.msg_id).map((r: Any) => String(r.msg_id)));
+      const messages = rows.map((r: Any) => {
+        const body = String(r.body ?? ""); const m: Any = { id: r.msg_id || "log-" + r.id, dir: r.dir === "in" ? "in" : "out", text: body.replace(/\n⚠️ לא נמסר: .*$/s, ""), ts: r.created_at };
+        if (m.dir === "out") { const s2 = r.msg_id ? sts[r.msg_id] : null; const fail = body.match(/⚠️ לא נמסר: (.+)$/s);
+          m.status = s2?.status || (fail ? "failed" : "sent"); if (s2?.err || fail) m.err = s2?.err || fail![1].trim(); }
+        const f = body.match(/^\[(תמונה|קובץ|PDF|מסמך|וידאו|הקלטה)\]\s*(.*)/);
+        if (f) { m.type = f[1] === "תמונה" ? "image" : f[1] === "וידאו" ? "video" : f[1] === "הקלטה" ? "audio" : "document"; if (f[2]) m.filename = clip(f[2], 120); }
+        return m;
+      });
+      return J({ ok: true, messages });
+    } catch (e) { return J({ ok: false, err: String((e as Error).message ?? e) }, 500); }
+  }
   if (new URL(req.url).searchParams.get("crm_send") === "1") {
     const H = { ...CORS, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type, authorization" };
     if (req.method === "OPTIONS") return new Response("", { status: 204, headers: H });
@@ -3816,6 +3860,7 @@ Deno.serve(async (req) => {
       const cap = clip(String(b.file_caption ?? b.title ?? "המסמך"), 200);
       let mode = "";
       WATCH = { owner: SUPER[0], name: String(b.name ?? "").trim() || ("0" + to.replace(/^972/, "")) };   /* 3.82: אישור מסירה / התראה */
+      SID_CAP = [];
       try {
       if (await inWindow(to)) {
         if (text) await say(to, text);
@@ -3828,10 +3873,11 @@ Deno.serve(async (req) => {
         else { const nt = await noticeTpl(); if (nt && (await sendTpl(to, nt, await noticeVars(text || cap)))) mode = "tpl"; }
         if (mode) { await logMsg(null, to, null, "out", text || cap); if (fileUrl) await cfgSet("pendoc_" + to, JSON.stringify({ url: fileUrl, cap, at: Date.now() })); }
       }
-      } finally { WATCH = null; }
+      } finally { WATCH = null; CAPD = SID_CAP ?? []; SID_CAP = null; }
+      const capd = CAPD;
       if (!mode) return J({ ok: false, err: "אין תבנית מאושרת לשליחה ללקוח שלא כתב לבוט ב-24 השעות האחרונות" });
       await adminAudit("נשלח מה-CRM", `${cap} → 0${to.replace(/^972/, "")}`).catch(() => {});
-      return J({ ok: true, mode, to });
+      return J({ ok: true, mode: mode === "free" ? "direct" : "template", to, msg_id: capd[capd.length - 1] || capd[0] || null, msg_ids: capd });
     } catch (e) { return J({ ok: false, err: String((e as Error).message ?? e) }); }
   }
   if (new URL(req.url).searchParams.get("admin") === "1") {
