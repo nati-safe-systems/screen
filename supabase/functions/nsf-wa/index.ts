@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.89 · 16.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.90 · 16.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
 //   • 3.87: ל-CRM — ?crm_log=1 (שיחת לקוח), ?crm_status=1 (סטטוס מסירה), crm_send מחזיר msg_id; סטטוס נשמר ב-nsf_config ms_<sid>
@@ -197,8 +198,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.89", VER_DATE = "16.12.26";
+const VER = "3.90", VER_DATE = "16.12.26";
 const VER_NEW = [
+  "🐞 תיקון: \"הצעת מחיר\" בתוך תזכורת / בקשה מספק כבר לא פותח טיוטה ב-CRM",
   "🎙️ תמלול חכם ומהיר יותר: מודל Gemini חדש, מבין לפי הקשר השיחה, מכיר את אנשי הקשר והמונחים",
   "⚡ תגובה מהירה יותר למשתמשים פנימיים (בלי שלב הגהה נוסף)",
   "🔎 \"תמצא את הלקוח כהן\" / \"מה יש אצל משפחת לוי\" — כרטיס לקוח מה-CRM: פרטים, ציוד, הצעות (כולל מי צפה), חובות, תזכורות",
@@ -3513,10 +3515,27 @@ async function clientLookup(phone: string, text: string, btn: string): Promise<b
   return true;
 }
 /* נקודת הכניסה — מחזיר true אם ההודעה טופלה כאן */
+async function isQuoteIntent(text: string): Promise<boolean> {
+  const t = text.trim();
+  if (/^(תכין|תבנה|תעשה|תפתח|צור|הכן|בנה|תיצור)?\s*(לי\s+)?הצעת מחיר (חדשה )?ל(?!י(\s|$)|נו(\s|$))/.test(t) && !/תזכ(ורת|יר)|שישלח|שתשלח|שישלחו|לבקש|תבקש|מספק/.test(t)) return true;
+  if (/תזכ(ורת|יר|ירי)|שישלח|שתשלח|שישלחו|לבקש|תבקש|ביקשתי|קיבלתי|מהספק|מספק|ספקים|הצעה מ|הצעת מחיר מ/.test(t)) return false;
+  try {
+    const c = new AbortController(); const tm = setTimeout(() => c.abort(), 6000);
+    const r = await fetch("https://api.anthropic.com/v1/messages", { signal: c.signal, method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: PROOF_MODEL, max_tokens: 5, temperature: 0,
+        system: "נתי הוא מתקין מערכות אבטחה. סווג את ההודעה שלו: האם הוא מבקש *עכשיו* לבנות/לערוך הצעת מחיר *שהוא נותן ללקוח שלו* (במערכת ה-CRM)? כל דבר אחר — תזכורת, בקשת הצעת מחיר מספק בשבילו, הודעה למישהו, שאלה, דיווח — זה לא. ענה רק yes או no.",
+        messages: [{ role: "user", content: t }] }) });
+    clearTimeout(tm);
+    const j = await r.json(); const a = String(j?.content?.[0]?.text ?? "").toLowerCase();
+    return a.includes("yes");
+  } catch { return false; }
+}
 async function quoteFlow(phone: string, text: string, btn: string, _sess: Any): Promise<boolean> {
   let qd: Any = await qdLoad(phone);
   /* 3.50: טריגר רחב — כל אזכור של הצעה/הצעת מחיר אצל מנהל-העל */
-  const trigger = /הצע(ת|ות)? ?מחיר|(^|[\s,.])(ה|ל|ב)?הצע(ה|ות)([\s,.:]|$)|quote/i.test(text);
+  let trigger = /הצע(ת|ות)? ?מחיר|(^|[\s,.])(ה|ל|ב)?הצע(ה|ות)([\s,.:]|$)|quote/i.test(text);
+  /* 3.90: "הצעת מחיר" בטקסט ≠ בקשה לבנות הצעה ללקוח. תזכורת, בקשה מספק, הודעה למישהו — לא נכנסים למסלול ההצעה */
+  if (!qd && trigger && !btn) trigger = await isQuoteIntent(text);
   if (!qd && !trigger && !/^q[spcn]:/.test(btn)) return false;
   if (!(await crmKey())) { await say(phone, "❌ ה-CRM לא מחובר לבוט (חסר הסוד CRM_KEY בפרויקט המסכים)."); return true; }
   if (!qd || (trigger && qd.quote_id && !btn && /הצעה חדשה|הצעת מחיר ל/.test(text))) qd = { client: null, newClient: null, items: [], ask: [], quote_id: null, quote_number: null };
