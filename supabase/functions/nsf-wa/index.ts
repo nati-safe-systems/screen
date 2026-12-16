@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.93 · 17.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.94 · 17.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.94: site_name בהצעת מחיר מהבוט (עם נפילה אחורה אם העמודה חסרה)
 //   • 3.93: workLogFlow — תיעוד עבודה (service_visits) + תמונות (execution_photos, bucket execution-photos)
 //   • 3.92: quoteStatusFlow — סטטוס הצעה, צפיות, הצעות לפי לקוח, עדכון סטטוס עם אישור
 //   • 3.91: isQuoteContinuation — הצעה שנפתחה בטעות/פתוחה לא בולעת בקשות חדשות; הצעה בלי טיוטה פגה אחרי שעה
@@ -201,8 +202,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.93", VER_DATE = "17.12.26";
+const VER = "3.94", VER_DATE = "17.12.26";
 const VER_NEW = [
+  "🏗️ שם אתר / פרויקט בהצעת מחיר: \"הצעת מחיר לכהן לאתר רחוב הרצל 5: ...\"",
   "🛠️ \"תתעד: הייתי אצל כהן, החלפתי 2 מצלמות, שעה וחצי, לחייב 350\" — נשמר ביומן העבודה של הלקוח ב-CRM, ואחר כך אפשר לשלוח תמונות מהעבודה",
   "📄 \"מה המצב של הצעה 2150\" / \"מי צפה בהצעה\" / \"ההצעות של כהן\" / \"תסמן שהצעה 2150 אושרה\"",
   "🐞 תיקון: \"הצעת מחיר\" בתוך תזכורת / בקשה מספק כבר לא פותח טיוטה ב-CRM",
@@ -3284,11 +3286,13 @@ async function saveQuoteToCrm(qd: Any) {
     profit_equipment: Math.round(eqRev - eqCost), profit_installation: Math.round(inRev), profit_total: Math.round(eqRev - eqCost + inRev), cost_total: Math.round(eqCost), updated_at: new Date().toISOString() };
   if (!qd.quote_id) {
     Object.assign(payload, { payment_terms: st.default_payment_terms ?? "", notes: qd.notes ?? "", discount_percent: 0, discount_type: "percent", discount_amount: 0, category_discounts: {}, validity_days: st.quote_validity_days ?? 14 });
-    const [q] = await crm("quotes?select=id,quote_number", "POST", payload, "return=representation");
+    if (qd.site_name) payload.site_name = qd.site_name;
+    const [q] = await crm("quotes?select=id,quote_number", "POST", payload, "return=representation").catch(async (e) => { if (!payload.site_name) throw e; delete payload.site_name; return await crm("quotes?select=id,quote_number", "POST", payload, "return=representation"); });
     qd.quote_id = q.id; qd.quote_number = q.quote_number ?? null;
   } else {
     if (qd.notes) payload.notes = qd.notes;
-    await crm(`quotes?id=eq.${qd.quote_id}`, "PATCH", payload, "return=minimal");
+    if (qd.site_name) payload.site_name = qd.site_name;
+    await crm(`quotes?id=eq.${qd.quote_id}`, "PATCH", payload, "return=minimal").catch(async (e) => { if (!payload.site_name) throw e; delete payload.site_name; await crm(`quotes?id=eq.${qd.quote_id}`, "PATCH", payload, "return=minimal"); });
     await crm(`quote_items?quote_id=eq.${qd.quote_id}`, "DELETE");
   }
   if (qd.items.length) await crm("quote_items", "POST", qd.items.map((it: Any, i: number) => ({ quote_id: qd.quote_id, product_id: it.product_id ?? null, sku: it.sku ?? "", name: it.name, quantity: num(it.qty),
@@ -3311,6 +3315,7 @@ ${cur}
 - remove: פריטים להסרה/הפחתה לפי מספר השורה ברשימה (item) ו-qty להפחתה (בלי qty = הסרה מלאה).
 - set_qty / set_price: שינוי כמות / מחיר ליחידה לפי מספר שורה.
 - notes: טקסט שנתי ביקש להוסיף להערות ההצעה.
+- site_name: שם אתר / פרויקט / כתובת העבודה אם נאמר ("לאתר ...", "לפרויקט ...", "לבניין ברחוב ...", "לסניף ...").
 - intent: "items" לשינוי/בנייה, "send" אם ביקש לשלוח ללקוח, "cancel" אם ביקש לבטל/לצאת, "other" אם זה לא קשור להצעה.
 אל תמציא פריטים שלא נאמרו. מספרים שנשמעים כמו דגם (1143, 2143) הם model, לא כמות.`;
   const tool = { name: "parse", description: "פירוק בקשה להצעת מחיר", input_schema: { type: "object", properties: {
@@ -3320,7 +3325,7 @@ ${cur}
     remove: { type: "array", items: { type: "object", properties: { item: { type: "integer" }, qty: { type: "number" } } } },
     set_qty: { type: "array", items: { type: "object", properties: { item: { type: "integer" }, qty: { type: "number" } } } },
     set_price: { type: "array", items: { type: "object", properties: { item: { type: "integer" }, price: { type: "number" } } } },
-    notes: { type: "string" },
+    notes: { type: "string" }, site_name: { type: "string" },
   }, required: ["intent"] } };
   const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: MODEL, max_tokens: 2000, system, tools: [tool], tool_choice: { type: "auto" }, messages: [{ role: "user", content: text }] }) });
@@ -3358,7 +3363,7 @@ async function askNext(phone: string, qd: Any) {
 }
 async function quoteSummary(phone: string, qd: Any, tot: Any, unmatched: string[]) {
   const lines = qd.items.map((it: Any, i: number) => `${i + 1}. ${it.qty} × ${it.name}${it.unit_price ? " — " + shekel(it.qty * it.unit_price) : " — ⚠️ בלי מחיר"}`).join("\n");
-  const body = `📄 *טיוטת הצעה${qd.quote_number ? " #" + qd.quote_number : ""}* · ${qd.client.name}\n\n${lines}\n\nסה״כ לפני מע״מ: *${shekel(tot.total)}*\nכולל מע״מ: *${shekel(tot.withVat)}*\nרווח משוער: ${shekel(tot.profit)}${unmatched.length ? "\n\n⚠️ לא מצאתי בקטלוג: " + unmatched.join(", ") : ""}\n\n✏️ לעריכה ב-CRM:\n${CRM_APP}/?view=quote&id=${qd.quote_id}\n\nאפשר לתקן בהקלטה ("תוריד מצלמה אחת", "תוסיף דיסק 4 טרה").`;
+  const body = `📄 *טיוטת הצעה${qd.quote_number ? " #" + qd.quote_number : ""}* · ${qd.client.name}${qd.site_name ? "\n🏗️ " + qd.site_name : ""}\n\n${lines}\n\nסה״כ לפני מע״מ: *${shekel(tot.total)}*\nכולל מע״מ: *${shekel(tot.withVat)}*\nרווח משוער: ${shekel(tot.profit)}${unmatched.length ? "\n\n⚠️ לא מצאתי בקטלוג: " + unmatched.join(", ") : ""}\n\n✏️ לעריכה ב-CRM:\n${CRM_APP}/?view=quote&id=${qd.quote_id}\n\nאפשר לתקן בהקלטה ("תוריד מצלמה אחת", "תוסיף דיסק 4 טרה").`;
   await sendChoices(phone, body, [{ id: "qs:send", title: "✅ שלח ללקוח" }, { id: "qs:done", title: "💾 השאר כטיוטה" }]);
 }
 async function processAdds(qd: Any, adds: Any[]) {
@@ -3738,6 +3743,7 @@ async function quoteFlow(phone: string, text: string, btn: string, _sess: Any): 
     if (P.intent === "cancel") { await qdClear(phone); await say(phone, qd.quote_id ? "✗ יצאתי מההצעה. הטיוטה נשארה ב-CRM." : "✗ בוטל."); return true; }
     if (P.intent === "send" && qd.quote_id) { await quoteSend(phone, qd); return true; }
     if (P.notes) qd.notes = [qd.notes, P.notes].filter(Boolean).join("\n");
+    if (String(P.site_name ?? "").trim()) qd.site_name = String(P.site_name).trim();   /* 3.94: שם אתר בהצעה */
     /* תיקונים לפי מספר שורה */
     for (const x of P.set_qty ?? []) { const it = qd.items[x.item - 1]; if (it && x.qty > 0) it.qty = x.qty; }
     for (const x of P.set_price ?? []) { const it = qd.items[x.item - 1]; if (it && x.price >= 0) it.unit_price = Math.round(x.price); }
