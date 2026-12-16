@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.88 · 16.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.89 · 16.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
 //   • 3.87: ל-CRM — ?crm_log=1 (שיחת לקוח), ?crm_status=1 (סטטוס מסירה), crm_send מחזיר msg_id; סטטוס נשמר ב-nsf_config ms_<sid>
 //   • 3.86: wa_users.starts_at/expires_at (מהממשק) מבוצעים ע"י הבוט; board כותב גם ל-sites.ann_per_page/ann_page_sec אם קיימות
@@ -196,8 +197,10 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.88", VER_DATE = "16.12.26";
+const VER = "3.89", VER_DATE = "16.12.26";
 const VER_NEW = [
+  "🎙️ תמלול חכם ומהיר יותר: מודל Gemini חדש, מבין לפי הקשר השיחה, מכיר את אנשי הקשר והמונחים",
+  "⚡ תגובה מהירה יותר למשתמשים פנימיים (בלי שלב הגהה נוסף)",
   "🔎 \"תמצא את הלקוח כהן\" / \"מה יש אצל משפחת לוי\" — כרטיס לקוח מה-CRM: פרטים, ציוד, הצעות (כולל מי צפה), חובות, תזכורות",
   "🖼️ \"להציג 2 מודעות בכל פעם, כל 15 שניות\" — הבוט מגדיר את לוח המודעות במסך",
   "📩 \"להעביר לנתי?\" — הבקשה באמת נשלחת לנתי (קודם הבוט הבטיח ולא שלח)",
@@ -492,7 +495,9 @@ async function logMsg(msgId: string | null, phone: string, site: string | null, 
 }
 
 /* ---------------- תמלול (3.36: מילון מונחים ושמות) ---------------- */
-const STT_MODEL = ENV("GEMINI_STT_MODEL") || "gemini-2.5-pro";
+const STT_MODEL = ENV("GEMINI_STT_MODEL") || "";
+/* 3.89: תמלול — מודלים חדשים ומהירים קודם (Gemini 3.x Flash, חשיבה נמוכה), נפילה אחורה אוטומטית */
+const STT_CHAIN = ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-2.5-flash"];
 const VOCAB_BASE = ["Hikvision", "Hik-Connect", "HikCentral", "FocSign", "Uniview", "UNV", "Provision-ISR", "Reolink", "Dahua", "Ezviz", "Risco", "Visonic", "Akuvox", "NexHome",
   "Shelly", "Sonoff", "eWeLink", "Tuya", "Vitrea", "VTouch", "KNX", "Control4", "RTI", "Home Assistant", "CoolMaster", "Ubiquiti", "UniFi", "Ruijie", "Aruba", "Ruckus",
   "DrayTek", "Teltonika", "Cisco", "Sonos", "Sonance", "Yamaha", "JBL", "NVR", "DVR", "PoE", "Wi-Fi", "CAT6", "CAT7", "IP", "VPN", "Twilio", "Supabase",
@@ -510,27 +515,42 @@ function fixWords(t: string, V: string[]) {
   }
   return t;
 }
-async function transcribe(bytes: Uint8Array, mime: string, known = false) {
+async function transcribe(bytes: Uint8Array, mime: string, known = false, phone = "") {
   if (!GK) throw new Error("חסר GEMINI_API_KEY — אי אפשר לתמלל הודעות קוליות");
-  const V = await vocab();
+  const [V, names, ctxRows] = await Promise.all([vocab(), known ? sttNames() : Promise.resolve([] as string[]),
+    phone ? db(`wa_log?phone=eq.${enc(phone)}&select=dir,body&order=id.desc&limit=4`).catch(() => []) : Promise.resolve([])]);
   const terms = [...VOCAB_BASE, ...V.filter((x) => !x.includes("=")), ...V.filter((x) => x.includes("=")).map((x) => x.split("=")[1].trim())];
-  const names = known ? await sttNames() : [];
-  const prompt = `תמלל את ההקלטה בעברית, מילה במילה. בלי הסברים ובלי תוספות — רק הטקסט. מספרים ושעות בספרות (16:10).
-הדובר: מתקין מערכות אבטחה, תקשורת ובית חכם בישראל (מצלמות, אזעקות, אינטרקום, רשתות, שילוט דיגיטלי, Home Assistant).
+  /* 3.89: הקשר השיחה — ההקלטה היא לרוב תשובה להודעה האחרונה, וזה עוזר לפענח מילים לא ברורות */
+  const ctx = (ctxRows as Any[]).slice().reverse().map((r: Any) => `${r.dir === "in" ? "הדובר" : "הבוט"}: ${clip(String(r.body ?? "").replace(/\s+/g, " "), 220)}`).join("\n");
+  const prompt = `תמלל במדויק הודעה קולית מוואטסאפ, בעברית ישראלית מדוברת (לפעמים עם מילים באנגלית). דובר אחד.
+כללים: מילה במילה, בכתיב עברי תקין ומלא, עם פיסוק נכון. בלי הסברים, בלי סיכום, בלי תוספות ובלי לתקן את התוכן — רק מה שנאמר. היסוסים ("אממ", "אה") — להשמיט. מספרי טלפון, מספרים, תאריכים ושעות — בספרות (054-1234567, 16:10). שמות מותגים ודגמים — באותיות לועזיות כמו שנכתבים רשמית. אם קטע באמת לא שמיע — [לא ברור].
+${ctx ? `\nההקשר (ההודעות האחרונות בשיחה — השתמש בו רק כדי לפענח מילים לא ברורות, לא כדי להשלים תוכן):\n${ctx}\n` : ""}`;
+  const prompt2 = `
+${known ? "הדובר: נתי — מתקין מערכות אבטחה, תקשורת ובית חכם בישראל, או אדם מהצוות/המשפחה שלו (מצלמות, אזעקות, אינטרקום, רשתות, שילוט דיגיטלי, Home Assistant)." : "הדובר: לקוח שפונה לעסק של מערכות אבטחה ובית חכם (מצלמות, אזעקות, אינטרקום, רשתות, שילוט דיגיטלי)."}
 מונחים ומותגים שעשויים להופיע — כתוב אותם בדיוק כך (מותגים באותיות לועזיות). אם מילה נשמעת דומה לאחד מהם, העדף אותו:
 ${terms.join(", ")}${names.length ? `\nשמות אנשים מוכרים — אם נשמע שם דומה, כתוב אותו בדיוק כך:\n${names.join(", ")}` : ""}`;
+  const full = prompt + prompt2;
   const call = async (model: string) => {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GK}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime.split(";")[0], data: b64(bytes) } }] }], generationConfig: { temperature: 0 } }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error("תמלול נכשל: " + (j?.error?.message ?? r.status));
-    return (j?.candidates?.[0]?.content?.parts ?? []).map((p: Any) => p.text ?? "").join(" ").trim();
+    const c = new AbortController(); const tm = setTimeout(() => c.abort(), 25000);
+    const gc: Any = { temperature: 0 };
+    if (/^gemini-3/.test(model)) gc.thinkingConfig = { thinkingLevel: "low" }; else if (/flash/.test(model)) gc.thinkingConfig = { thinkingBudget: 0 };
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GK}`, { signal: c.signal,
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: full }, { inline_data: { mime_type: mime.split(";")[0], data: b64(bytes) } }] }], generationConfig: gc }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error("תמלול נכשל (" + model + "): " + (j?.error?.message ?? r.status));
+      const out = (j?.candidates?.[0]?.content?.parts ?? []).filter((p: Any) => !p.thought).map((p: Any) => p.text ?? "").join(" ").trim();
+      if (!out) throw new Error("תמלול ריק (" + model + ")");
+      return out;
+    } finally { clearTimeout(tm); }
   };
-  let t = "";
-  try { t = await call(STT_MODEL); } catch (e) { console.error("stt", e); t = await call(GM); }
-  return fixWords(t, V);
+  const chain = [...new Set([(await cfgStr("stt_model", "")).trim(), STT_MODEL, ...STT_CHAIN, GM].filter(Boolean))];
+  let t = "", lastErr: unknown = null;
+  for (const md of chain) { try { t = await call(md); if (md !== chain[0]) console.log("stt fallback →", md); break; } catch (e) { lastErr = e; console.error("stt", md, String((e as Error).message ?? e)); } }
+  if (!t && lastErr) throw lastErr;
+  return fixWords(t.replace(/^["“”']+|["“”']+$/g, ""), V);
 }
 
 /* ---------------- עיצוב תמונה ב-AI (Gemini) ---------------- */
@@ -1198,7 +1218,7 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
     }
     const v = validate(res, who, cur, C, S, file, today);
     /* 3.42: הגהה לתשובות ארוכות (קצרות כמו "✅ בוצע" נשארות כמו שהן) */
-    if (v.answer) v.answer = await proof(v.answer); if (v.question) v.question = await proof(v.question);
+    /* 3.89: מהירות — בלי הגהה נוספת למשתמשים פנימיים (נתי, משפחה, מורשים); ללקוחות ההגהה נשארת */
     return { cur, C, S, preview, file, ...v };
   }
   return { cur, C: null, S: null, preview: "", file, ops: [], answer: "", question: "לא הצלחתי להבין לאיזה בית כנסת או בניין הכוונה — אפשר לכתוב את השם?", choices: [] as string[], dropped: 0 };
@@ -2905,7 +2925,7 @@ async function handle(m: Any, profile: string) {
   try {
     if (m.type === "audio") {
       const a = await media(m.media.url, m.media.mime);
-      text = await transcribe(a.bytes, a.mime, who.isSuper || who.haUser || who.targets.length > 0);
+      text = await transcribe(a.bytes, a.mime, who.isSuper || who.haUser || who.targets.length > 0 || who.family || who.family2, phone);
       if (!text) { await say(phone, "לא הצלחתי להבין את ההקלטה 🙁 נסה שוב או כתוב."); return; }
       await say(phone, `🎙️ שמעתי: "${text}"` + (who.isSuper ? "\n_טעות? כתוב: תיקון שגוי=נכון_" : ""));
     } else if (m.type === "image" || m.type === "document") {
@@ -3577,7 +3597,7 @@ async function quoteFlow(phone: string, text: string, btn: string, _sess: Any): 
 }
 
 /* ---------------- 3.38: ממשק ניהול (bot.html) ---------------- */
-const CFG_KEYS = ["crm_key", "call_enabled", "wa_call_days", "wa_hours", "wa_quiet", "wa_idle_min", "wa_idle_close_min", "wa_offline_min", "wa_balance_alert", "wa_min_cams", "wa_rem_follow", "wa_rem_gap_min", "google_review_url"];
+const CFG_KEYS = ["stt_model", "crm_key", "call_enabled", "wa_call_days", "wa_hours", "wa_quiet", "wa_idle_min", "wa_idle_close_min", "wa_offline_min", "wa_balance_alert", "wa_min_cams", "wa_rem_follow", "wa_rem_gap_min", "google_review_url"];
 const jcfg = async (k: string, d: Any) => { try { const v = JSON.parse(await cfgStr(k, "")); return v ?? d; } catch { return d; } };
 const csv = async (k: string) => (await cfgStr(k, "")).split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
 async function adminAudit(action: string, details: string, name = "") {

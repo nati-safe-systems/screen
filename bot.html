@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.20 · 16.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.21 · 16.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.20 · 16.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.21 · 16.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.20 · 16.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.21 · 16.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.20 · 16.12.26";
+const UI_VER = "v1.21 · 16.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -491,7 +491,9 @@ function settings() {
     <label class="f">קישור לביקורות בגוגל</label><input type="text" id="c_google_review_url" value="${esc(c.google_review_url || "")}" placeholder="https://g.page/r/..." dir="ltr"></div>
   <div class="card"><h3>📺 מסכים ותשלומים</h3>${num("wa_offline_min", "10", "מסך נחשב מנותק אחרי", "", "דקות")}${num("wa_balance_alert", "10", "התראה כשיתרת Twilio מתחת ל-", "", "$")}</div>
   <div class="card"><h3>📖 מילון תמלול</h3><div class="mut">שורה לכל מונח. <b>שגוי=נכון</b> לתיקון (למשל <span dir="ltr">אי ויז'ן=Hikvision</span>), או מילה לבד כמונח שצריך לזהות. שמות מאנשי הקשר ומותגים נפוצים כבר מוכרים אוטומטית.</div>
-    <textarea id="vocab" style="min-height:140px;margin-top:8px">${esc((S.vocab || []).join("\n"))}</textarea></div>
+    <textarea id="vocab" style="min-height:140px;margin-top:8px">${esc((S.vocab || []).join("\n"))}</textarea>
+    <label class="f">מנוע תמלול <span class="tiny">(אם התמלול לא טוב — אפשר לנסות מנוע אחר)</span></label>
+    <select id="c_stt_model">${[["", "אוטומטי — הכי חדש ומהיר (מומלץ)"], ["gemini-3.8-flash", "Gemini 3.8 Flash — מהיר"], ["gemini-3-flash-preview", "Gemini 3 Flash"], ["gemini-2.5-pro", "Gemini 2.5 Pro — איטי, יסודי"], ["gemini-2.5-flash", "Gemini 2.5 Flash"]].map(([v, n]) => `<option value="${v}" ${((S.cfg || {}).stt_model || "").trim() === v ? "selected" : ""}>${n}</option>`).join("")}</select></div>
   <div class="sticky-save"><button class="btn" onclick="saveSettings()">💾 שמירת כל ההגדרות</button></div>`;
 }
 async function ivrMake() {
@@ -525,6 +527,7 @@ async function callTest() { const p = $("#callTest").value; if (!p) return; try 
 async function saveSettings() {
   const g = (id) => ($("#" + id)?.value || "").trim();
   const values = { crm_key: g("c_crm_key"), call_enabled: $("#c_call_enabled")?.checked ? "1" : "0", wa_call_days: g("c_wa_call_days"), wa_hours: `${g("w1")}-${g("w2")}|${g("f1")}-${g("f2")}`, wa_quiet: `${g("q1")}-${g("q2")}`, google_review_url: g("c_google_review_url") };
+  values.stt_model = $("#c_stt_model")?.value || "";
   for (const k of ["wa_rem_follow", "wa_rem_gap_min", "wa_idle_min", "wa_idle_close_min", "wa_min_cams", "wa_offline_min", "wa_balance_alert"]) values[k] = g("c_" + k);
   try { await api("cfg_save", { values }); await api("vocab_save", { v: $("#vocab").value.split("\n") }); toast("נשמר ✓"); await reload(true); } catch (e) { toast("❌ " + e.message, true); }
 }
