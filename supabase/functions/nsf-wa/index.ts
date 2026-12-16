@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.97 · 17.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.98 · 17.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.98: כרטיס לקוח — ביקורים אחרונים, אישורי אזעקה וקבצים
 //   • 3.97: planFlow — tasks/agenda ב-CRM: הוספה (source bot), שאילתה לפי טווח, סימון כבוצע, ביטול
 //   • 3.96: moneyFlow — עבודות לחיוב, הצעות שבוצעו ולא חויבו, חובות פתוחים (קריאה בלבד)
 //   • 3.95: clientUpdFlow — עדכון פרטי לקוח (מייל/טלפון/וואטסאפ/כתובת/עיר/איש קשר/ח.פ/סוג עסק/הערה); visit_date מאומת גם בתיקון
@@ -205,7 +206,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.97", VER_DATE = "17.12.26";
+const VER = "3.98", VER_DATE = "17.12.26";
 const VER_NEW = [
   "📅 משימות ויומן ב-CRM: \"משימה: להתקשר לכהן\", \"תקבע ביומן מחר ב-10 התקנה אצל לוי\", \"מה יש לי מחר?\"",
   "🧾 \"מה לא חויב?\" / \"חובות פתוחים\" — סיכום מה-CRM",
@@ -3509,6 +3510,12 @@ async function clientCard(id: string) {
     crm(`open_debts?client_id=eq.${e}&status=eq.open&select=amount,advance_paid,description`).catch(() => []),
     crm(`reminders?client_id=eq.${e}&completed=eq.false&select=title,due_date&order=due_date.asc&limit=3`).catch(() => []),
   ]);
+  /* 3.98: מסמכים בכרטיס — אישורי אזעקה, קבצים, ביקורים אחרונים */
+  const [certs, files, visits] = await Promise.all([
+    crm(`alarm_certificates?client_id=eq.${e}&select=cert_number,issue_date&order=issue_date.desc.nullslast&limit=5`).catch(() => []),
+    crm(`client_files?client_id=eq.${e}&select=file_name,description&order=file_name.asc&limit=10`).catch(() => []),
+    crm(`service_visits?client_id=eq.${e}&select=visit_date,visit_type,title,billing_status&order=visit_date.desc.nullslast&limit=4`).catch(() => []),
+  ]);
   let views: Record<string, Any[]> = {};
   if (qs.length) { const vs = await crm(`quote_views?quote_id=in.(${qs.map((q: Any) => q.id).join(",")})&select=quote_id,viewed_at&order=viewed_at.desc&limit=200`).catch(() => []); for (const v of vs) (views[v.quote_id] ||= []).push(v); }
   const L: string[] = [`👤 *${c.full_name}*${c.contact_name ? " · " + c.contact_name : ""}`];
@@ -3521,6 +3528,8 @@ async function clientCard(id: string) {
   if (qs.length) L.push(`\n*הצעות מחיר:*\n` + qs.map((q: Any) => { const v = views[q.id] ?? []; return `• #${q.quote_number ?? "—"}${q.site_name ? " · " + q.site_name : ""} · ${QST[q.status] ?? q.status ?? ""} · ${nis(q.total_amount)} · ${dIL(q.created_at)}${q.signed_at ? " · ✍️ נחתמה " + dIL(q.signed_at) : ""}${v.length ? ` · 👁️ נצפתה ${v.length}× (אחרונה ${dIL(v[0].viewed_at)})` : q.status === "sent" ? " · לא נצפתה" : ""}\n  ${CRM_APP}/?view=quote&id=${q.id}`; }).join("\n"));
   const debt = debts.reduce((a: number, d: Any) => a + (+d.amount || 0) - (+d.advance_paid || 0), 0);
   if (debts.length) L.push(`\n💰 *חוב פתוח:* ${nis(debt) || "₪0"}${debts.length > 1 ? ` (${debts.length} פריטים)` : debts[0].description ? " — " + clip(debts[0].description, 60) : ""}`);
+  if (visits.length) L.push(`\n*ביקורים אחרונים:*\n` + visits.map((v: Any) => `• ${dIL(v.visit_date)} · ${v.visit_type || ""}${v.title ? " — " + clip(v.title, 50) : ""}${v.billing_status === "pending" ? " · 🧾 לחיוב" : ""}`).join("\n"));
+  if (certs.length || files.length) L.push(`\n*מסמכים:*\n` + [...certs.map((c2: Any) => `• 🛡️ אישור תקינות אזעקה ${c2.cert_number ?? ""}${c2.issue_date ? " · " + dIL(c2.issue_date) : ""}`), ...files.map((f: Any) => `• 📎 ${f.file_name}${f.description ? " — " + clip(f.description, 50) : ""}`)].join("\n"));
   if (rems.length) L.push(`\n⏰ *תזכורות פתוחות:*\n` + rems.map((r: Any) => `• ${r.title}${r.due_date ? " — " + dIL(r.due_date) : ""}`).join("\n"));
   if (c.notes) L.push(`\n📝 ${clip(String(c.notes), 300)}`);
   return L.join("\n");
