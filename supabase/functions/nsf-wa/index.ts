@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.90 · 16.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.91 · 16.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.91: isQuoteContinuation — הצעה שנפתחה בטעות/פתוחה לא בולעת בקשות חדשות; הצעה בלי טיוטה פגה אחרי שעה
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
@@ -198,7 +199,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.90", VER_DATE = "16.12.26";
+const VER = "3.91", VER_DATE = "16.12.26";
 const VER_NEW = [
   "🐞 תיקון: \"הצעת מחיר\" בתוך תזכורת / בקשה מספק כבר לא פותח טיוטה ב-CRM",
   "🎙️ תמלול חכם ומהיר יותר: מודל Gemini חדש, מבין לפי הקשר השיחה, מכיר את אנשי הקשר והמונחים",
@@ -3336,7 +3337,7 @@ async function quoteMatch(adds: Any[]) {
 }
 /* המצב נשמר בנפרד מהשיחה (nsf_config wa_qd_<טלפון>) — לא נמחק כשהשיחה נסגרת */
 async function qdSave(phone: string, qd: Any) { await cfgSet("wa_qd_" + phone, JSON.stringify({ ...qd, at: Date.now() })); }
-async function qdLoad(phone: string) { try { const v = JSON.parse(await cfgStr("wa_qd_" + phone, "")); return v && Date.now() - (v.at ?? 0) < 6 * 3600e3 ? v : null; } catch { return null; } }
+async function qdLoad(phone: string) { try { const v = JSON.parse(await cfgStr("wa_qd_" + phone, "")); return v && Date.now() - (v.at ?? 0) < (v.quote_id ? 6 : 1) * 3600e3 ? v : null; } catch { return null; } }
 async function qdClear(phone: string) { await cfgSet("wa_qd_" + phone, " "); }
 async function addWithCompanion(qd: Any, p: Any, qty: number) {
   qd.items.push(toItem(p, qty));
@@ -3530,12 +3531,29 @@ async function isQuoteIntent(text: string): Promise<boolean> {
     return a.includes("yes");
   } catch { return false; }
 }
+async function isQuoteContinuation(text: string, qd: Any): Promise<boolean> {
+  const t = text.trim();
+  if (/תזכ(ורת|יר|ירי)|שישלח|שייתן|שתשלח|תשלח ל|תכתוב ל|תודיע ל|תקים לקוח|לקוח חדש|תמצא|תחפש|מה יש אצל|כרטיס לקוח|ספק/.test(t) && !/^(תוסיף|תוריד|תשנה|תחליף|במקום)/.test(t)) return false;
+  if (Array.from(t).length <= 25) return true;   /* תשובה קצרה (שם, מספר, "כן") — המשך */
+  if (await isQuoteIntent(t)) return true;
+  try {
+    const c = new AbortController(); const tm = setTimeout(() => c.abort(), 6000);
+    const r = await fetch("https://api.anthropic.com/v1/messages", { signal: c.signal, method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: PROOF_MODEL, max_tokens: 5, temperature: 0,
+        system: `נתי בונה כרגע הצעת מחיר ללקוח${qd.client?.name ? " " + qd.client.name : ""}${qd.items?.length ? " (" + qd.items.length + " פריטים)" : " (עוד אין פריטים)"}. האם ההודעה הבאה שלו ממשיכה את ההצעה הזו (שם לקוח, פריטים, כמויות, תיקון, דגם, אישור) — או שזו בקשה חדשה ונפרדת (תזכורת, הודעה למישהו, שאלה, נושא אחר)? ענה רק yes (ממשיכה) או no (חדשה).`,
+        messages: [{ role: "user", content: t }] }) });
+    clearTimeout(tm);
+    const j = await r.json(); return String(j?.content?.[0]?.text ?? "").toLowerCase().includes("yes");
+  } catch { return true; }
+}
 async function quoteFlow(phone: string, text: string, btn: string, _sess: Any): Promise<boolean> {
   let qd: Any = await qdLoad(phone);
   /* 3.50: טריגר רחב — כל אזכור של הצעה/הצעת מחיר אצל מנהל-העל */
   let trigger = /הצע(ת|ות)? ?מחיר|(^|[\s,.])(ה|ל|ב)?הצע(ה|ות)([\s,.:]|$)|quote/i.test(text);
   /* 3.90: "הצעת מחיר" בטקסט ≠ בקשה לבנות הצעה ללקוח. תזכורת, בקשה מספק, הודעה למישהו — לא נכנסים למסלול ההצעה */
   if (!qd && trigger && !btn) trigger = await isQuoteIntent(text);
+  /* 3.91: הצעה פתוחה לא "חוטפת" בקשה חדשה ונפרדת (תזכורת, הודעה, חיפוש לקוח...) */
+  if (qd && !btn && text.trim() && !(await isQuoteContinuation(text, qd))) { if (!qd.quote_id) await qdClear(phone); return false; }
   if (!qd && !trigger && !/^q[spcn]:/.test(btn)) return false;
   if (!(await crmKey())) { await say(phone, "❌ ה-CRM לא מחובר לבוט (חסר הסוד CRM_KEY בפרויקט המסכים)."); return true; }
   if (!qd || (trigger && qd.quote_id && !btn && /הצעה חדשה|הצעת מחיר ל/.test(text))) qd = { client: null, newClient: null, items: [], ask: [], quote_id: null, quote_number: null };
