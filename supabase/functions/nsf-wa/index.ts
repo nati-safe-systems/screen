@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.94 · 17.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.96 · 17.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,8 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.96: moneyFlow — עבודות לחיוב, הצעות שבוצעו ולא חויבו, חובות פתוחים (קריאה בלבד)
+//   • 3.95: clientUpdFlow — עדכון פרטי לקוח (מייל/טלפון/וואטסאפ/כתובת/עיר/איש קשר/ח.פ/סוג עסק/הערה); visit_date מאומת גם בתיקון
 //   • 3.94: site_name בהצעת מחיר מהבוט (עם נפילה אחורה אם העמודה חסרה)
 //   • 3.93: workLogFlow — תיעוד עבודה (service_visits) + תמונות (execution_photos, bucket execution-photos)
 //   • 3.92: quoteStatusFlow — סטטוס הצעה, צפיות, הצעות לפי לקוח, עדכון סטטוס עם אישור
@@ -202,8 +204,10 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.94", VER_DATE = "17.12.26";
+const VER = "3.96", VER_DATE = "17.12.26";
 const VER_NEW = [
+  "🧾 \"מה לא חויב?\" / \"חובות פתוחים\" — סיכום מה-CRM",
+  "✏️ \"תעדכן לכהן מייל ...\" / \"כתובת חדשה ללוי: ...\" — עדכון פרטי לקוח ב-CRM, עם אישור",
   "🏗️ שם אתר / פרויקט בהצעת מחיר: \"הצעת מחיר לכהן לאתר רחוב הרצל 5: ...\"",
   "🛠️ \"תתעד: הייתי אצל כהן, החלפתי 2 מצלמות, שעה וחצי, לחייב 350\" — נשמר ביומן העבודה של הלקוח ב-CRM, ואחר כך אפשר לשלוח תמונות מהעבודה",
   "📄 \"מה המצב של הצעה 2150\" / \"מי צפה בהצעה\" / \"ההצעות של כהן\" / \"תסמן שהצעה 2150 אושרה\"",
@@ -2960,6 +2964,8 @@ async function handle(m: Any, profile: string) {
   } catch (e) { await say(phone, "⚠️ " + String((e as Error).message ?? e)); return; }
 
   /* 3.47: הצעות מחיר — מנהל-על בלבד */
+  if (who.isSuper && !file && text && !m.btn && await moneyFlow(phone, text).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
+  if (who.isSuper && !file && (text || m.btn) && await clientUpdFlow(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await workLogFlow(phone, text || "", String(m.btn ?? ""), null).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await quoteStatusFlow(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await clientLookup(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
@@ -3584,7 +3590,7 @@ async function workLogFlow(phone: string, text: string, btn: string, m: Any): Pr
     const add = await workParse(`תיעוד קיים: ${JSON.stringify(st.v)}\nתיקון/תוספת מנתי: ${text}\nהחזר את התיעוד המעודכן המלא.`).catch(() => ({}));
     const keep = Object.fromEntries(Object.entries(add).filter(([k, x]) => k !== "client" && String(x ?? "").trim()));
     if (!Object.keys(keep).length) { await cfgSet(key, ""); return false; }
-    st.v = { ...st.v, ...keep, visit_date: keep.date || st.v.visit_date }; st.at = Date.now(); await cfgSet(key, JSON.stringify(st));
+    st.v = { ...st.v, ...keep, visit_date: /^\d{4}-\d{2}-\d{2}$/.test(String(keep.date ?? "")) ? keep.date : st.v.visit_date }; st.at = Date.now(); await cfgSet(key, JSON.stringify(st));
     await sendChoices(phone, "עודכן:\n" + wvShow(st.v, st.client?.name || "—") + "\n\nלשמור ב-CRM?", [{ id: "wv:y", title: "✅ שמור" }, { id: "wv:n", title: "❌ ביטול" }]); return true;
   }
   if (!isWorkLogAsk(text)) return false;
@@ -3598,6 +3604,69 @@ async function workLogFlow(phone: string, text: string, btn: string, m: Any): Pr
   st.client = { id: rows[0].id, name: rows[0].full_name }; await cfgSet(key, JSON.stringify(st));
   await sendChoices(phone, wvShow(v, rows[0].full_name) + "\n\nלשמור ב-CRM? (אפשר גם לכתוב/להקליט תיקון)", [{ id: "wv:y", title: "✅ שמור" }, { id: "wv:n", title: "❌ ביטול" }]);
   return true;
+}
+/* 3.95: עדכון פרטי לקוח קיים — "תעדכן לכהן מייל x@y.com", "כתובת חדשה ללוי: הרצל 5 בית שמש" */
+const CU_F: Record<string, string> = { email: "מייל", phone: "טלפון", whatsapp_number: "וואטסאפ", address: "כתובת", city: "עיר", contact_name: "איש קשר", tax_id: "ח.פ / ע.מ", business_type: "סוג עסק" };
+const isClientUpdAsk = (t: string) => /(תעדכן|עדכן|לעדכן|תשנה|שנה|לשנות|תחליף|תוסיף|הוסף).{0,40}(מייל|אימייל|דוא"?ל|כתובת|טלפון|נייד|עיר|איש קשר|ח\.?פ|ע\.?מ|וואטסאפ|סוג עסק)|(^|\s)(מייל|כתובת|טלפון|נייד|וואטסאפ|איש קשר) חדש(ה)? (ל|של)/.test(t) && !/הצע(ת|ה)|תזכ(ורת|יר)|מסך|מודע/.test(t);
+async function clientUpdFlow(phone: string, text: string, btn: string): Promise<boolean> {
+  const key = "wa_cu_" + phone; let st: Any = null; try { st = JSON.parse(await cfgStr(key, "") || "null"); } catch { /* */ }
+  if (st && Date.now() - Number(st.at) > 10 * 60e3) { st = null; await cfgSet(key, ""); }
+  if (btn === "cu:n") { await cfgSet(key, ""); await say(phone, "בסדר, לא עדכנתי."); return true; }
+  if (btn.startsWith("cu:c:") && st) { const [r] = await crm(`clients?id=eq.${encodeURIComponent(btn.slice(5))}&select=*`); st.client = r; st.at = Date.now(); await cfgSet(key, JSON.stringify(st)); await cuConfirm(phone, st); return true; }
+  if (btn === "cu:y" && st?.client) {
+    await cfgSet(key, "");
+    const patch: Any = {}; for (const [k, v] of Object.entries(st.f)) if (k in CU_F) patch[k] = k === "phone" || k === "whatsapp_number" ? String(v).replace(/[^\d+]/g, "") : v;
+    await crm(`clients?id=eq.${encodeURIComponent(st.client.id)}`, "PATCH", patch, "return=minimal");
+    if (st.note) { const [c] = await crm(`clients?id=eq.${encodeURIComponent(st.client.id)}&select=notes`).catch(() => [{}]); await crm(`clients?id=eq.${encodeURIComponent(st.client.id)}`, "PATCH", { notes: [c?.notes, st.note].filter(Boolean).join("\n") }, "return=minimal").catch(() => {}); }
+    await say(phone, `✅ עודכן בכרטיס של *${st.client.full_name}*.`); return true;
+  }
+  if (!isClientUpdAsk(text)) return false;
+  if (!(await crmKey())) { await say(phone, "❌ ה-CRM לא מחובר לבוט."); return true; }
+  const tool = { name: "upd", description: "עדכון פרטי לקוח", input_schema: { type: "object", properties: { client: { type: "string", description: "שם הלקוח שאת פרטיו מעדכנים" }, client_phone: { type: "string", description: "טלפון לזיהוי הלקוח אם נאמר (לא הטלפון החדש)" },
+    email: { type: "string" }, phone: { type: "string", description: "טלפון חדש" }, whatsapp_number: { type: "string" }, address: { type: "string" }, city: { type: "string" }, contact_name: { type: "string" }, tax_id: { type: "string" }, business_type: { type: "string" }, note: { type: "string", description: "הערה להוסיף לכרטיס" } } } };
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 500, tools: [tool], tool_choice: { type: "auto" }, system: "חלץ מההודעה של נתי: איזה לקוח (שם) ואילו פרטים לעדכן בכרטיס שלו ב-CRM. רק מה שנאמר. ענה דרך הכלי upd.", messages: [{ role: "user", content: text }] }) });
+  const j = await r.json(); const p = (j.content ?? []).find((c: Any) => c.type === "tool_use")?.input ?? {};
+  const f = Object.fromEntries(Object.entries(p).filter(([k, v]) => k in CU_F && String(v ?? "").trim()));
+  if (!Object.keys(f).length && !p.note) { await say(phone, "✏️ מה לעדכן? (מייל, טלפון, כתובת, עיר, איש קשר, ח.פ)"); return true; }
+  const rows = await searchClients(String(p.client ?? ""), String(p.client_phone ?? "").replace(/\D/g, "")).catch(() => []);
+  if (!rows.length) { await say(phone, `🔎 לא מצאתי ב-CRM את "${p.client ?? ""}".`); return true; }
+  st = { f, note: p.note || "", at: Date.now() };
+  if (rows.length > 1 && !(rows[0].sc >= 100 && (rows[1]?.sc ?? 0) < rows[0].sc)) { await cfgSet(key, JSON.stringify(st)); await sendChoices(phone, "👤 של איזה לקוח?", rows.slice(0, 8).map((x: Any) => ({ id: "cu:c:" + x.id, title: clip(x.full_name, 24), desc: clip([x.city, x.phone].filter(Boolean).join(" · "), 72) })), "לקוחות"); return true; }
+  const [c] = await crm(`clients?id=eq.${rows[0].id}&select=*`); st.client = c; await cfgSet(key, JSON.stringify(st)); await cuConfirm(phone, st); return true;
+}
+async function cuConfirm(phone: string, st: Any) {
+  const L = Object.entries(st.f).map(([k, v]) => `• ${CU_F[k]}: ${st.client[k] ? `~${st.client[k]}~ ← ` : ""}*${v}*`);
+  if (st.note) L.push(`• הערה: ${st.note}`);
+  await sendChoices(phone, `✏️ עדכון בכרטיס של *${st.client.full_name}*:\n${L.join("\n")}\n\nלעדכן?`, [{ id: "cu:y", title: "✅ עדכן" }, { id: "cu:n", title: "❌ ביטול" }]);
+}
+/* 3.96: סיכומי כסף מה-CRM — "מה לא חויב", "חובות פתוחים", "הצעות שלא חויבו" (קריאה בלבד) */
+async function moneyFlow(phone: string, text: string): Promise<boolean> {
+  const t = text.trim();
+  const wantUnbilled = /(לא|טרם) (חויב|חויבו|שולם|שולמו)|עבודות (לחיוב|שלא חויבו|פתוחות לחיוב)|מה (יש )?לחייב|ביקורים לחיוב/.test(t);
+  const wantDebts = /חוב(ות)? פתוח|מי חייב|חובות|כמה חייבים|מי לא שילם/.test(t);
+  if (!wantUnbilled && !wantDebts) return false;
+  if (!(await crmKey())) { await say(phone, "❌ ה-CRM לא מחובר לבוט."); return true; }
+  const out: string[] = [];
+  if (wantUnbilled) {
+    const [vs, qs] = await Promise.all([
+      crm(`service_visits?billing_status=eq.pending&select=id,client_id,visit_date,visit_type,title,amount&order=visit_date.asc.nullslast&limit=200`).catch(() => []),
+      crm(`quotes?execution_status=eq.executed&status=neq.rejected&invoiced_at=is.null&select=id,quote_number,client_name,total_amount,created_at&order=created_at.asc&limit=100`).catch(() => []),
+    ]);
+    const ids = [...new Set(vs.map((v: Any) => v.client_id).filter(Boolean))];
+    const nm: Record<string, string> = {}; if (ids.length) for (const c of await crm(`clients?id=in.(${ids.join(",")})&select=id,full_name`).catch(() => [])) nm[c.id] = c.full_name;
+    const vSum = vs.reduce((a: number, v: Any) => a + (+v.amount || 0), 0), qSum = qs.reduce((a: number, q: Any) => a + (+q.total_amount || 0), 0);
+    out.push(`🧾 *עבודות שממתינות לחיוב:* ${vs.length}${vSum ? " · " + nis(vSum) : ""}` + (vs.length ? "\n" + vs.slice(0, 15).map((v: Any) => `• ${dIL(v.visit_date)} · ${nm[v.client_id] ?? "—"} · ${v.title || v.visit_type || ""}${+v.amount ? " · " + nis(v.amount) : ""}`).join("\n") + (vs.length > 15 ? `\n…ועוד ${vs.length - 15}` : "") : ""));
+    out.push(`📄 *הצעות שבוצעו ולא חויבו:* ${qs.length}${qSum ? " · " + nis(qSum) : ""}` + (qs.length ? "\n" + qs.slice(0, 10).map((q: Any) => `• #${q.quote_number} · ${q.client_name || "—"} · ${nis(q.total_amount)}`).join("\n") + (qs.length > 10 ? `\n…ועוד ${qs.length - 10}` : "") : ""));
+  }
+  if (wantDebts) {
+    const ds = await crm(`open_debts?status=eq.open&select=client_name,amount,advance_paid,description,created_at&order=created_at.asc&limit=200`).catch(() => []);
+    const left = (d: Any) => (+d.amount || 0) - (+d.advance_paid || 0);
+    const sum = ds.reduce((a: number, d: Any) => a + left(d), 0);
+    out.push(`💰 *חובות פתוחים:* ${ds.length} · ${nis(sum) || "₪0"}` + (ds.length ? "\n" + ds.slice(0, 15).map((d: Any) => `• ${d.client_name || "—"} · ${nis(left(d))}${d.description ? " · " + clip(d.description, 40) : ""} · מ-${dIL(d.created_at)}`).join("\n") + (ds.length > 15 ? `\n…ועוד ${ds.length - 15}` : "") : ""));
+  }
+  out.push(`\nלפרטים ב-CRM: ${CRM_APP}`);
+  await say(phone, out.join("\n\n")); return true;
 }
 /* 3.92: סטטוס הצעה מה-CRM — "מה המצב של הצעה 2150", "מי צפה בהצעה 2150", "ההצעות של כהן", "תסמן שהצעה 2150 אושרה" */
 const QSTL: Record<string, string> = { draft: "טיוטה", sent: "נשלחה", approved: "אושרה", rejected: "נדחתה", done: "בוצע" };
