@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.91 · 16.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.92 · 17.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.92: quoteStatusFlow — סטטוס הצעה, צפיות, הצעות לפי לקוח, עדכון סטטוס עם אישור
 //   • 3.91: isQuoteContinuation — הצעה שנפתחה בטעות/פתוחה לא בולעת בקשות חדשות; הצעה בלי טיוטה פגה אחרי שעה
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
@@ -199,8 +200,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.91", VER_DATE = "16.12.26";
+const VER = "3.92", VER_DATE = "17.12.26";
 const VER_NEW = [
+  "📄 \"מה המצב של הצעה 2150\" / \"מי צפה בהצעה\" / \"ההצעות של כהן\" / \"תסמן שהצעה 2150 אושרה\"",
   "🐞 תיקון: \"הצעת מחיר\" בתוך תזכורת / בקשה מספק כבר לא פותח טיוטה ב-CRM",
   "🎙️ תמלול חכם ומהיר יותר: מודל Gemini חדש, מבין לפי הקשר השיחה, מכיר את אנשי הקשר והמונחים",
   "⚡ תגובה מהירה יותר למשתמשים פנימיים (בלי שלב הגהה נוסף)",
@@ -2952,6 +2954,7 @@ async function handle(m: Any, profile: string) {
   } catch (e) { await say(phone, "⚠️ " + String((e as Error).message ?? e)); return; }
 
   /* 3.47: הצעות מחיר — מנהל-על בלבד */
+  if (who.isSuper && !file && (text || m.btn) && await quoteStatusFlow(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await clientLookup(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await clientFlow(phone, text || "", String(m.btn ?? ""))) return;
   if (who.isSuper && !file && (text || m.btn) && await quoteFlow(phone, text || "", String(m.btn ?? ""), sess)) return;
@@ -3516,6 +3519,55 @@ async function clientLookup(phone: string, text: string, btn: string): Promise<b
   return true;
 }
 /* נקודת הכניסה — מחזיר true אם ההודעה טופלה כאן */
+/* 3.92: סטטוס הצעה מה-CRM — "מה המצב של הצעה 2150", "מי צפה בהצעה 2150", "ההצעות של כהן", "תסמן שהצעה 2150 אושרה" */
+const QSTL: Record<string, string> = { draft: "טיוטה", sent: "נשלחה", approved: "אושרה", rejected: "נדחתה", done: "בוצע" };
+const EXL: Record<string, string> = { executed: "בוצעה", partial: "בוצעה חלקית", pending: "ממתינה לביצוע" };
+const QNUM = /הצע(ה|ת מחיר|ות)\s*(מס(פר|['׳])?\s*)?#?\s*(\d{2,6})/;
+const QSET: [RegExp, string][] = [[/אוש(רה|ר)|מאושר|חתמ|סגר(נו|ה)? (עסקה|איתו)/, "approved"], [/נדח(תה|ה)|דחה|לא רלוונט|ירד(ה)? מהפרק|ביטל/, "rejected"], [/בוצע(ה)?|הותקנ|גמרנו|סיימנו/, "done"], [/נשלח(ה)?/, "sent"], [/טיוטה/, "draft"]];
+async function quoteStatusText(q: Any) {
+  const vs = await crm(`quote_views?quote_id=eq.${q.id}&select=viewed_at&order=viewed_at.desc&limit=200`).catch(() => []);
+  const L = [`📄 *הצעה #${q.quote_number ?? "—"}*${q.site_name ? " · " + q.site_name : ""}`, `👤 ${q.client_name || "—"}`, `🏷️ ${QSTL[q.status] ?? q.status ?? "—"}${q.execution_status ? " · " + (EXL[q.execution_status] ?? q.execution_status) : ""}${q.invoiced_at ? " · חויבה" : ""}`];
+  if (+q.total_amount) L.push(`💰 ${nis(q.total_amount)}`);
+  L.push(`📅 נוצרה ${dIL(q.created_at)}`);
+  if (q.signed_at) L.push(`✍️ נחתמה ${dIL(q.signed_at)}${q.signed_by_name ? " ע\"י " + q.signed_by_name : ""}`);
+  L.push(vs.length ? `👁️ נצפתה ${vs.length} פעמים · אחרונה ${new Date(vs[0].viewed_at).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${vs.length > 1 ? " · ראשונה " + dIL(vs[vs.length - 1].viewed_at) : ""}` : (q.status === "sent" ? "👁️ עוד לא נצפתה" : ""));
+  L.push(`${CRM_APP}/?view=quote&id=${q.id}`);
+  return L.filter(Boolean).join("\n");
+}
+const QSEL = "id,quote_number,client_name,client_id,status,total_amount,created_at,signed_at,signed_by_name,execution_status,invoiced_at";
+async function quoteStatusFlow(phone: string, text: string, btn: string): Promise<boolean> {
+  if (btn.startsWith("qx:")) {
+    const [, id, st] = btn.split(":");
+    if (st === "no") { await say(phone, "בסדר, לא שיניתי."); return true; }
+    await crm(`quotes?id=eq.${encodeURIComponent(id)}`, "PATCH", { status: st, updated_at: new Date().toISOString() }).catch(async () => crm(`quotes?id=eq.${encodeURIComponent(id)}`, "PATCH", { status: st }));
+    const [q] = await crm(`quotes?id=eq.${encodeURIComponent(id)}&select=*`).catch(() => [] as Any[]);
+    await crmPush("📄 סטטוס הצעה עודכן (נתבוט)", `#${q?.quote_number ?? ""} → ${QSTL[st] ?? st}`).catch(() => {});
+    await say(phone, `✅ הצעה #${q?.quote_number ?? ""} סומנה כ*${QSTL[st] ?? st}*.`); return true;
+  }
+  if (btn.startsWith("qv:")) { const [q] = await crm(`quotes?id=eq.${encodeURIComponent(btn.slice(3))}&select=*`); if (q) await say(phone, await quoteStatusText(q)); return true; }
+  const t = text.trim(); const nm = t.match(QNUM);
+  const askState = /מה (ה)?מצב|סטטוס|מי (צפה|ראה|פתח)|נצפ|צפה|ראה|פתח|אישר|חתם|איפה עומד|מה קורה|מה עם/.test(t);
+  const setTo = /תסמן|סמן|לסמן|תעדכן|עדכן|תשנה (את )?(ה)?סטטוס/.test(t) ? QSET.find(([re]) => re.test(t.replace(QNUM, "")))?.[1] : undefined;
+  if (nm && (askState || setTo || t.replace(QNUM, "").trim().length < 4)) {
+    const rows = await crm(`quotes?quote_number=eq.${nm[4]}&select=*&limit=3`).catch(() => []);
+    if (!rows.length) { await say(phone, `🔎 לא מצאתי הצעה מספר ${nm[4]} ב-CRM.`); return true; }
+    const q = rows[0];
+    if (setTo) { await sendChoices(phone, `לסמן את הצעה #${q.quote_number} (${q.client_name || ""}) כ*${QSTL[setTo]}*?\nכרגע: ${QSTL[q.status] ?? q.status}`, [{ id: `qx:${q.id}:${setTo}`, title: "✅ כן, לסמן" }, { id: `qx:${q.id}:no`, title: "❌ לא" }]); return true; }
+    await say(phone, await quoteStatusText(q)); return true;
+  }
+  /* "ההצעות של כהן" / "מה המצב של ההצעה של כהן" */
+  const byClient = t.match(/(ה)?הצע(ה|ות|ת מחיר)\s+(של|ל|אצל)\s+(.{2,40})$/);
+  if (byClient && (askState || /^(ה)?הצעות/.test(t) || /מה המצב|מה עם|תראה/.test(t))) {
+    const rows = await searchClients(byClient[4].replace(/[?.!]+$/, ""), "").catch(() => []);
+    if (!rows.length) { await say(phone, `🔎 לא מצאתי לקוח "${byClient[4]}".`); return true; }
+    const qs = await crm(`quotes?client_id=eq.${rows[0].id}&select=${QSEL}&order=created_at.desc&limit=8`).catch(() => []);
+    if (!qs.length) { await say(phone, `ל*${rows[0].full_name}* אין הצעות מחיר ב-CRM.`); return true; }
+    if (qs.length === 1) { await say(phone, await quoteStatusText(qs[0])); return true; }
+    await sendChoices(phone, `📄 ההצעות של *${rows[0].full_name}*:\n` + qs.map((q: Any) => `• #${q.quote_number} · ${QSTL[q.status] ?? q.status} · ${nis(q.total_amount)} · ${dIL(q.created_at)}`).join("\n") + "\n\nעל איזו לפרט?", qs.slice(0, 8).map((q: Any) => ({ id: "qv:" + q.id, title: clip(`#${q.quote_number} · ${QSTL[q.status] ?? ""}`, 24), desc: clip(`${nis(q.total_amount)} · ${dIL(q.created_at)}`, 72) })), "הצעות");
+    return true;
+  }
+  return false;
+}
 async function isQuoteIntent(text: string): Promise<boolean> {
   const t = text.trim();
   if (/^(תכין|תבנה|תעשה|תפתח|צור|הכן|בנה|תיצור)?\s*(לי\s+)?הצעת מחיר (חדשה )?ל(?!י(\s|$)|נו(\s|$))/.test(t) && !/תזכ(ורת|יר)|שישלח|שתשלח|שישלחו|לבקש|תבקש|מספק/.test(t)) return true;
