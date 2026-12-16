@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.98 · 17.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.99 · 17.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.99: שכפול הצעה ללקוח אחר (quotes + quote_items, טיוטה)
 //   • 3.98: כרטיס לקוח — ביקורים אחרונים, אישורי אזעקה וקבצים
 //   • 3.97: planFlow — tasks/agenda ב-CRM: הוספה (source bot), שאילתה לפי טווח, סימון כבוצע, ביטול
 //   • 3.96: moneyFlow — עבודות לחיוב, הצעות שבוצעו ולא חויבו, חובות פתוחים (קריאה בלבד)
@@ -206,8 +207,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.98", VER_DATE = "17.12.26";
+const VER = "3.99", VER_DATE = "17.12.26";
 const VER_NEW = [
+  "📄 \"תשכפל את הצעה 2150 ללוי\" — טיוטה חדשה עם כל הפריטים ללקוח אחר",
   "📅 משימות ויומן ב-CRM: \"משימה: להתקשר לכהן\", \"תקבע ביומן מחר ב-10 התקנה אצל לוי\", \"מה יש לי מחר?\"",
   "🧾 \"מה לא חויב?\" / \"חובות פתוחים\" — סיכום מה-CRM",
   "✏️ \"תעדכן לכהן מייל ...\" / \"כתובת חדשה ללוי: ...\" — עדכון פרטי לקוח ב-CRM, עם אישור",
@@ -3746,7 +3748,21 @@ async function quoteStatusText(q: Any) {
   return L.filter(Boolean).join("\n");
 }
 const QSEL = "id,quote_number,client_name,client_id,status,total_amount,created_at,signed_at,signed_by_name,execution_status,invoiced_at";
+/* 3.99: שכפול הצעה ללקוח אחר — "תשכפל את הצעה 2150 ללוי" */
+async function quoteDup(phone: string, qid: string, clientId: string) {
+  const [q] = await crm(`quotes?id=eq.${encodeURIComponent(qid)}&select=*`); const [c] = await crm(`clients?id=eq.${encodeURIComponent(clientId)}&select=id,full_name`);
+  if (!q || !c) throw new Error("לא מצאתי את ההצעה או את הלקוח");
+  const drop = ["id", "quote_number", "created_at", "updated_at", "signed_at", "signed_by_name", "signature_data", "signer_ip", "execution_status", "executed_at", "invoiced_at", "archived_at", "sent_at", "approved_at", "rejected_at", "sumit_doc_id", "sumit_doc_number", "share_token", "public_token", "sign_token", "view_token", "token", "pdf_url", "sent_via", "last_viewed_at", "view_count"];
+  const nq: Any = Object.fromEntries(Object.entries(q).filter(([k]) => !drop.includes(k)));
+  Object.assign(nq, { client_id: c.id, client_name: c.full_name, status: "draft" });
+  const [n] = await crm("quotes?select=id,quote_number", "POST", nq, "return=representation");
+  const items = await crm(`quote_items?quote_id=eq.${encodeURIComponent(qid)}&select=*`).catch(() => []);
+  if (items.length) await crm("quote_items", "POST", items.map((it: Any) => { const x: Any = { ...it, quote_id: n.id }; delete x.id; delete x.created_at; delete x.updated_at; return x; }), "return=minimal");
+  await crmPush("📄 הצעה שוכפלה (נתבוט)", `#${q.quote_number} → #${n.quote_number} · ${c.full_name}`).catch(() => {});
+  await say(phone, `✅ הצעה #${q.quote_number} שוכפלה ל*${c.full_name}* כטיוטה חדשה #${n.quote_number} (${items.length} פריטים).\n${CRM_APP}/?view=quote&id=${n.id}\nאפשר לערוך ב-CRM, או: *הצעת מחיר ל${c.full_name}: ...*`);
+}
 async function quoteStatusFlow(phone: string, text: string, btn: string): Promise<boolean> {
+  if (btn.startsWith("qd:")) { const [, qid, cid] = btn.split(":"); if (cid === "no") { await say(phone, "בסדר, לא שוכפל."); return true; } await quoteDup(phone, qid, cid); return true; }
   if (btn.startsWith("qx:")) {
     const [, id, st] = btn.split(":");
     if (st === "no") { await say(phone, "בסדר, לא שיניתי."); return true; }
@@ -3757,6 +3773,15 @@ async function quoteStatusFlow(phone: string, text: string, btn: string): Promis
   }
   if (btn.startsWith("qv:")) { const [q] = await crm(`quotes?id=eq.${encodeURIComponent(btn.slice(3))}&select=*`); if (q) await say(phone, await quoteStatusText(q)); return true; }
   const t = text.trim(); const nm = t.match(QNUM);
+  if (nm && /(תשכפל|שכפל|לשכפל|תעתיק|העתק|תוציא אותה גם|אותה הצעה גם)/.test(t)) {
+    const [q] = await crm(`quotes?quote_number=eq.${nm[4]}&select=id,quote_number,client_name&limit=1`).catch(() => []);
+    if (!q) { await say(phone, `🔎 לא מצאתי הצעה מספר ${nm[4]}.`); return true; }
+    const target = t.replace(QNUM, " ").replace(/(תשכפל|שכפל|לשכפל|תעתיק|העתק)( את)?/g, " ").replace(/^.*?\s(ל|עבור|בשביל)(?=\S)/, "").replace(/[?.!]+$/, "").trim();
+    const rows = await searchClients(target, target.replace(/\D/g, "")).catch(() => []);
+    if (!rows.length) { await say(phone, `👤 לאיזה לקוח לשכפל את הצעה #${q.quote_number}? (לא מצאתי "${clip(target, 40)}")\nאפשר להקים קודם: *תקים לקוח חדש: ...*`); return true; }
+    await sendChoices(phone, `📄 לשכפל את הצעה #${q.quote_number} (${q.client_name || ""}) ל:`, [...rows.slice(0, 7).map((r: Any) => ({ id: `qd:${q.id}:${r.id}`, title: clip(r.full_name, 24), desc: clip([r.city, r.phone].filter(Boolean).join(" · "), 72) })), { id: `qd:${q.id}:no`, title: "❌ ביטול" }], "לקוחות");
+    return true;
+  }
   const askState = /מה (ה)?מצב|סטטוס|מי (צפה|ראה|פתח)|נצפ|צפה|ראה|פתח|אישר|חתם|איפה עומד|מה קורה|מה עם/.test(t);
   const setTo = /תסמן|סמן|לסמן|תעדכן|עדכן|תשנה (את )?(ה)?סטטוס/.test(t) ? QSET.find(([re]) => re.test(t.replace(QNUM, "")))?.[1] : undefined;
   if (nm && (askState || setTo || t.replace(QNUM, "").trim().length < 4)) {
