@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.92 · 17.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.93 · 17.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.93: workLogFlow — תיעוד עבודה (service_visits) + תמונות (execution_photos, bucket execution-photos)
 //   • 3.92: quoteStatusFlow — סטטוס הצעה, צפיות, הצעות לפי לקוח, עדכון סטטוס עם אישור
 //   • 3.91: isQuoteContinuation — הצעה שנפתחה בטעות/פתוחה לא בולעת בקשות חדשות; הצעה בלי טיוטה פגה אחרי שעה
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
@@ -200,8 +201,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.92", VER_DATE = "17.12.26";
+const VER = "3.93", VER_DATE = "17.12.26";
 const VER_NEW = [
+  "🛠️ \"תתעד: הייתי אצל כהן, החלפתי 2 מצלמות, שעה וחצי, לחייב 350\" — נשמר ביומן העבודה של הלקוח ב-CRM, ואחר כך אפשר לשלוח תמונות מהעבודה",
   "📄 \"מה המצב של הצעה 2150\" / \"מי צפה בהצעה\" / \"ההצעות של כהן\" / \"תסמן שהצעה 2150 אושרה\"",
   "🐞 תיקון: \"הצעת מחיר\" בתוך תזכורת / בקשה מספק כבר לא פותח טיוטה ב-CRM",
   "🎙️ תמלול חכם ומהיר יותר: מודל Gemini חדש, מבין לפי הקשר השיחה, מכיר את אנשי הקשר והמונחים",
@@ -2624,6 +2626,8 @@ async function handle(m: Any, profile: string) {
       return;
     }
   }
+  /* 3.93: תמונות לתיעוד עבודה (אחרי "✅ שמור") */
+  if (who.isSuper && m.type === "image" && (await cfgStr("wa_wv_" + phone, "")).trim()) { try { if (await workLogFlow(phone, clean, "", m)) return; } catch (e) { await say(phone, "❌ " + String((e as Error).message ?? e)); return; } }
   /* ===== 3.72: סרטון מנתי בלי "הדרכה:" — שואל אם לשמור כהדרכה ובאיזה שם ===== */
   if (who.isSuper) {
     const isVid2 = !!m.media?.url && /^video\//i.test(String(m.media.mime));
@@ -2954,6 +2958,7 @@ async function handle(m: Any, profile: string) {
   } catch (e) { await say(phone, "⚠️ " + String((e as Error).message ?? e)); return; }
 
   /* 3.47: הצעות מחיר — מנהל-על בלבד */
+  if (who.isSuper && !file && (text || m.btn) && await workLogFlow(phone, text || "", String(m.btn ?? ""), null).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await quoteStatusFlow(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await clientLookup(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await clientFlow(phone, text || "", String(m.btn ?? ""))) return;
@@ -3519,6 +3524,76 @@ async function clientLookup(phone: string, text: string, btn: string): Promise<b
   return true;
 }
 /* נקודת הכניסה — מחזיר true אם ההודעה טופלה כאן */
+/* 3.93: תיעוד עבודה ב-CRM (service_visits) + תמונות (execution_photos) — "תתעד: הייתי אצל כהן, החלפתי 2 מצלמות, שעה וחצי, לחייב 350" */
+const VISIT_T = ["קריאת שירות", "התקנה", "תיקון", "ביקורת תקופתית", "הרחבת מערכת", "טסט שנתי", "ייעוץ / סקר", "אחר"];
+const isWorkLogAsk = (t: string) => /^(תתעד|תעד|לתעד|תיעוד|תרשום ביומן|יומן עבודה)|תיעוד עבודה|(הייתי|סיימתי|עבדתי|ביקרתי)( היום| עכשיו)? אצל|(קריאת שירות|ביקור|התקנה|תיקון) אצל .{2,30}[,:\-]/.test(t.trim()) && !/תזכ(ורת|יר)/.test(t);
+async function workParse(text: string) {
+  const tool = { name: "visit", description: "תיעוד ביקור/עבודה", input_schema: { type: "object", properties: {
+    client: { type: "string", description: "שם הלקוח/העסק כמו שנאמר" }, phone: { type: "string" }, visit_type: { type: "string", enum: VISIT_T },
+    title: { type: "string", description: "כותרת קצרה (עד 8 מילים)" }, description: { type: "string", description: "מה בוצע — מסודר וברור, כמו שנאמר" },
+    duration_minutes: { type: "integer" }, amount: { type: "number", description: "סכום לחיוב אם נאמר" }, charged: { type: "boolean", description: "true אם נאמר שכבר שולם/חויב" }, free: { type: "boolean", description: "true אם נאמר בלי חיוב/באחריות" },
+    date: { type: "string", description: "YYYY-MM-DD אם נאמר תאריך (אתמול/שלשום וכו'), אחרת ריק" } } } };
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jerusalem" });
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 700, tools: [tool], tool_choice: { type: "auto" }, system: `היום ${today}. חלץ מההודעה של נתי (מתקין מערכות אבטחה; לפעמים הקלטה מתומללת) תיעוד של עבודה שביצע אצל לקוח. רק מה שנאמר, בלי להמציא. ענה דרך הכלי visit.`, messages: [{ role: "user", content: text }] }) });
+  const j = await r.json(); return (j.content ?? []).find((c: Any) => c.type === "tool_use")?.input ?? {};
+}
+const wvShow = (v: Any, cname: string) => [`🛠️ *תיעוד עבודה* — ${cname}`, `📅 ${dIL(v.visit_date)} · ${v.visit_type || "קריאת שירות"}`, v.title ? "📌 " + v.title : "", v.description ? "📝 " + clip(v.description, 600) : "", v.duration_minutes ? `⏱️ ${v.duration_minutes} דק'` : "", v.amount ? `💰 ${nis(v.amount)}${v.charged ? " · שולם" : " · לחיוב"}` : v.free ? "💰 ללא חיוב" : ""].filter(Boolean).join("\n");
+async function crmPhoto(clientId: string, bytes: Uint8Array, mime: string, caption: string) {
+  const key = await crmKey(); const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+  const path = `${clientId}/${Date.now()}-wa.${ext}`;
+  const up = await fetch(`${CRM_URL}/storage/v1/object/execution-photos/${path}`, { method: "POST", headers: { apikey: key, ...(key.startsWith("sb_") ? {} : { Authorization: "Bearer " + key }), "Content-Type": mime }, body: bytes as unknown as BodyInit });
+  if (!up.ok) throw new Error("העלאת התמונה ל-CRM נכשלה (" + up.status + ")");
+  const url = `${CRM_URL}/storage/v1/object/public/execution-photos/${path}`;
+  await crm("execution_photos", "POST", { client_id: clientId, quote_id: null, file_path: path, url, caption: caption || null }, "return=minimal");
+}
+async function workLogFlow(phone: string, text: string, btn: string, m: Any): Promise<boolean> {
+  const key = "wa_wv_" + phone; let st: Any = null; try { st = JSON.parse(await cfgStr(key, "") || "null"); } catch { /* */ }
+  if (st && Date.now() - Number(st.at) > 15 * 60e3) { st = null; await cfgSet(key, ""); }
+  /* תמונות אחרי שמירה */
+  if (st?.photos && m?.type === "image" && m.media?.url) {
+    const f = await media(m.media.url, m.media.mime);
+    await crmPhoto(st.client.id, f.bytes, f.mime, String(text || st.caption || "").trim());
+    st.n = (st.n || 0) + 1; st.at = Date.now(); await cfgSet(key, JSON.stringify(st));
+    await say(phone, `📷 נשמרה בכרטיס של *${st.client.name}* (${st.n})`); return true;
+  }
+  if (btn === "wv:n" || (st && !btn && /^(לא|בטל|ביטול|סיום|סיימתי|זהו)$/.test(text.trim()))) { await cfgSet(key, ""); if (st) await say(phone, st.photos ? `👍 סיימנו. ${st.n || 0} תמונות נשמרו בכרטיס.` : "בסדר, לא נשמר."); return !!st || btn === "wv:n"; }
+  if (btn.startsWith("wv:c:") && st) { const [r] = await crm(`clients?id=eq.${encodeURIComponent(btn.slice(5))}&select=id,full_name`); st.client = { id: r.id, name: r.full_name }; st.at = Date.now(); await cfgSet(key, JSON.stringify(st)); await sendChoices(phone, wvShow(st.v, r.full_name) + "\n\nלשמור ב-CRM?", [{ id: "wv:y", title: "✅ שמור" }, { id: "wv:n", title: "❌ ביטול" }]); return true; }
+  if (btn === "wv:y" && st?.client && !st.photos) {
+    const v = st.v; const payload = { client_id: st.client.id, visit_date: v.visit_date, visit_type: v.visit_type || "קריאת שירות", title: v.title || null, description: v.description || null, duration_minutes: v.duration_minutes ?? null, charged: v.charged === true, billing_status: v.charged ? "charged" : v.free ? "free" : "pending", amount: v.amount ?? null, notes: "נרשם מהבוט (וואטסאפ)", updated_at: new Date().toISOString() };
+    await crm("service_visits", "POST", payload, "return=minimal");
+    await crmPush("🛠️ תיעוד עבודה (נתבוט)", `${st.client.name} · ${v.title || v.visit_type || ""}`).catch(() => {});
+    st.photos = true; st.n = 0; st.caption = v.title || ""; st.at = Date.now(); await cfgSet(key, JSON.stringify(st));
+    await sendChoices(phone, `✅ התיעוד נשמר בכרטיס של *${st.client.name}*.\n📷 רוצה לצרף תמונות מהעבודה? פשוט שלח אותן עכשיו (עד 15 דקות). כיתוב על תמונה = תיאור שלה.`, [{ id: "wv:n", title: "סיימתי" }]);
+    return true;
+  }
+  if (st?.needClient && !btn && text.trim() && !isWorkLogAsk(text)) {
+    const rows = await searchClients(text.trim(), text.replace(/\D/g, "")).catch(() => []);
+    if (!rows.length) { await say(phone, `🔎 לא מצאתי "${clip(text.trim(), 40)}" ב-CRM. נסה שם אחר, או "ביטול".`); return true; }
+    if (rows.length > 1 && !(rows[0].sc >= 100 && (rows[1]?.sc ?? 0) < rows[0].sc)) { await sendChoices(phone, "👤 אצל איזה לקוח?", rows.slice(0, 8).map((r: Any) => ({ id: "wv:c:" + r.id, title: clip(r.full_name, 24), desc: clip([r.city, r.phone].filter(Boolean).join(" · "), 72) })), "לקוחות"); return true; }
+    st.client = { id: rows[0].id, name: rows[0].full_name }; st.needClient = false; st.at = Date.now(); await cfgSet(key, JSON.stringify(st));
+    await sendChoices(phone, wvShow(st.v, rows[0].full_name) + "\n\nלשמור ב-CRM?", [{ id: "wv:y", title: "✅ שמור" }, { id: "wv:n", title: "❌ ביטול" }]); return true;
+  }
+  if (st && !st.photos && !btn && text.trim() && !isWorkLogAsk(text)) {   /* תיקון לפני שמירה */
+    if (Array.from(text.trim()).length > 120) { await cfgSet(key, ""); return false; }
+    const add = await workParse(`תיעוד קיים: ${JSON.stringify(st.v)}\nתיקון/תוספת מנתי: ${text}\nהחזר את התיעוד המעודכן המלא.`).catch(() => ({}));
+    const keep = Object.fromEntries(Object.entries(add).filter(([k, x]) => k !== "client" && String(x ?? "").trim()));
+    if (!Object.keys(keep).length) { await cfgSet(key, ""); return false; }
+    st.v = { ...st.v, ...keep, visit_date: keep.date || st.v.visit_date }; st.at = Date.now(); await cfgSet(key, JSON.stringify(st));
+    await sendChoices(phone, "עודכן:\n" + wvShow(st.v, st.client?.name || "—") + "\n\nלשמור ב-CRM?", [{ id: "wv:y", title: "✅ שמור" }, { id: "wv:n", title: "❌ ביטול" }]); return true;
+  }
+  if (!isWorkLogAsk(text)) return false;
+  if (!(await crmKey())) { await say(phone, "❌ ה-CRM לא מחובר לבוט (חסר הסוד CRM_KEY)."); return true; }
+  const p = await workParse(text);
+  const v = { visit_type: VISIT_T.includes(p.visit_type) ? p.visit_type : "קריאת שירות", title: p.title || "", description: p.description || "", duration_minutes: p.duration_minutes ?? null, amount: p.amount ?? null, charged: !!p.charged, free: !!p.free, visit_date: /^\d{4}-\d{2}-\d{2}$/.test(String(p.date ?? "")) ? p.date : new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jerusalem" }) };
+  st = { v, at: Date.now() };
+  const rows = p.client || p.phone ? await searchClients(String(p.client ?? ""), String(p.phone ?? "").replace(/\D/g, "")).catch(() => []) : [];
+  if (!rows.length) { await cfgSet(key, JSON.stringify(st)); await say(phone, `🔎 ${p.client ? `לא מצאתי ב-CRM את "${p.client}".` : "אצל איזה לקוח זה היה?"} כתוב שם או טלפון של הלקוח.`); st.needClient = true; await cfgSet(key, JSON.stringify(st)); return true; }
+  if (rows.length > 1 && !(rows[0].sc >= 100 && (rows[1]?.sc ?? 0) < rows[0].sc)) { await cfgSet(key, JSON.stringify(st)); await sendChoices(phone, "👤 אצל איזה לקוח?", rows.slice(0, 8).map((r: Any) => ({ id: "wv:c:" + r.id, title: clip(r.full_name, 24), desc: clip([r.city, r.phone].filter(Boolean).join(" · "), 72) })), "לקוחות"); return true; }
+  st.client = { id: rows[0].id, name: rows[0].full_name }; await cfgSet(key, JSON.stringify(st));
+  await sendChoices(phone, wvShow(v, rows[0].full_name) + "\n\nלשמור ב-CRM? (אפשר גם לכתוב/להקליט תיקון)", [{ id: "wv:y", title: "✅ שמור" }, { id: "wv:n", title: "❌ ביטול" }]);
+  return true;
+}
 /* 3.92: סטטוס הצעה מה-CRM — "מה המצב של הצעה 2150", "מי צפה בהצעה 2150", "ההצעות של כהן", "תסמן שהצעה 2150 אושרה" */
 const QSTL: Record<string, string> = { draft: "טיוטה", sent: "נשלחה", approved: "אושרה", rejected: "נדחתה", done: "בוצע" };
 const EXL: Record<string, string> = { executed: "בוצעה", partial: "בוצעה חלקית", pending: "ממתינה לביצוע" };
@@ -3560,7 +3635,7 @@ async function quoteStatusFlow(phone: string, text: string, btn: string): Promis
   if (byClient && (askState || /^(ה)?הצעות/.test(t) || /מה המצב|מה עם|תראה/.test(t))) {
     const rows = await searchClients(byClient[4].replace(/[?.!]+$/, ""), "").catch(() => []);
     if (!rows.length) { await say(phone, `🔎 לא מצאתי לקוח "${byClient[4]}".`); return true; }
-    const qs = await crm(`quotes?client_id=eq.${rows[0].id}&select=${QSEL}&order=created_at.desc&limit=8`).catch(() => []);
+    const qs = await crm(`quotes?client_id=eq.${rows[0].id}&select=*&order=created_at.desc&limit=8`).catch(() => []);
     if (!qs.length) { await say(phone, `ל*${rows[0].full_name}* אין הצעות מחיר ב-CRM.`); return true; }
     if (qs.length === 1) { await say(phone, await quoteStatusText(qs[0])); return true; }
     await sendChoices(phone, `📄 ההצעות של *${rows[0].full_name}*:\n` + qs.map((q: Any) => `• #${q.quote_number} · ${QSTL[q.status] ?? q.status} · ${nis(q.total_amount)} · ${dIL(q.created_at)}`).join("\n") + "\n\nעל איזו לפרט?", qs.slice(0, 8).map((q: Any) => ({ id: "qv:" + q.id, title: clip(`#${q.quote_number} · ${QSTL[q.status] ?? ""}`, 24), desc: clip(`${nis(q.total_amount)} · ${dIL(q.created_at)}`, 72) })), "הצעות");
