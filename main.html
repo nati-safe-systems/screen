@@ -2711,7 +2711,9 @@ var ANNPG={i:0,t:null,n:0};
 function drawAnn(){
   var e=document.getElementById("ann");
   var files=ANN.filter(function(a){ return !!a.image_url; });
-  var C=window.SITECFG||{}, per=+C.ann_per_page||0, psec=Math.max(5,+C.ann_page_sec||15);
+  /* עמודה בטבלת sites (אם נוספה) קודמת לקובץ ההגדרות */
+  var C=window.SITECFG||{}, hasCol=SITE&&SITE.ann_per_page!=null;
+  var per=hasCol?(+SITE.ann_per_page||0):(+C.ann_per_page||0), psec=Math.max(5,+(hasCol&&SITE.ann_page_sec?SITE.ann_page_sec:C.ann_page_sec)||15);
   if(per>0 && files.length>per){
     var pages=Math.ceil(files.length/per); if(ANNPG.i>=pages) ANNPG.i=0;
     files=files.slice(ANNPG.i*per, ANNPG.i*per+per);
@@ -5198,7 +5200,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.70 · 16.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.71 · 16.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים

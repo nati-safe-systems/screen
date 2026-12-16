@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.85 · 16.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.86 · 16.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.86: wa_users.starts_at/expires_at (מהממשק) מבוצעים ע"י הבוט; board כותב גם ל-sites.ann_per_page/ann_page_sec אם קיימות
 //   • 3.85: op board — כמה קבצים בכל פעם בלוח המודעות (בית כנסת: cfg/site-<id>.json; בניין: pdf_cols/pdf_sec)
 //   • 3.84: to_nati — העברת בקשה לנתי מכל משתמש; wa_add/wa_remove עם hours/at (wa_sched, runSched כל דקה)
 //   • 3.83: clientFlow — הקמת לקוח ב-CRM מהבוט (כתיבה/הקלטה), בדיקת כפילות, אישור בכפתור, תיקונים
@@ -193,7 +194,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.85", VER_DATE = "16.12.26";
+const VER = "3.86", VER_DATE = "16.12.26";
 const VER_NEW = [
   "🖼️ \"להציג 2 מודעות בכל פעם, כל 15 שניות\" — הבוט מגדיר את לוח המודעות במסך",
   "📩 \"להעביר לנתי?\" — הבקשה באמת נשלחת לנתי (קודם הבוט הבטיח ולא שלח)",
@@ -624,6 +625,7 @@ async function applyBoard(cur: Any, ops: Any[]) {
   const o = ops[ops.length - 1]; const per = Math.max(0, Math.min(8, Math.round(+o.per_page || 0))); const sec = Math.max(5, Math.min(120, Math.round(+o.sec || 15)));
   if (cur.kind === "site") {
     await siteCfgSet(String(cur.id), { ann_per_page: per, ann_page_sec: sec });
+    await db(`sites?id=eq.${enc(String(cur.id))}`, "PATCH", { ann_per_page: per, ann_page_sec: sec }, { Prefer: "return=minimal" }).catch(() => {});   /* 3.86: אם קיימות עמודות בטבלה — גם שם */
     return [per ? `🖼️ *${cur.name}* — לוח המודעות יציג ${per === 1 ? "מודעה אחת" : per + " מודעות"} בכל פעם, ${sec} שניות לכל קבוצה, ואז יתחלף לבאות.` : `🖼️ *${cur.name}* — לוח המודעות חזר לחלוקה אוטומטית (כל המודעות יחד).`, "המסך יתעדכן תוך כמה דקות."];
   }
   const scs = await audioScreens(cur); const out: string[] = [];
@@ -862,7 +864,25 @@ function ilTime(s: string) {   /* "YYYY-MM-DDTHH:MM" בשעון ישראל → m
 const ilFmt = (ms: number) => new Date(ms).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 async function schedList(): Promise<Any[]> { try { return JSON.parse(await cfgStr("wa_sched", "[]")) || []; } catch { return []; } }
 async function schedPush(x: Any) { const l = await schedList(); const k = `${x.act}|${x.phone}|${x.target}`; await cfgSet("wa_sched", JSON.stringify([...l.filter((y: Any) => `${y.act}|${y.phone}|${y.target}` !== k), { ...x, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5) }])); }
+/* 3.86: גם הרשאות מתוזמנות שנקבעו מהממשק — עמודות wa_users.starts_at / expires_at (אם קיימות) */
+async function runUserTimes() {
+  const now = new Date().toISOString();
+  const act = await db(`wa_users?active=eq.false&starts_at=lte.${now}&select=phone,name,site_id,screen_id,role`).catch(() => null);
+  if (Array.isArray(act) && act.length) {
+    await db(`wa_users?active=eq.false&starts_at=lte.${now}`, "PATCH", { active: true, starts_at: null }, { Prefer: "return=minimal" }).catch(() => {});
+    for (const u of act) await send(SUPER[0], `⏰ הופעלה הרשאה מתוזמנת: *${u.name || u.phone}*`).catch(() => {});
+  }
+  const exp = await db(`wa_users?expires_at=lte.${now}&select=phone,name,site_id,screen_id`).catch(() => null);
+  if (Array.isArray(exp) && exp.length) {
+    await db(`wa_users?expires_at=lte.${now}`, "DELETE").catch(() => {});
+    for (const u of exp) {
+      await send(SUPER[0], `⏰ הוסרה הגישה של *${u.name || u.phone}* (תם תוקף).`).catch(() => {});
+      await reach(u.phone, `שלום ${u.name || ""} 👋\nתקופת ההתנסות במערכת נתי SAFE הסתיימה. תודה שהתנסית! 🙏\nלהמשך שימוש — נשמח לדבר: נתי 052-7171280.`, await noticeTpl(), await noticeVars("תקופת ההתנסות במערכת נתי SAFE הסתיימה. להמשך שימוש: נתי 052-7171280")).catch(() => {});
+    }
+  }
+}
 async function runSched() {
+  await runUserTimes().catch(() => {});
   const l = await schedList(); const due = l.filter((x: Any) => +x.at <= Date.now()); if (!due.length) return 0;
   await cfgSet("wa_sched", JSON.stringify(l.filter((x: Any) => +x.at > Date.now())));
   const su = await whoIs(SUPER[0] ?? "", "");
