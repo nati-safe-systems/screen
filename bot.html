@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.21 · 16.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.22 · 17.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.21 · 16.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.22 · 17.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.21 · 16.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.22 · 17.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.21 · 16.12.26";
+const UI_VER = "v1.22 · 17.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -243,7 +243,13 @@ function kb() {
   const mode = SUB.kb || "sug";
   const sug = (S.brain || []).filter((b) => b.scope === "faq_suggest");
   const base = (S.brain || []).filter((b) => b.scope !== "faq_suggest" && b.scope !== "tutorial");
-  let h = `<div class="chips"><span class="chip ${mode === "sug" ? "on" : ""}" onclick="SUB.kb='sug';render()">שאלות שהבוט למד (${sug.length})</span><span class="chip ${mode === "base" ? "on" : ""}" onclick="SUB.kb='base';render()">מאגר הידע (${base.length})</span></div>`;
+  let h = `<div class="chips"><span class="chip ${mode === "sug" ? "on" : ""}" onclick="SUB.kb='sug';render()">שאלות שהבוט למד (${sug.length})</span><span class="chip ${mode === "rt" ? "on" : ""}" onclick="SUB.kb='rt';render()">🧠 הניסוחים שלך (${(S.router_examples || []).length})</span><span class="chip ${mode === "base" ? "on" : ""}" onclick="SUB.kb='base';render()">מאגר הידע (${base.length})</span></div>`;
+  if (mode === "rt") {
+    const I = S.router_intents || {};
+    h += `<div class="help">כך הבוט למד להבין את הניסוחים שלך: כל פעם שהוא מבין או שאתה בוחר מה התכוונת — זה נשמר כאן ועוזר לו בפעם הבאה. אפשר לתקן כוונה או למחוק.</div>`;
+    h += (S.router_examples || []).map((x) => `<div class="card"><div>«${esc(x.t)}»</div><div class="row" style="margin-top:6px"><select onchange="act('router_set',{t:${esc(JSON.stringify(x.t)).replace(/"/g, "&quot;")},i:this.value},'עודכן')">${Object.entries(I).map(([k, v]) => `<option value="${k}" ${x.i === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select><button class="btn sec sm" onclick="if(confirm('למחוק?'))act('router_del',{t:${esc(JSON.stringify(x.t)).replace(/"/g, "&quot;")}},'נמחק')">מחק</button></div></div>`).join("") || `<div class="mut">עוד אין — זה יתמלא תוך כדי עבודה.</div>`;
+    return h;
+  }
   if (mode === "sug") {
     h += `<div class="help">כאן נכנסות שאלות אמיתיות של לקוחות והתשובה שהבוט נתן. ערוך, לחץ <b>✨ שפר</b> אם רוצים ניסוח מקצועי יותר, ואז <b>✅ אשר</b> — מאותו רגע הבוט יענה ככה לכל הלקוחות. מה שלא מתאים — מחק.</div>`;
     if (!sug.length) return h + `<div class="card empty">אין שאלות חדשות 🙂</div>`;

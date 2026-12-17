@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.100 · 17.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.101 · 17.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.101: smartRouter — סיווג AI לכל הודעה של נתי, הצעת אפשרויות כשלא בטוח, למידה (router_examples, 80 אחרונות)
 //   • 3.100: crmRouter (Haiku) לבקשות CRM חופשיות; clientDocs — תוכניות/הצעות/אישורים; הקמת לקוח מחייבת שם
 //   • 3.99: שכפול הצעה ללקוח אחר (quotes + quote_items, טיוטה)
 //   • 3.98: כרטיס לקוח — ביקורים אחרונים, אישורי אזעקה וקבצים
@@ -208,8 +209,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.100", VER_DATE = "17.12.26";
+const VER = "3.101", VER_DATE = "17.12.26";
 const VER_NEW = [
+  "🧠 הבוט מבין ניסוח חופשי לגמרי, ואם הוא מתלבט — מציע 2-3 אפשרויות לבחירה, ולומד מהבחירות שלך",
   "📂 \"תוציא לי את התוכניות של וייס ואת ההצעה ששלחתי להם\" — הבוט שולח את התוכניות (תמונות) והקישורים להצעות",
   "🧭 בקשות CRM בניסוח חופשי מזוהות (לא רק בנוסח קבוע)",
   "🐞 הקמת לקוח בלי שם — הבוט שואל את השם במקום שגיאה",
@@ -2972,6 +2974,12 @@ async function handle(m: Any, profile: string) {
     if (!file && st.pending?.file && st.pending_at && Date.now() - new Date(st.pending_at).getTime() < 60 * 60e3) file = st.pending.file;   /* 3.8: שעה */
   } catch (e) { await say(phone, "⚠️ " + String((e as Error).message ?? e)); return; }
 
+  /* 3.101: נתב חכם — ראשון לנתי, אלא אם יש תהליך פתוח (הצעה/לקוח/עדכון/תיעוד) שממתין לתשובה */
+  if (who.isSuper && !file && (text || m.btn)) {
+    const busy = !m.btn && (await Promise.all(["wa_qd_", "wa_cc_", "wa_cu_", "wa_wv_"].map((k) => cfgStr(k + phone, "")))).some((v) => String(v).trim().length > 2);
+    const rtb = String(m.btn ?? "").startsWith("rt:");
+    if ((rtb || (!busy && !m.btn)) && await smartRouter(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
+  }
   /* 3.47: הצעות מחיר — מנהל-על בלבד */
   if (who.isSuper && !file && m.btn && String(m.btn).startsWith("dc:")) { let w: Any = {}; try { w = JSON.parse(await cfgStr("wa_docw_" + phone, "") || "{}").want ?? {}; } catch { /* */ } await clientDocsSend(phone, String(m.btn).slice(3), w).catch(async (e) => say(phone, "❌ " + String((e as Error).message ?? e))); return; }
   if (who.isSuper && !file && (text || m.btn) && await planFlow(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
@@ -2982,7 +2990,7 @@ async function handle(m: Any, profile: string) {
   if (who.isSuper && !file && (text || m.btn) && await clientLookup(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await clientFlow(phone, text || "", String(m.btn ?? ""))) return;
   if (who.isSuper && !file && (text || m.btn) && await quoteFlow(phone, text || "", String(m.btn ?? ""), sess)) return;
-  if (who.isSuper && !file && text && !m.btn && await crmRouter(phone, text).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;   /* 3.100 */
+
   if (pick?.k === "luach") text = "מה זמני היום והלוח העברי להיום?";
   if (pick?.k === "quote") text = EN ? "I'd like a price quote" : "אני רוצה הצעת מחיר";
   if (pick?.k === "service") text = EN ? "I have a problem with a system, I need service" : "יש לי תקלה במערכת, אני צריך שירות";
@@ -3719,6 +3727,81 @@ async function crmRouter(phone: string, text: string): Promise<boolean> {
     default: return false;   /* שאר הכוונות כבר מזוהות במסלולים שלהן */
   }
 }
+/* 3.101: נתב חכם לנתי — מבין ניסוח חופשי, מתלבט → מציע אפשרויות, ולומד מהבחירות (router_examples) */
+const RT_INTENTS: Record<string, string> = {
+  client_card: "👤 כרטיס לקוח", client_docs: "📂 לשלוח לי מסמכים/תוכניות/הצעה של לקוח", quote_status: "📄 מצב הצעה (לפי מספר)", quote_list: "📄 ההצעות של לקוח",
+  quote_set_status: "✅ לסמן הצעה כאושרה/נדחתה/בוצעה", quote_dup: "📄 לשכפל הצעה ללקוח אחר", quote_build: "📝 לבנות הצעת מחיר ללקוח",
+  client_create: "🆕 להקים לקוח חדש", client_update: "✏️ לעדכן פרטי לקוח", work_log: "🛠️ לתעד עבודה שביצעתי", task_add: "📝 להוסיף משימה ב-CRM",
+  agenda_add: "📅 להכניס ליומן ב-CRM", plan_query: "📅 מה ביומן / משימות", money: "🧾 מה לא חויב / חובות", general: "💬 משהו אחר (תזכורת, הודעה, שאלה, בית, מסכים)" };
+async function rtExamples(): Promise<Any[]> { try { return JSON.parse(await cfgStr("router_examples", "[]")) || []; } catch { return []; } }
+async function rtLearn(text: string, intent: string) {
+  const l = (await rtExamples()).filter((x: Any) => x.t !== text);
+  l.unshift({ t: clip(text, 200), i: intent, at: Date.now() }); await cfgSet("router_examples", JSON.stringify(l.slice(0, 80)));
+}
+async function rtClassify(text: string) {
+  const ex = (await rtExamples()).slice(0, 40);
+  const tool = { name: "route", description: "ניתוב", input_schema: { type: "object", properties: {
+    intent: { type: "string", enum: Object.keys(RT_INTENTS) }, sure: { type: "boolean", description: "true אם ברור מה הוא רוצה" },
+    alternatives: { type: "array", items: { type: "string", enum: Object.keys(RT_INTENTS) }, description: "אם לא בטוח: 2-3 הכוונות האפשריות, הסבירה ראשונה" },
+    client: { type: "string", description: "שם הלקוח כמו שנאמר" }, target_client: { type: "string", description: "quote_dup: הלקוח החדש" }, quote_number: { type: "string" },
+    status: { type: "string", enum: ["approved", "rejected", "done", "sent", "draft"] },
+    plans: { type: "boolean" }, quotes: { type: "boolean" }, certs: { type: "boolean" } }, required: ["intent", "sure"] } };
+  const c = new AbortController(); const tm = setTimeout(() => c.abort(), 8000);
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/messages", { signal: c.signal, method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: PROOF_MODEL, max_tokens: 300, tools: [tool], tool_choice: { type: "tool", name: "route" },
+        system: `אתה מבין את הכוונה של נתי — מתקין מערכות אבטחה בשטח, שכותב או מקליט לבוט שלו בניסוח חופשי, קצר, לפעמים לא מדויק (תמלול). המטרה: להבין מה הוא *רוצה שיקרה*, גם בלי מילות מפתח.
+הכוונות: ${Object.entries(RT_INTENTS).map(([k, v]) => k + " = " + v).join("; ")}.
+"תוציא/תביא/תשלח לי/תראה לי את ה... של X" על תוכניות, הצעה ששלחתי, אישור → client_docs. "מה יש/מה המצב אצל X" → client_card. בקשות לתזכורת ("תזכיר לי"), הודעה למישהו אחר, שליטה בבית/מסכים, שאלות ידע — general.
+אם ההודעה יכולה להתאים לשתי כוונות באופן סביר — sure=false ו-alternatives.${ex.length ? "\n\nכך נתי ניסח בעבר ומה הוא התכוון (למד מזה את הסגנון שלו):\n" + ex.map((x: Any) => `«${x.t}» → ${x.i}`).join("\n") : ""}`,
+        messages: [{ role: "user", content: text }] }) });
+    const j = await r.json(); return (j.content ?? []).find((x: Any) => x.type === "tool_use")?.input ?? null;
+  } catch { return null; } finally { clearTimeout(tm); }
+}
+async function rtDispatch(phone: string, text: string, p: Any): Promise<boolean> {
+  const cl = String(p.client ?? "").trim(), qn = String(p.quote_number ?? "").replace(/\D/g, "");
+  const ST_W: Record<string, string> = { approved: "אושרה", rejected: "נדחתה", done: "בוצעה", sent: "נשלחה", draft: "טיוטה" };
+  switch (p.intent) {
+    case "client_docs": if (!cl) break; await clientDocs(phone, cl, { plans: !!p.plans, quotes: !!p.quotes, certs: !!p.certs, quote_number: qn }); return true;
+    case "client_card": if (!cl) break; return await clientLookup(phone, "תמצא את הלקוח " + cl, "");
+    case "quote_status": if (!qn) break; return await quoteStatusFlow(phone, "מה המצב של הצעה " + qn, "");
+    case "quote_list": if (!cl) break; return await quoteStatusFlow(phone, "מה המצב של ההצעות של " + cl, "");
+    case "quote_set_status": if (!qn || !p.status) break; return await quoteStatusFlow(phone, `תסמן שהצעה ${qn} ${ST_W[p.status]}`, "");
+    case "quote_dup": if (!qn) break; return await quoteStatusFlow(phone, `תשכפל את הצעה ${qn} ל${String(p.target_client ?? "").trim()}`, "");
+    case "client_create": return await clientFlow(phone, "תקים לקוח חדש: " + text.replace(/^.*?(לקוח( חדש)?)\s*[:\-–]?\s*/, ""), "");
+    case "client_update": return await clientUpdFlow(phone, "תעדכן " + text, "");
+    case "work_log": return await workLogFlow(phone, "תתעד: " + text, "", null);
+    case "task_add": return await planFlow(phone, "משימה: " + text, "");
+    case "agenda_add": return await planFlow(phone, "תקבע ביומן " + text, "");
+    case "plan_query": return await planFlow(phone, "מה יש לי ביומן " + text, "");
+    case "money": return await moneyFlow(phone, /חוב/.test(text) ? "חובות פתוחים" : "מה לא חויב");
+    case "quote_build": return await quoteFlow(phone, cl && !new RegExp("הצעת מחיר ל").test(text) ? `הצעת מחיר ל${cl}: ${text}` : text, "", {});
+  }
+  if (p.intent && p.intent !== "general" && !cl && !qn) { await say(phone, `${RT_INTENTS[p.intent]} — של איזה לקוח? (שם או טלפון)`); await cfgSet("rt_need_" + phone, JSON.stringify({ intent: p.intent, p, text, at: Date.now() })); return true; }
+  return false;
+}
+async function smartRouter(phone: string, text: string, btn: string): Promise<boolean> {
+  if (btn.startsWith("rt:")) {
+    let pend: Any = null; try { pend = JSON.parse(await cfgStr("rt_pend_" + phone, "") || "null"); } catch { /* */ }
+    await cfgSet("rt_pend_" + phone, ""); if (!pend) return false;
+    const intent = btn.slice(3); await rtLearn(pend.text, intent);
+    if (intent === "general") { await say(phone, "👍 הבנתי. תכתוב לי שוב בכמה מילים מה צריך, ואטפל."); return true; }
+    return await rtDispatch(phone, pend.text, { ...pend.p, intent }) || (await say(phone, "לא הצלחתי לבצע — נסה לנסח שוב 🙏"), true);
+  }
+  /* תשובה לשאלה "של איזה לקוח?" */
+  try { const nd = JSON.parse(await cfgStr("rt_need_" + phone, "") || "null"); if (nd && Date.now() - nd.at < 10 * 60e3 && text.trim()) { await cfgSet("rt_need_" + phone, ""); return await rtDispatch(phone, nd.text, { ...nd.p, client: text.trim() }); } } catch { /* */ }
+  if (!text.trim() || !(await crmKey())) return false;
+  const p = await rtClassify(text); if (!p) return false;
+  if (p.sure !== false || !(p.alternatives ?? []).length) {
+    if (p.intent === "general") return false;
+    const ok = await rtDispatch(phone, text, p); if (ok) await rtLearn(text, p.intent).catch(() => {}); return ok;
+  }
+  const opts = [...new Set([p.intent, ...(p.alternatives ?? [])])].filter((k: string) => RT_INTENTS[k]).slice(0, 3);
+  if (!opts.includes("general")) opts.push("general");
+  await cfgSet("rt_pend_" + phone, JSON.stringify({ text, p, at: Date.now() }));
+  await sendChoices(phone, "🤔 לא בטוח שהבנתי — מה התכוונת?", opts.map((k: string) => ({ id: "rt:" + k, title: clip(RT_INTENTS[k], 24), desc: RT_INTENTS[k].length > 24 ? clip(RT_INTENTS[k], 72) : "" })), "בחירה");
+  return true;
+}
 /* 3.97: משימות ויומן ב-CRM (tasks / agenda) — "משימה: להתקשר לכהן", "תקבע ביומן מחר ב-10 התקנה אצל לוי, הרצל 5", "מה יש לי מחר?", "משימות פתוחות" */
 const isTaskAdd = (t: string) => /^(תוסיף |הוסף |תרשום |רשום )?(משימה|מטלה)( חדשה)?\s*[:\-–]|^(תוסיף|תרשום|רשום|הוסף) (לי )?(משימה|מטלה)/.test(t.trim());
 const isAgendaAdd = (t: string) => /(תקבע|קבע|תכניס|הכנס|תוסיף|תרשום|תשים)( לי)? (ב|ל)יומן|^(ביומן|יומן)\s*[:\-–]|(תקבע|קבע) (לי )?(פגישה|התקנה|ביקור|סקר)/.test(t.trim());
@@ -4013,7 +4096,7 @@ async function adminApi(b: Any) {
     let terminals: Any[] = []; try { terminals = (await fsTerminals()).map((t: Any) => ({ id: t.id, name: t.name, area: t.area ?? "", online: !!t.online })); } catch { /* */ }
     const remfu = await remFu();
     let callKey = await cfgStr("call_key", ""); if (!callKey.trim()) { callKey = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join(""); await cfgSet("call_key", callKey); }
-    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, wa_sched: await schedList(), phone_perm: await phonePerm(), gabbai: { hits: JSON.parse(await cfgStr("gabbai_hits", "[]") || "[]"), url: SB_URL + "/functions/v1/nsf-wa?gabbai=1&k=" + callKey + "&no=${CALLERID(num)}&r=" }, call: { hits: JSON.parse(await cfgStr("call_hits", "[]") || "[]"), key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, ivr: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey + "&ivr=1&no=${CALLERID(num)}", tpl: (await cfgStr("tpl_call", "")).trim() },
+    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, wa_sched: await schedList(), router_examples: await rtExamples(), router_intents: RT_INTENTS, phone_perm: await phonePerm(), gabbai: { hits: JSON.parse(await cfgStr("gabbai_hits", "[]") || "[]"), url: SB_URL + "/functions/v1/nsf-wa?gabbai=1&k=" + callKey + "&no=${CALLERID(num)}&r=" }, call: { hits: JSON.parse(await cfgStr("call_hits", "[]") || "[]"), key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, ivr: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey + "&ivr=1&no=${CALLERID(num)}", tpl: (await cfgStr("tpl_call", "")).trim() },
       family: await csv("wa_family"), family2: await csv("wa_family2"), ha_users: await csv("ha_users"), vocab: await vocab(),
       perms: await haScreenPerms(), hours: await jcfg("wa_user_hours", {}), fsmap: await fsMap(), last_err: await cfgStr("wa_last_err", ""),
       brain: brainRows, contacts, users, sites, screens, terminals, leads,
@@ -4120,6 +4203,8 @@ async function adminApi(b: Any) {
   }
   if (act === "lead_status") { await db(`wa_leads?id=eq.${enc(String(b.id))}`, "PATCH", { status: String(b.status ?? "new") }, { Prefer: "return=minimal" }); return { ok: true }; }
   /* 3.44: תבנית הודעה לשיחה נכנסת — יצירה ושליחה לאישור WhatsApp, וסטטוס */
+  if (act === "router_del") { const l = await rtExamples(); await cfgSet("router_examples", JSON.stringify(l.filter((x: Any) => x.t !== b.t))); return { ok: true }; }
+  if (act === "router_set") { const l = (await rtExamples()).filter((x: Any) => x.t !== b.t); if (b.i && RT_INTENTS[b.i]) l.unshift({ t: clip(String(b.t), 200), i: b.i, at: Date.now() }); await cfgSet("router_examples", JSON.stringify(l.slice(0, 80))); return { ok: true }; }
   if (act === "sched_del") { const l = await schedList(); await cfgSet("wa_sched", JSON.stringify(l.filter((x: Any) => x.id !== b.id))); return { ok: true }; }
   if (act === "call_tpl_create") { const sid = await createCallTpl2(); return { ok: true, sid, status: "received" }; }
   if (act === "call_tpl_create_old") {
