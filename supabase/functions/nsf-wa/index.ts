@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.99 · 17.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.100 · 17.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.100: crmRouter (Haiku) לבקשות CRM חופשיות; clientDocs — תוכניות/הצעות/אישורים; הקמת לקוח מחייבת שם
 //   • 3.99: שכפול הצעה ללקוח אחר (quotes + quote_items, טיוטה)
 //   • 3.98: כרטיס לקוח — ביקורים אחרונים, אישורי אזעקה וקבצים
 //   • 3.97: planFlow — tasks/agenda ב-CRM: הוספה (source bot), שאילתה לפי טווח, סימון כבוצע, ביטול
@@ -207,8 +208,11 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.99", VER_DATE = "17.12.26";
+const VER = "3.100", VER_DATE = "17.12.26";
 const VER_NEW = [
+  "📂 \"תוציא לי את התוכניות של וייס ואת ההצעה ששלחתי להם\" — הבוט שולח את התוכניות (תמונות) והקישורים להצעות",
+  "🧭 בקשות CRM בניסוח חופשי מזוהות (לא רק בנוסח קבוע)",
+  "🐞 הקמת לקוח בלי שם — הבוט שואל את השם במקום שגיאה",
   "📄 \"תשכפל את הצעה 2150 ללוי\" — טיוטה חדשה עם כל הפריטים ללקוח אחר",
   "📅 משימות ויומן ב-CRM: \"משימה: להתקשר לכהן\", \"תקבע ביומן מחר ב-10 התקנה אצל לוי\", \"מה יש לי מחר?\"",
   "🧾 \"מה לא חויב?\" / \"חובות פתוחים\" — סיכום מה-CRM",
@@ -2969,6 +2973,7 @@ async function handle(m: Any, profile: string) {
   } catch (e) { await say(phone, "⚠️ " + String((e as Error).message ?? e)); return; }
 
   /* 3.47: הצעות מחיר — מנהל-על בלבד */
+  if (who.isSuper && !file && m.btn && String(m.btn).startsWith("dc:")) { let w: Any = {}; try { w = JSON.parse(await cfgStr("wa_docw_" + phone, "") || "{}").want ?? {}; } catch { /* */ } await clientDocsSend(phone, String(m.btn).slice(3), w).catch(async (e) => say(phone, "❌ " + String((e as Error).message ?? e))); return; }
   if (who.isSuper && !file && (text || m.btn) && await planFlow(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && text && !m.btn && await moneyFlow(phone, text).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await clientUpdFlow(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
@@ -2977,6 +2982,7 @@ async function handle(m: Any, profile: string) {
   if (who.isSuper && !file && (text || m.btn) && await clientLookup(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await clientFlow(phone, text || "", String(m.btn ?? ""))) return;
   if (who.isSuper && !file && (text || m.btn) && await quoteFlow(phone, text || "", String(m.btn ?? ""), sess)) return;
+  if (who.isSuper && !file && text && !m.btn && await crmRouter(phone, text).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;   /* 3.100 */
   if (pick?.k === "luach") text = "מה זמני היום והלוח העברי להיום?";
   if (pick?.k === "quote") text = EN ? "I'd like a price quote" : "אני רוצה הצעת מחיר";
   if (pick?.k === "service") text = EN ? "I have a problem with a system, I need service" : "יש לי תקלה במערכת, אני צריך שירות";
@@ -3472,6 +3478,7 @@ async function clientFlow(phone: string, text: string, btn: string): Promise<boo
   if (st) {
     if (btn === "cc:n" || /^(לא|בטל|ביטול|עזוב)$/.test(text.trim())) { await cfgSet(key, ""); await say(phone, "בסדר, לא הקמתי."); return true; }
     if (btn === "cc:y" || /^(כן|אשר|מאשר|תקים|יאללה)$/.test(text.trim())) {
+      if (!String(st.c?.name ?? "").trim()) { st.at = Date.now(); await cfgSet(key, JSON.stringify(st)); await say(phone, "👤 חסר *שם הלקוח* — מה השם? (שם משפחה / שם העסק)"); return true; }   /* 3.100: בלי שם ה-CRM דוחה (full_name חובה) */
       await cfgSet(key, "");
       const n = st.c; const ph = String(n.phone ?? "").replace(/\D/g, "");
       try {
@@ -3653,6 +3660,64 @@ async function cuConfirm(phone: string, st: Any) {
   const L = Object.entries(st.f).map(([k, v]) => `• ${CU_F[k]}: ${st.client[k] ? `~${st.client[k]}~ ← ` : ""}*${v}*`);
   if (st.note) L.push(`• הערה: ${st.note}`);
   await sendChoices(phone, `✏️ עדכון בכרטיס של *${st.client.full_name}*:\n${L.join("\n")}\n\nלעדכן?`, [{ id: "cu:y", title: "✅ עדכן" }, { id: "cu:n", title: "❌ ביטול" }]);
+}
+/* 3.100: שליחת מסמכי לקוח לנתי — תוכניות (client_plans), הצעות מחיר (קישור), אישורי אזעקה */
+async function clientDocs(phone: string, clientQ: string, want: Any) {
+  const rows = await searchClients(clientQ, clientQ.replace(/\D/g, "")).catch(() => []);
+  if (!rows.length) { await say(phone, `🔎 לא מצאתי ב-CRM את "${clip(clientQ, 40)}".`); return; }
+  if (rows.length > 1 && !(rows[0].sc >= 100 && (rows[1]?.sc ?? 0) < rows[0].sc)) {
+    await cfgSet("wa_docw_" + phone, JSON.stringify({ want, at: Date.now() }));
+    await sendChoices(phone, "👤 של איזה לקוח?", rows.slice(0, 8).map((r: Any) => ({ id: "dc:" + r.id, title: clip(r.full_name, 24), desc: clip([r.city, r.phone].filter(Boolean).join(" · "), 72) })), "לקוחות"); return;
+  }
+  await clientDocsSend(phone, rows[0].id, want);
+}
+async function clientDocsSend(phone: string, cid: string, want: Any) {
+  const e = encodeURIComponent(cid); const [c] = await crm(`clients?id=eq.${e}&select=id,full_name`);
+  const all = !want.plans && !want.quotes && !want.certs; let sent = 0; const L: string[] = [];
+  if (want.plans || all) {
+    const ps = await crm(`client_plans?client_id=eq.${e}&select=name,image_url,pages,share_token&order=created_at.desc&limit=5`).catch(() => []);
+    if (!ps.length) L.push("🗺️ אין תוכניות בכרטיס.");
+    for (const p of ps) {
+      const pages = Array.isArray(p.pages) && p.pages.length ? p.pages : [{ image_url: p.image_url }];
+      let i = 0; for (const pg of pages.slice(0, 8)) { if (!pg?.image_url) continue; i++; await sendMedia(phone, pg.image_url, `🗺️ ${p.name || "תוכנית"}${pages.length > 1 ? ` (${i}/${pages.length})` : ""}`).catch(() => {}); sent++; }
+      if (p.share_token) L.push(`🗺️ ${p.name || "תוכנית"} — קישור אינטראקטיבי: ${CRM_APP}/?plan=${p.share_token}`);
+    }
+  }
+  if (want.quotes || all) {
+    const qs = await crm(`quotes?client_id=eq.${e}&select=id,quote_number,status,total_amount,created_at&order=created_at.desc&limit=${want.quote_number ? 20 : 3}`).catch(() => []);
+    const pick = want.quote_number ? qs.filter((q: Any) => String(q.quote_number) === String(want.quote_number)) : qs.filter((q: Any) => q.status !== "draft").slice(0, 2).concat(qs.every((q: Any) => q.status === "draft") ? qs.slice(0, 1) : []);
+    if (!pick.length) L.push("📄 אין הצעות מחיר שנשלחו בכרטיס.");
+    for (const q of pick) L.push(`📄 *הצעה #${q.quote_number}* · ${QSTL[q.status] ?? q.status} · ${nis(q.total_amount)} · ${dIL(q.created_at)}\nכמו שהלקוח רואה: ${CRM_APP}/?sign=${q.id}\nב-CRM: ${CRM_APP}/?view=quote&id=${q.id}`);
+  }
+  if (want.certs) { const cs = await crm(`alarm_certificates?client_id=eq.${e}&select=cert_number,issue_date&order=issue_date.desc.nullslast&limit=5`).catch(() => []); L.push(cs.length ? "🛡️ אישורי תקינות: " + cs.map((x: Any) => `${x.cert_number ?? ""} (${dIL(x.issue_date)})`).join(", ") + "\nה-PDF מופק מתוך ה-CRM (כרטיס הלקוח → אישור תקינות)." : "🛡️ אין אישורי תקינות בכרטיס."); }
+  await say(phone, `📂 *${c?.full_name ?? ""}*${sent ? ` — נשלחו ${sent} עמודי תוכנית` : ""}\n\n${L.join("\n\n")}`);
+}
+/* 3.100: נתב כוונות CRM — כשהניסוח חופשי ("תוציא לי את התוכניות של וייס וההצעה ששלחתי להם") */
+const CRM_HINT = /לקוח|משפחת|הצע|תוכני|שרטוט|כרטיס|ביקור|חוב|חיוב|יומן|משימ|תעד|crm|סי ?אר ?אם|אישור תקינות|שלחתי להם|ששלחתי ל/i;
+async function crmRouter(phone: string, text: string): Promise<boolean> {
+  if (!CRM_HINT.test(text) || !(await crmKey())) return false;
+  const tool = { name: "route", description: "ניתוב בקשת CRM", input_schema: { type: "object", properties: {
+    intent: { type: "string", enum: ["client_card", "client_docs", "quote_status", "quote_list", "client_create", "client_update", "work_log", "task_add", "agenda_add", "plan_query", "money", "quote_build", "none"] },
+    client: { type: "string", description: "שם הלקוח כמו שנאמר (בלי 'משפחת' אם אפשר)" }, quote_number: { type: "string" },
+    plans: { type: "boolean", description: "client_docs: ביקש תוכניות/שרטוטים" }, quotes: { type: "boolean", description: "client_docs: ביקש הצעת מחיר" }, certs: { type: "boolean", description: "client_docs: ביקש אישור תקינות" } }, required: ["intent"] } };
+  let p: Any = {};
+  try {
+    const c = new AbortController(); const tm = setTimeout(() => c.abort(), 7000);
+    const r = await fetch("https://api.anthropic.com/v1/messages", { signal: c.signal, method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: PROOF_MODEL, max_tokens: 200, tools: [tool], tool_choice: { type: "tool", name: "route" },
+        system: "נתי (מתקין מערכות אבטחה) כותב לבוט שלו. סווג אם ההודעה היא בקשה מה-CRM של העסק: client_card = פרטי/מה יש אצל לקוח; client_docs = לשלוח/להוציא לו מסמכים של לקוח (תוכניות, הצעת מחיר שנשלחה, אישור תקינות); quote_status = מצב/צפיות של הצעה; quote_list = ההצעות של לקוח; client_create; client_update; work_log = תיעוד עבודה שביצע; task_add; agenda_add; plan_query = מה ביומן/משימות; money = מה לא חויב/חובות; quote_build = לבנות הצעה חדשה ללקוח; none = כל דבר אחר (תזכורת, הודעה למישהו, שאלה כללית, בית חכם).",
+        messages: [{ role: "user", content: text }] }) });
+    clearTimeout(tm); const j = await r.json(); p = (j.content ?? []).find((x: Any) => x.type === "tool_use")?.input ?? {};
+  } catch { return false; }
+  const cl = String(p.client ?? "").trim(), qn = String(p.quote_number ?? "").replace(/\D/g, "");
+  switch (p.intent) {
+    case "client_docs": if (!cl) return false; await clientDocs(phone, cl, { plans: !!p.plans, quotes: !!p.quotes, certs: !!p.certs, quote_number: qn }); return true;
+    case "client_card": if (!cl) return false; return await clientLookup(phone, "תמצא את הלקוח " + cl, "");
+    case "quote_status": if (!qn) return false; return await quoteStatusFlow(phone, "מה המצב של הצעה " + qn, "");
+    case "quote_list": if (!cl) return false; return await quoteStatusFlow(phone, "מה המצב של ההצעות של " + cl, "");
+    case "money": return await moneyFlow(phone, /חוב/.test(text) ? "חובות פתוחים" : "מה לא חויב");
+    default: return false;   /* שאר הכוונות כבר מזוהות במסלולים שלהן */
+  }
 }
 /* 3.97: משימות ויומן ב-CRM (tasks / agenda) — "משימה: להתקשר לכהן", "תקבע ביומן מחר ב-10 התקנה אצל לוי, הרצל 5", "מה יש לי מחר?", "משימות פתוחות" */
 const isTaskAdd = (t: string) => /^(תוסיף |הוסף |תרשום |רשום )?(משימה|מטלה)( חדשה)?\s*[:\-–]|^(תוסיף|תרשום|רשום|הוסף) (לי )?(משימה|מטלה)/.test(t.trim());
