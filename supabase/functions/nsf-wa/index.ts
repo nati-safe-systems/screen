@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.101 · 17.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.102 · 17.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.102: מילות עצירה (סוגרות כל תהליך), isNewRequest — בקשה חדשה באמצע תהליך סוגרת אותו
 //   • 3.101: smartRouter — סיווג AI לכל הודעה של נתי, הצעת אפשרויות כשלא בטוח, למידה (router_examples, 80 אחרונות)
 //   • 3.100: crmRouter (Haiku) לבקשות CRM חופשיות; clientDocs — תוכניות/הצעות/אישורים; הקמת לקוח מחייבת שם
 //   • 3.99: שכפול הצעה ללקוח אחר (quotes + quote_items, טיוטה)
@@ -209,8 +210,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.101", VER_DATE = "17.12.26";
+const VER = "3.102", VER_DATE = "17.12.26";
 const VER_NEW = [
+  "⏹️ \"עצור\" / \"ביטול\" / \"שיחה חדשה\" סוגר כל תהליך פתוח; ובאמצע תהליך אפשר פשוט לבקש משהו אחר — הבוט מבין ועובר",
   "🧠 הבוט מבין ניסוח חופשי לגמרי, ואם הוא מתלבט — מציע 2-3 אפשרויות לבחירה, ולומד מהבחירות שלך",
   "📂 \"תוציא לי את התוכניות של וייס ואת ההצעה ששלחתי להם\" — הבוט שולח את התוכניות (תמונות) והקישורים להצעות",
   "🧭 בקשות CRM בניסוח חופשי מזוהות (לא רק בנוסח קבוע)",
@@ -2974,9 +2976,27 @@ async function handle(m: Any, profile: string) {
     if (!file && st.pending?.file && st.pending_at && Date.now() - new Date(st.pending_at).getTime() < 60 * 60e3) file = st.pending.file;   /* 3.8: שעה */
   } catch (e) { await say(phone, "⚠️ " + String((e as Error).message ?? e)); return; }
 
+  /* 3.102: עצירה — "עצור / ביטול / תפריט / שיחה חדשה / מהתחלה" סוגר כל תהליך פתוח */
+  const FLOW_KEYS = ["wa_qd_", "wa_cc_", "wa_cu_", "wa_wv_", "rt_pend_", "rt_need_", "tutpend_", "tuttitle_", "wa_docw_"];
+  if (who.isSuper && !file && !m.btn && /^(עצור|תעצור|עצרי|ביטול|בטל|תבטל|די|עזוב|תעזוב|שיחה חדשה|מהתחלה|תתחיל מחדש|ריסט|reset|stop)[.!]*$/i.test((text || "").trim())) {
+    const had = (await Promise.all(FLOW_KEYS.map((k) => cfgStr(k + phone, "")))).some((v) => String(v).trim().length > 2);
+    await Promise.all(FLOW_KEYS.map((k) => cfgSet(k + phone, "")));
+    sess.leadMode = false; await putSess().catch(() => {});
+    await saveState({ pending: null }).catch(() => {});
+    await say(phone, had ? "⏹️ עצרתי — הכל נסגר. מה תרצה?" : "👍 אין שום דבר פתוח. מה תרצה?"); return;
+  }
   /* 3.101: נתב חכם — ראשון לנתי, אלא אם יש תהליך פתוח (הצעה/לקוח/עדכון/תיעוד) שממתין לתשובה */
   if (who.isSuper && !file && (text || m.btn)) {
-    const busy = !m.btn && (await Promise.all(["wa_qd_", "wa_cc_", "wa_cu_", "wa_wv_"].map((k) => cfgStr(k + phone, "")))).some((v) => String(v).trim().length > 2);
+    const BUSY: Record<string, string> = { wa_qd_: "בניית הצעת מחיר", wa_cc_: "הקמת לקוח חדש", wa_cu_: "עדכון פרטי לקוח", wa_wv_: "תיעוד עבודה / שליחת תמונות" };
+    const bv = await Promise.all(Object.keys(BUSY).map((k) => cfgStr(k + phone, "")));
+    let busyKey = m.btn ? "" : Object.keys(BUSY).find((_, i) => String(bv[i]).trim().length > 2) ?? "";
+    /* 3.102: באמצע תהליך — אם זו בקשה חדשה (למשל "תזכיר לי..."), התהליך מושהה ונסגר והבקשה החדשה מטופלת */
+    if (busyKey && text && Array.from(text.trim()).length > 25 && await isNewRequest(text, BUSY[busyKey])) {
+      await cfgSet(busyKey + phone, "");
+      await say(phone, `⏸️ סגרתי את ה${BUSY[busyKey]} שהייתה פתוחה, ועוברים לבקשה החדשה.`);
+      busyKey = "";
+    }
+    const busy = !!busyKey;
     const rtb = String(m.btn ?? "").startsWith("rt:");
     if ((rtb || (!busy && !m.btn)) && await smartRouter(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   }
@@ -3779,6 +3799,15 @@ async function rtDispatch(phone: string, text: string, p: Any): Promise<boolean>
   }
   if (p.intent && p.intent !== "general" && !cl && !qn) { await say(phone, `${RT_INTENTS[p.intent]} — של איזה לקוח? (שם או טלפון)`); await cfgSet("rt_need_" + phone, JSON.stringify({ intent: p.intent, p, text, at: Date.now() })); return true; }
   return false;
+}
+async function isNewRequest(text: string, open: string): Promise<boolean> {
+  if (/^(תזכיר|תזכורת|תשלח ל|תכתוב ל|תודיע ל|תדליק|תכבה|מה השעה|מה מזג)/.test(text.trim())) return true;
+  try {
+    const c = new AbortController(); const tm = setTimeout(() => c.abort(), 6000);
+    const r = await fetch("https://api.anthropic.com/v1/messages", { signal: c.signal, method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: PROOF_MODEL, max_tokens: 5, temperature: 0, system: `נתי נמצא באמצע תהליך בבוט: ${open}. האם ההודעה הבאה שלו ממשיכה/מתקנת/עונה לתהליך הזה (yes), או שזו בקשה חדשה ונפרדת שנזכר בה (no)? ענה רק yes או no.`, messages: [{ role: "user", content: text }] }) });
+    clearTimeout(tm); const j = await r.json(); return String(j?.content?.[0]?.text ?? "").toLowerCase().includes("no");
+  } catch { return false; }
 }
 async function smartRouter(phone: string, text: string, btn: string): Promise<boolean> {
   if (btn.startsWith("rt:")) {
