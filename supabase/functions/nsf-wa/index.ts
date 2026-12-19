@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.103 · 19.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.104 · 19.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.104: נתב עם הקשר שיחה, ברירת מחדל general בלי מילות CRM; "תעדכן אותי" ≠ עדכון לקוח
 //   • 3.103: ?ha=1 / ha-notify — הודעות מ-Home Assistant לנתי (x-ha-key מ-nsf_config ha_notify_key), תבנית כללית מחוץ ל-24 שעות
 //   • 3.102: מילות עצירה (סוגרות כל תהליך), isNewRequest — בקשה חדשה באמצע תהליך סוגרת אותו
 //   • 3.101: smartRouter — סיווג AI לכל הודעה של נתי, הצעת אפשרויות כשלא בטוח, למידה (router_examples, 80 אחרונות)
@@ -211,8 +212,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.103", VER_DATE = "19.12.26";
+const VER = "3.104", VER_DATE = "19.12.26";
 const VER_NEW = [
+  "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
   "⏹️ \"עצור\" / \"ביטול\" / \"שיחה חדשה\" סוגר כל תהליך פתוח; ובאמצע תהליך אפשר פשוט לבקש משהו אחר — הבוט מבין ועובר",
   "🧠 הבוט מבין ניסוח חופשי לגמרי, ואם הוא מתלבט — מציע 2-3 אפשרויות לבחירה, ולומד מהבחירות שלך",
@@ -3658,7 +3660,7 @@ async function workLogFlow(phone: string, text: string, btn: string, m: Any): Pr
 }
 /* 3.95: עדכון פרטי לקוח קיים — "תעדכן לכהן מייל x@y.com", "כתובת חדשה ללוי: הרצל 5 בית שמש" */
 const CU_F: Record<string, string> = { email: "מייל", phone: "טלפון", whatsapp_number: "וואטסאפ", address: "כתובת", city: "עיר", contact_name: "איש קשר", tax_id: "ח.פ / ע.מ", business_type: "סוג עסק" };
-const isClientUpdAsk = (t: string) => /(תעדכן|עדכן|לעדכן|תשנה|שנה|לשנות|תחליף|תוסיף|הוסף).{0,40}(מייל|אימייל|דוא"?ל|כתובת|טלפון|נייד|עיר|איש קשר|ח\.?פ|ע\.?מ|וואטסאפ|סוג עסק)|(^|\s)(מייל|כתובת|טלפון|נייד|וואטסאפ|איש קשר) חדש(ה)? (ל|של)/.test(t) && !/הצע(ת|ה)|תזכ(ורת|יר)|מסך|מודע/.test(t);
+const isClientUpdAsk = (t: string) => !/תעדכן אותי|עדכן אותי|תעדכן לי מה|תחפש|ברשת|באינטרנט/.test(t) && /(תעדכן|עדכן|לעדכן|תשנה|שנה|לשנות|תחליף|תוסיף|הוסף).{0,40}(מייל|אימייל|דוא"?ל|כתובת|טלפון|נייד|עיר|איש קשר|ח\.?פ|ע\.?מ|וואטסאפ|סוג עסק)|(^|\s)(מייל|כתובת|טלפון|נייד|וואטסאפ|איש קשר) חדש(ה)? (ל|של)/.test(t) && !/הצע(ת|ה)|תזכ(ורת|יר)|מסך|מודע/.test(t);
 async function clientUpdFlow(phone: string, text: string, btn: string): Promise<boolean> {
   const key = "wa_cu_" + phone; let st: Any = null; try { st = JSON.parse(await cfgStr(key, "") || "null"); } catch { /* */ }
   if (st && Date.now() - Number(st.at) > 10 * 60e3) { st = null; await cfgSet(key, ""); }
@@ -3723,7 +3725,7 @@ async function clientDocsSend(phone: string, cid: string, want: Any) {
   await say(phone, `📂 *${c?.full_name ?? ""}*${sent ? ` — נשלחו ${sent} עמודי תוכנית` : ""}\n\n${L.join("\n\n")}`);
 }
 /* 3.100: נתב כוונות CRM — כשהניסוח חופשי ("תוציא לי את התוכניות של וייס וההצעה ששלחתי להם") */
-const CRM_HINT = /לקוח|משפחת|הצע|תוכני|שרטוט|כרטיס|ביקור|חוב|חיוב|יומן|משימ|תעד|crm|סי ?אר ?אם|אישור תקינות|שלחתי להם|ששלחתי ל/i;
+const CRM_HINT = /לקוח|משפחת|הצע(ה|ת|ות) (מחיר )?(ל|של|#|\d|ש)|הצעה \d|תוכני(ת|ות) (של|ל)|שרטוט|כרטיס|ביקור|חוב|חיוב|יומן|משימ|(^|\s)(תתעד|תעד|לתעד|תיעוד)(\s|:|$)|crm|סי ?אר ?אם|אישור תקינות|שלחתי להם|ששלחתי ל/i;
 async function crmRouter(phone: string, text: string): Promise<boolean> {
   if (!CRM_HINT.test(text) || !(await crmKey())) return false;
   const tool = { name: "route", description: "ניתוב בקשת CRM", input_schema: { type: "object", properties: {
@@ -3760,7 +3762,7 @@ async function rtLearn(text: string, intent: string) {
   const l = (await rtExamples()).filter((x: Any) => x.t !== text);
   l.unshift({ t: clip(text, 200), i: intent, at: Date.now() }); await cfgSet("router_examples", JSON.stringify(l.slice(0, 80)));
 }
-async function rtClassify(text: string) {
+async function rtClassify(text: string, ctx = "") {
   const ex = (await rtExamples()).slice(0, 40);
   const tool = { name: "route", description: "ניתוב", input_schema: { type: "object", properties: {
     intent: { type: "string", enum: Object.keys(RT_INTENTS) }, sure: { type: "boolean", description: "true אם ברור מה הוא רוצה" },
@@ -3775,7 +3777,9 @@ async function rtClassify(text: string) {
         system: `אתה מבין את הכוונה של נתי — מתקין מערכות אבטחה בשטח, שכותב או מקליט לבוט שלו בניסוח חופשי, קצר, לפעמים לא מדויק (תמלול). המטרה: להבין מה הוא *רוצה שיקרה*, גם בלי מילות מפתח.
 הכוונות: ${Object.entries(RT_INTENTS).map(([k, v]) => k + " = " + v).join("; ")}.
 "תוציא/תביא/תשלח לי/תראה לי את ה... של X" על תוכניות, הצעה ששלחתי, אישור → client_docs. "מה יש/מה המצב אצל X" → client_card. בקשות לתזכורת ("תזכיר לי"), הודעה למישהו אחר, שליטה בבית/מסכים, שאלות ידע — general.
-אם ההודעה יכולה להתאים לשתי כוונות באופן סביר — sure=false ו-alternatives.${ex.length ? "\n\nכך נתי ניסח בעבר ומה הוא התכוון (למד מזה את הסגנון שלו):\n" + ex.map((x: Any) => `«${x.t}» → ${x.i}`).join("\n") : ""}`,
+*המשך שיחה:* אם ההודעה ממשיכה את מה שדיברו עליו בהודעות האחרונות (שאלת המשך, "לא הבנת", "בהמשך ל...", תיקון למה שהבוט ענה, בקשה לחפש/לבדוק/להסביר עוד) — זה general, sure=true. "תעדכן אותי" = תודיע לי, לא עדכון לקוח. "תחפש ברשת/באינטרנט" = general.
+CRM רק כשיש בקשה ברורה לפעולה על לקוח/הצעה/יומן/חיוב של העסק. בספק בין CRM לבין general — general.
+אם ההודעה יכולה להתאים לשתי כוונות CRM באופן סביר — sure=false ו-alternatives.${ctx ? "\n\nההודעות האחרונות בשיחה (מהישנה לחדשה):\n" + ctx : ""}${ex.length ? "\n\nכך נתי ניסח בעבר ומה הוא התכוון (למד מזה את הסגנון שלו):\n" + ex.map((x: Any) => `«${x.t}» → ${x.i}`).join("\n") : ""}`,
         messages: [{ role: "user", content: text }] }) });
     const j = await r.json(); return (j.content ?? []).find((x: Any) => x.type === "tool_use")?.input ?? null;
   } catch { return null; } finally { clearTimeout(tm); }
@@ -3822,7 +3826,12 @@ async function smartRouter(phone: string, text: string, btn: string): Promise<bo
   /* תשובה לשאלה "של איזה לקוח?" */
   try { const nd = JSON.parse(await cfgStr("rt_need_" + phone, "") || "null"); if (nd && Date.now() - nd.at < 10 * 60e3 && text.trim()) { await cfgSet("rt_need_" + phone, ""); return await rtDispatch(phone, nd.text, { ...nd.p, client: text.trim() }); } } catch { /* */ }
   if (!text.trim() || !(await crmKey())) return false;
-  const p = await rtClassify(text); if (!p) return false;
+  const hist = await db(`wa_log?phone=eq.${enc(phone)}&select=dir,body&order=id.desc&limit=6`).catch(() => []);
+  const ctx = (hist as Any[]).slice(1).reverse().map((r: Any) => `${r.dir === "in" ? "נתי" : "הבוט"}: ${clip(String(r.body ?? "").replace(/\s+/g, " "), 200)}`).join("\n");
+  const p = await rtClassify(text, ctx); if (!p) return false;
+  /* 3.104: בלי מילים של CRM — לא מתלבטים ולא מנחשים CRM; ממשיכים כשיחה רגילה */
+  if (p.intent !== "general" && !CRM_HINT.test(text) && !/^(תתעד|תעד|תקים|תעדכן ל|משימה|תקבע)/.test(text.trim())) return false;
+  if (p.sure === false && !CRM_HINT.test(text)) return false;
   if (p.sure !== false || !(p.alternatives ?? []).length) {
     if (p.intent === "general") return false;
     const ok = await rtDispatch(phone, text, p); if (ok) await rtLearn(text, p.intent).catch(() => {}); return ok;
