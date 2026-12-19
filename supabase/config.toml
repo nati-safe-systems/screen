@@ -3,3 +3,6 @@ project_id = "cxtrrejclkhqhkqbicmz"
 
 [functions.nsf-wa]
 verify_jwt = false
+
+[functions.ha-notify]
+verify_jwt = false

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.22 · 17.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.23 · 19.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.22 · 17.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.23 · 19.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.22 · 17.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.23 · 19.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.22 · 17.12.26";
+const UI_VER = "v1.23 · 19.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -469,6 +469,12 @@ function settings() {
     <div class="tiny" style="margin-top:4px">ביטול הודעה: אותה כתובת + <span dir="ltr">&amp;p=cancel</span> בסוף.</div>
     <label class="f">📋 הקשות אחרונות של גבאים</label>
     <div class="tiny">${(S.gabbai?.hits || []).length ? S.gabbai.hits.map((h) => { const R = { ok: "✅ הוצג במסך", not_gabbai: "⛔ המספר לא רשום כגבאי — לא הוצג", multi: "⚠️ רשום בכמה בתי כנסת — לא הוצג", no_site_key: "⚠️ לבית הכנסת אין קוד שלט", room_err: "⚠️ אין חדר כזה / שגיאה", key: "🔑 מפתח שגוי בקישור", bad: "❓ חסר מספר או חדר" }; return `<div style="padding:4px 0;border-bottom:1px solid #eee">${new Date(h.at).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${esc(h.name || "")} <span dir="ltr">${esc(String(h.caller || ""))}</span> · ${h.site ? esc(h.site) + " · " : ""}חדר ${esc(String(h.room || ""))}${h.cancel ? " (ביטול)" : ""} · ${R[h.reason] || esc(String(h.reason || ""))}</div>`; }).join("") : "עוד לא היו הקשות."}</div>
+  </div>
+  <div class="card"><h3>🏠 Home Assistant → וואטסאפ</h3>
+    <div class="mut">HA שולח לך הודעות דרך הבוט (רק למספרי המנהל). POST עם הכותרת <span dir="ltr">x-ha-key</span> וגוף <span dir="ltr">{"to":"972527171280","text":"..."}</span>.</div>
+    <label class="f">כתובת</label><div class="row"><input type="text" readonly dir="ltr" class="grow" value="${esc(S.ha?.url || "")}"><button class="btn sec sm" onclick="navigator.clipboard.writeText(this.previousElementSibling.value);toast('הועתק')">העתק</button></div>
+    <label class="f">מפתח (x-ha-key)</label><div class="row"><input type="password" readonly dir="ltr" class="grow" id="haKey" value="${esc(S.ha?.key || "")}"><button class="btn sec sm" onclick="const i=$('#haKey');i.type=i.type==='password'?'text':'password'">👁️</button><button class="btn sec sm" onclick="navigator.clipboard.writeText($('#haKey').value);toast('הועתק')">העתק</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn sec sm" onclick="if(confirm('ליצור מפתח חדש? המפתח הישן יפסיק לעבוד ב-HA.'))act('ha_key_new',{},'נוצר מפתח חדש')">🔄 מפתח חדש</button></div>
   </div>
   <div class="card"><h3>🎙️ הקלטה לנתב השיחות</h3>
     <div class="mut">כותבים את הנוסח, בוחרים קול — ומקבלים הקלטה מקצועית להעלאה למרכזייה. כתוב "סייף" ולא "Safe" כדי שיבטא נכון.</div>

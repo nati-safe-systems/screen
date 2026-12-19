@@ -1,0 +1,19 @@
+# נתי SAFE · פריסה אוטומטית של ha-notify · 19.12.26
+name: Deploy ha-notify
+on:
+  push:
+    paths:
+      - "supabase/functions/ha-notify/**"
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Deploy ha-notify
+        run: supabase functions deploy ha-notify --project-ref cxtrrejclkhqhkqbicmz --no-verify-jwt --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

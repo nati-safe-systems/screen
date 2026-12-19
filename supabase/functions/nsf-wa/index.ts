@@ -1,6 +1,6 @@
 // בס"ד
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.102 · 17.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.103 · 19.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -122,6 +122,7 @@
 //     - שאלון: סוג הנכס פעם אחת → 2–4 שאלות לכל מערכת → מתי מתכננים → עיר → שם → מתי לחזור.
 //     - לפני שליחת הליד: סיכום ללקוח לאישור ("נכון, שלחו לנתי" / "יש תיקון").
 //     - כרטיס ליד: מערכות, פירוט לכל מערכת, לוח זמנים, דירוג חום (🔥 חם / 🙂 פושר / ❄️ קר) והערה לנתי.
+//   • 3.103: ?ha=1 / ha-notify — הודעות מ-Home Assistant לנתי (x-ha-key מ-nsf_config ha_notify_key), תבנית כללית מחוץ ל-24 שעות
 //   • 3.102: מילות עצירה (סוגרות כל תהליך), isNewRequest — בקשה חדשה באמצע תהליך סוגרת אותו
 //   • 3.101: smartRouter — סיווג AI לכל הודעה של נתי, הצעת אפשרויות כשלא בטוח, למידה (router_examples, 80 אחרונות)
 //   • 3.100: crmRouter (Haiku) לבקשות CRM חופשיות; clientDocs — תוכניות/הצעות/אישורים; הקמת לקוח מחייבת שם
@@ -210,8 +211,9 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.102", VER_DATE = "17.12.26";
+const VER = "3.103", VER_DATE = "19.12.26";
 const VER_NEW = [
+  "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
   "⏹️ \"עצור\" / \"ביטול\" / \"שיחה חדשה\" סוגר כל תהליך פתוח; ובאמצע תהליך אפשר פשוט לבקש משהו אחר — הבוט מבין ועובר",
   "🧠 הבוט מבין ניסוח חופשי לגמרי, ואם הוא מתלבט — מציע 2-3 אפשרויות לבחירה, ולומד מהבחירות שלך",
   "📂 \"תוציא לי את התוכניות של וייס ואת ההצעה ששלחתי להם\" — הבוט שולח את התוכניות (תמונות) והקישורים להצעות",
@@ -4125,7 +4127,7 @@ async function adminApi(b: Any) {
     let terminals: Any[] = []; try { terminals = (await fsTerminals()).map((t: Any) => ({ id: t.id, name: t.name, area: t.area ?? "", online: !!t.online })); } catch { /* */ }
     const remfu = await remFu();
     let callKey = await cfgStr("call_key", ""); if (!callKey.trim()) { callKey = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join(""); await cfgSet("call_key", callKey); }
-    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, wa_sched: await schedList(), router_examples: await rtExamples(), router_intents: RT_INTENTS, phone_perm: await phonePerm(), gabbai: { hits: JSON.parse(await cfgStr("gabbai_hits", "[]") || "[]"), url: SB_URL + "/functions/v1/nsf-wa?gabbai=1&k=" + callKey + "&no=${CALLERID(num)}&r=" }, call: { hits: JSON.parse(await cfgStr("call_hits", "[]") || "[]"), key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, ivr: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey + "&ivr=1&no=${CALLERID(num)}", tpl: (await cfgStr("tpl_call", "")).trim() },
+    return { ok: true, ver: VER, ver_date: VER_DATE, super: SUPER, cfg, wa_sched: await schedList(), ha: { url: SB_URL + "/functions/v1/ha-notify", url2: SB_URL + "/functions/v1/nsf-wa?ha=1", key: ENV("HA_NOTIFY_KEY") || await (async () => { let k = (await cfgStr("ha_notify_key", "")).trim(); if (!k) { k = "ha_" + crypto.randomUUID().replace(/-/g, ""); await cfgSet("ha_notify_key", k); } return k; })() }, router_examples: await rtExamples(), router_intents: RT_INTENTS, phone_perm: await phonePerm(), gabbai: { hits: JSON.parse(await cfgStr("gabbai_hits", "[]") || "[]"), url: SB_URL + "/functions/v1/nsf-wa?gabbai=1&k=" + callKey + "&no=${CALLERID(num)}&r=" }, call: { hits: JSON.parse(await cfgStr("call_hits", "[]") || "[]"), key: callKey, url: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey, ivr: SB_URL + "/functions/v1/nsf-wa?call=1&k=" + callKey + "&ivr=1&no=${CALLERID(num)}", tpl: (await cfgStr("tpl_call", "")).trim() },
       family: await csv("wa_family"), family2: await csv("wa_family2"), ha_users: await csv("ha_users"), vocab: await vocab(),
       perms: await haScreenPerms(), hours: await jcfg("wa_user_hours", {}), fsmap: await fsMap(), last_err: await cfgStr("wa_last_err", ""),
       brain: brainRows, contacts, users, sites, screens, terminals, leads,
@@ -4232,6 +4234,7 @@ async function adminApi(b: Any) {
   }
   if (act === "lead_status") { await db(`wa_leads?id=eq.${enc(String(b.id))}`, "PATCH", { status: String(b.status ?? "new") }, { Prefer: "return=minimal" }); return { ok: true }; }
   /* 3.44: תבנית הודעה לשיחה נכנסת — יצירה ושליחה לאישור WhatsApp, וסטטוס */
+  if (act === "ha_key_new") { const k = "ha_" + crypto.randomUUID().replace(/-/g, ""); await cfgSet("ha_notify_key", k); return { ok: true, key: k }; }
   if (act === "router_del") { const l = await rtExamples(); await cfgSet("router_examples", JSON.stringify(l.filter((x: Any) => x.t !== b.t))); return { ok: true }; }
   if (act === "router_set") { const l = (await rtExamples()).filter((x: Any) => x.t !== b.t); if (b.i && RT_INTENTS[b.i]) l.unshift({ t: clip(String(b.t), 200), i: b.i, at: Date.now() }); await cfgSet("router_examples", JSON.stringify(l.slice(0, 80))); return { ok: true }; }
   if (act === "sched_del") { const l = await schedList(); await cfgSet("wa_sched", JSON.stringify(l.filter((x: Any) => x.id !== b.id))); return { ok: true }; }
@@ -4387,6 +4390,26 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ ok: true, ...r }), { status: 200, headers: CORS });
   }
   /* 3.79: שליחה מה-CRM דרך הבוט (058) — הצעות מחיר, אישורי אזעקה, מסמכים. הרשאה: משתמש מחובר ל-CRM (JWT נבדק מול ה-CRM) */
+  /* 3.103: Home Assistant → וואטסאפ לנתי. POST ?ha=1 (או /functions/v1/ha-notify) · כותרת x-ha-key · {"to","text"} · רק למספרי מנהל-על */
+  if (new URL(req.url).searchParams.get("ha") === "1") {
+    const J = (o: Any, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { ...CORS, "Content-Type": "application/json" } });
+    try {
+      const want = (ENV("HA_NOTIFY_KEY") || await cfgStr("ha_notify_key", "")).trim();
+      if (!want) return J({ ok: false, err: "המפתח עוד לא נוצר — פתח את ממשק הבוט ← הגדרות ← Home Assistant" }, 503);
+      if ((req.headers.get("x-ha-key") ?? "").trim() !== want) return J({ ok: false, err: "מפתח x-ha-key שגוי או חסר" }, 401);
+      if (req.method !== "POST") return J({ ok: false, err: "צריך POST" }, 405);
+      let b: Any = {}; try { b = JSON.parse(await req.text()); } catch { return J({ ok: false, err: "גוף הבקשה צריך להיות JSON: {\"to\":\"972...\",\"text\":\"...\"}" }, 400); }
+      const to = normPhone(String(b.to ?? SUPER[0] ?? "").replace(/\D/g, "").replace(/^00/, ""));
+      const text = String(b.text ?? "").trim();
+      if (!text) return J({ ok: false, err: "חסר text" }, 400);
+      if (!SUPER.includes(to)) return J({ ok: false, err: "מותר לשלוח רק למספרי המנהל (" + SUPER.map((x) => "0" + x.replace(/^972/, "")).join(", ") + ")" }, 403);
+      SID_CAP = [];
+      let how: Any = "";
+      try { how = await reach(to, "🏠 " + clip(text, 3000), await noticeTpl(), await noticeVars("🏠 " + text, "הבית")); } finally { CAPD = SID_CAP ?? []; SID_CAP = null; }
+      if (!how) return J({ ok: false, err: "השליחה נכשלה — אין חלון 24 שעות ואין תבנית מאושרת זמינה" }, 502);
+      return J({ ok: true, mode: how === "free" ? "direct" : "template", msg_id: CAPD[0] ?? null });
+    } catch (e) { return J({ ok: false, err: String((e as Error).message ?? e) }, 500); }
+  }
   /* 3.87: שיחת הוואטסאפ של לקוח + סטטוס מסירה — ל-CRM (אותו אימות JWT כמו crm_send) */
   const CQ = new URL(req.url).searchParams;
   if (CQ.get("crm_log") === "1" || CQ.get("crm_status") === "1") {
