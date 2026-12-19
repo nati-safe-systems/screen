@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.24 · 19.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.25 · 19.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.24 · 19.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.25 · 19.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.24 · 19.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.25 · 19.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.24 · 19.12.26";
+const UI_VER = "v1.25 · 19.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -131,6 +131,8 @@ const LEAD_ST = { new: "חדש", contacted: "דיברנו", quoted: "נשלחה 
 
 const $ = (s) => document.querySelector(s);
 /* 1.24: קישורים לחיצים בתצוגת השיחות + *מודגש* כמו בוואטסאפ */
+/* 1.25: סטטוס מסירה לכל הודעה יוצאת */
+const stIcon = (m) => ({ queued: " · ⏳ בתור", accepted: " · ⏳ בתור", sending: " · ✓ נשלח", sent: " · ✓ נשלח", delivered: " · ✓✓ נמסר", read: " · ✓✓ נקרא 👁", failed: " · ❌ נכשל" })[m.st] || "";
 const linkify = (t) => esc(t).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, '<a href="$1" target="_blank" rel="noopener" dir="ltr" style="word-break:break-all;color:#1a6fd1;text-decoration:underline">$1</a>').replace(/(^|[\s>])\*([^*\n]+)\*(?=[\s<.,!?:]|$)/g, "$1<b>$2</b>");
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ph0 = (p) => p ? "0" + String(p).replace(/^972/, "") : "";
@@ -224,7 +226,7 @@ async function loadChats() {
   if (SUB.thread) { const r = await fetch(`${FN}?chats=thread&key=${encodeURIComponent(KEY)}&phone=${SUB.thread}`).then((x) => x.json()).catch(() => null);
     const b = $("#thr"); if (!b) return; if (!r?.ok) { b.innerHTML = `<div class="empty">❌ ${esc(r?.err || "שגיאה")}</div>`; return; }
     b.innerHTML = `<div class="row" style="margin-bottom:8px"><h3 class="grow" style="margin:0">${esc(r.who?.name || ph0(r.phone))} <span class="tag">${esc(r.who?.kind || "פונה")}</span></h3><a class="btn sm sec" href="https://wa.me/${r.phone}" target="_blank">וואטסאפ</a></div>` +
-      (r.rows || []).map((m) => `<div class="bub ${m.dir}">${linkify(m.body)}<span class="t">${dt(m.created_at)}</span></div>`).join("");
+      (r.rows || []).map((m) => `<div class="bub ${m.dir}">${linkify(m.body)}<span class="t">${dt(m.created_at)}${m.dir === "out" ? stIcon(m) : ""}</span>${m.err ? `<div style="color:var(--bad);font-size:13px;margin-top:4px">❌ לא נמסר: ${esc(m.err)}</div>` : ""}</div>`).join("");
     window.scrollTo(0, document.body.scrollHeight); return; }
   if (!CH) { const d = $("#chD")?.value || 30; const r = await fetch(`${FN}?chats=list&key=${encodeURIComponent(KEY)}&days=${d}`).then((x) => x.json()).catch(() => null); CH = r?.ok ? r.list : []; }
   drawChats();

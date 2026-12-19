@@ -139,6 +139,7 @@
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.105: היומן שומר את הטקסט האמיתי של התבנית שנשלחה; שיחה בממשק מציגה סטטוס מסירה לכל הודעה (נשלח/נמסר/נקרא/נכשל+סיבה)
 //   • 3.87: ל-CRM — ?crm_log=1 (שיחת לקוח), ?crm_status=1 (סטטוס מסירה), crm_send מחזיר msg_id; סטטוס נשמר ב-nsf_config ms_<sid>
 //   • 3.86: wa_users.starts_at/expires_at (מהממשק) מבוצעים ע"י הבוט; board כותב גם ל-sites.ann_per_page/ann_page_sec אם קיימות
 //   • 3.85: op board — כמה קבצים בכל פעם בלוח המודעות (בית כנסת: cfg/site-<id>.json; בניין: pdf_cols/pdf_sec)
@@ -212,7 +213,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.104", VER_DATE = "19.12.26";
+const VER = "3.105", VER_DATE = "19.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -415,7 +416,22 @@ async function sendMedia(to: string, url: string, caption: string) {
 // תבנית מאושרת (Twilio Content) — הדרך היחידה לפנות למי שלא כתב לבוט ב-24 השעות האחרונות
 async function sendTpl(to: string, sid: string, vars: Record<string, string>) {
   const from = "whatsapp:" + (WA_FROM.startsWith("+") ? WA_FROM : "+" + WA_FROM);
-  return !!(await twPost({ From: from, To: "whatsapp:+" + to, ContentSid: sid, ContentVariables: JSON.stringify(vars) }));
+  const ok = !!(await twPost({ From: from, To: "whatsapp:+" + to, ContentSid: sid, ContentVariables: JSON.stringify(vars) }));
+  if (ok) TPL_LAST = await tplText(sid, vars).catch(() => "");
+  return ok;
+}
+/* 3.105: הטקסט האמיתי שהלקוח קיבל בתבנית — כדי שהיומן יציג בדיוק מה נשלח */
+let TPL_LAST = "";
+async function tplText(sid: string, vars: Record<string, string>) {
+  let body = await cfgStr("tplbody_" + sid, "");
+  if (!body) {
+    const r = await fetch(`https://content.twilio.com/v1/Content/${sid}`, { headers: { Authorization: TW_AUTH } }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {}; const t = j?.types ?? {};
+    body = String(t["twilio/text"]?.body ?? t["twilio/quick-reply"]?.body ?? t["twilio/call-to-action"]?.body ?? t["twilio/card"]?.title ?? Object.values(t).map((x: Any) => x?.body).find(Boolean) ?? "");
+    if (body) await cfgSet("tplbody_" + sid, body).catch(() => {});
+  }
+  if (!body) return "";
+  return "📋 [תבנית] " + body.replace(/\{\{(\d+)\}\}/g, (_m, n) => vars[n] ?? "");
 }
 // האם הנמען כתב לבוט ב-24 השעות האחרונות (אז מותר לשלוח לו הודעה חופשית)
 async function inWindow(phone: string) {
@@ -425,8 +441,9 @@ async function inWindow(phone: string) {
 }
 // הודעה יזומה: חופשית אם בחלון 24 שעות, אחרת תבנית (אם הוגדרה). מחזיר "free" / "tpl" / ""
 async function reach(phone: string, text: string, tpl: string, vars: Record<string, string>) {
+  TPL_LAST = "";
   if (await inWindow(phone)) { await say(phone, text); return "free"; }
-  if (tpl && (await sendTpl(phone, tpl, vars))) { await logMsg(null, phone, null, "out", text); return "tpl"; }
+  if (tpl && (await sendTpl(phone, tpl, vars))) { await logMsg(null, phone, null, "out", TPL_LAST || text); return "tpl"; }
   return "";
 }
 /* 3.16: "מקליד..." — Twilio Typing Indicator (מוצג עד 25 שניות או עד שהתשובה נשלחת) */
@@ -2198,7 +2215,9 @@ async function chatsList(days = 30) {
   return list;
 }
 async function chatThread(phone: string, limit = 400) {
-  const rows = await db(`wa_log?phone=eq.${enc(phone)}&select=dir,body,created_at&order=id.desc&limit=${limit}`).catch(() => []);
+  const rows = await db(`wa_log?phone=eq.${enc(phone)}&select=dir,body,created_at,msg_id&order=id.desc&limit=${limit}`).catch(() => []);
+  const st = await msgStatuses(rows.filter((r: Any) => r.dir === "out" && r.msg_id).map((r: Any) => String(r.msg_id))).catch(() => ({} as Record<string, Any>));
+  for (const r of rows as Any[]) { if (r.msg_id && st[r.msg_id]) { r.st = st[r.msg_id].status; if (st[r.msg_id].err) r.err = st[r.msg_id].err; } delete r.msg_id; }
   return rows.reverse();
 }
 const hm = (iso: string) => new Date(iso).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -4462,7 +4481,7 @@ Deno.serve(async (req) => {
       if (!/^972\d{8,9}$/.test(to)) return J({ ok: false, err: "מספר וואטסאפ לא תקין" });
       const text = clip(String(b.text ?? "").trim(), 3000); const fileUrl = /^https:\/\/[a-z0-9.-]+\.supabase\.co\//i.test(String(b.url ?? "")) ? String(b.url) : "";
       const cap = clip(String(b.file_caption ?? b.title ?? "המסמך"), 200);
-      let mode = "";
+      let mode = ""; TPL_LAST = "";
       WATCH = { owner: SUPER[0], name: String(b.name ?? "").trim() || ("0" + to.replace(/^972/, "")) };   /* 3.82: אישור מסירה / התראה */
       SID_CAP = [];
       try {
@@ -4475,7 +4494,7 @@ Deno.serve(async (req) => {
         const qt = b.quote_id ? await tplApproved("tpl_quote") : "";
         if (qt && (await sendTpl(to, qt, { "1": nm || "לקוח יקר", "2": `${CRM_APP}/?sign=${b.quote_id}` }))) mode = "tpl";
         else { const nt = await noticeTpl(); if (nt && (await sendTpl(to, nt, await noticeVars(text || cap)))) mode = "tpl"; }
-        if (mode) { await logMsg(null, to, null, "out", text || cap); if (fileUrl) await cfgSet("pendoc_" + to, JSON.stringify({ url: fileUrl, cap, at: Date.now() })); }
+        if (mode) { await logMsg(null, to, null, "out", TPL_LAST || text || cap); if (fileUrl) await cfgSet("pendoc_" + to, JSON.stringify({ url: fileUrl, cap, at: Date.now() })); }
       }
       } finally { WATCH = null; CAPD = SID_CAP ?? []; SID_CAP = null; }
       const capd = CAPD;
