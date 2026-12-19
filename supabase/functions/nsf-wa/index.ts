@@ -139,6 +139,7 @@
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.106: מפרט שנשלח כתמונה/PDF באמצע הצעת מחיר (או עם כיתוב "הצעת מחיר ל...") נקרא ונכנס להצעה
 //   • 3.105: היומן שומר את הטקסט האמיתי של התבנית שנשלחה; שיחה בממשק מציגה סטטוס מסירה לכל הודעה (נשלח/נמסר/נקרא/נכשל+סיבה)
 //   • 3.87: ל-CRM — ?crm_log=1 (שיחת לקוח), ?crm_status=1 (סטטוס מסירה), crm_send מחזיר msg_id; סטטוס נשמר ב-nsf_config ms_<sid>
 //   • 3.86: wa_users.starts_at/expires_at (מהממשק) מבוצעים ע"י הבוט; board כותב גם ל-sites.ann_per_page/ann_page_sec אם קיימות
@@ -213,7 +214,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.105", VER_DATE = "19.12.26";
+const VER = "3.106", VER_DATE = "19.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -1072,7 +1073,7 @@ async function agent(text: string, who: Any, file: { url: string; kind: string }
 
 ${HEB_RULES}
 
-${who.isSuper ? `*CRM והצעות מחיר:* לחיפוש לקוח/כרטיס לקוח — "תמצא את הלקוח <שם או טלפון>" / "מה יש אצל <שם>". מהשיחה הזאת עצמה אין לך גישה ל-CRM. לעולם אל תכתוב שרשמת/יצרת/מצאת לקוח או הצעה, ולעולם אל תכתוב שאי אפשר. ענה במשפט אחד: להקמת לקוח — "כתוב או הקלט: *תקים לקוח חדש: שם, טלפון, עיר*"; להצעה — "כתוב או הקלט: *הצעת מחיר ל<שם הלקוח>: <הפריטים>*".
+${who.isSuper ? `*CRM והצעות מחיר:* לחיפוש לקוח/כרטיס לקוח — "תמצא את הלקוח <שם או טלפון>" / "מה יש אצל <שם>". אל תכתוב לנתי שאין לך גישה ל-CRM. לעולם אל תכתוב שרשמת/יצרת/מצאת לקוח או הצעה, ולעולם אל תכתוב שאי אפשר. ענה במשפט אחד: להקמת לקוח — "כתוב או הקלט: *תקים לקוח חדש: שם, טלפון, עיר*"; להצעה — "כתוב או הקלט: *הצעת מחיר ל<שם הלקוח>: <הפריטים>*".
 
 ` : ""}${who.loc ? `*מיקום השולח* (שיתף ${who.loc.ago}): ${who.loc.addr || ""} (${who.loc.lat.toFixed(5)}, ${who.loc.lon.toFixed(5)}). לשאלות "קרוב אליי / באזור שלי / איך מגיעים" — חפש לפי המיקום הזה. אם המיקום ישן (יותר משעתיים) ונראה שהוא לא בבית — שאל בקצרה אם הוא עדיין שם.
 ` : (who.isSuper || who.family || who.family2) ? `אין מיקום משותף. לשאלה שתלויה במיקום — אם לא ברור מההקשר, בקש בקצרה: "שלח לי מיקום (📎 ← מיקום) ואחפש לידך".
@@ -2993,6 +2994,7 @@ async function handle(m: Any, profile: string) {
         await stranger(phone, profile, txt || (isPdf ? (EN ? "(sent a PDF document)" : "(שלח מסמך PDF)") : (EN ? "(sent a photo)" : "(שלח תמונה)")), h0, sess, { bytes: f.bytes, mime: f.mime });
         return;
       }
+      LAST_FILE = { bytes: f.bytes, mime: f.mime };
       file = { url: await upload(phone, f.bytes, f.mime), kind: f.mime.includes("pdf") ? "pdf" : "image" };
     }
     // 3.6: קובץ שנשלח קודם (למשל הבוט שאל "לאיזה מסך?") — נשמר 30 דקות
@@ -3033,6 +3035,15 @@ async function handle(m: Any, profile: string) {
   if (who.isSuper && !file && (text || m.btn) && await clientLookup(phone, text || "", String(m.btn ?? "")).catch(async (e) => { await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) return;
   if (who.isSuper && !file && (text || m.btn) && await clientFlow(phone, text || "", String(m.btn ?? ""))) return;
   if (who.isSuper && !file && (text || m.btn) && await quoteFlow(phone, text || "", String(m.btn ?? ""), sess)) return;
+  /* 3.106: מפרט כקובץ (תמונה / PDF) באמצע הצעת מחיר, או עם כיתוב "הצעת מחיר ל..." — קוראים את הקובץ ובונים ממנו את ההצעה */
+  if (who.isSuper && file && LAST_FILE && !m.btn && ((await qdLoad(phone)) || (text && /הצע/.test(text) && await isQuoteIntent(text)))) {
+    try {
+      await typing();
+      const spec = await specFromFile(LAST_FILE.bytes, LAST_FILE.mime, text || "");
+      if (spec) { await say(phone, "📄 קראתי את המפרט:\n" + clip(spec, 1500)); if (await quoteFlow(phone, (text ? text + "\n" : "") + spec, "", sess, true)) return; }
+      else { await say(phone, "⚠️ לא הצלחתי לקרוא פריטים מהקובץ. כתוב או הקלט את הפריטים והכמויות."); return; }
+    } catch (e) { await say(phone, "❌ " + String((e as Error).message ?? e)); return; }
+  }
 
   if (pick?.k === "luach") text = "מה זמני היום והלוח העברי להיום?";
   if (pick?.k === "quote") text = EN ? "I'd like a price quote" : "אני רוצה הצעת מחיר";
@@ -4011,6 +4022,19 @@ async function quoteStatusFlow(phone: string, text: string, btn: string): Promis
   }
   return false;
 }
+/* 3.106: קריאת מפרט מקובץ → רשימת פריטים וכמויות בטקסט, שמסלול ההצעה מבין */
+let LAST_FILE: { bytes: Uint8Array; mime: string } | null = null;
+async function specFromFile(bytes: Uint8Array, mime: string, caption: string): Promise<string> {
+  const part = /pdf/i.test(mime) ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: b64(bytes) } }
+    : { type: "image", source: { type: "base64", media_type: mime.split(";")[0], data: b64(bytes) } };
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 1200, temperature: 0,
+      system: "נתי, מתקין מערכות אבטחה ובית חכם, שלח מפרט/תוכנית/רשימה לבניית הצעת מחיר ללקוח. הוצא ממנו את הפריטים לרשימה בעברית: שורה לכל סוג פריט בפורמט 'כמות × פריט' (למשל '7 × מצלמת IP', '1 × מקליט NVR 8 ערוצים', '1 × דיסק קשיח'). אם יש דגם/יצרן — כתוב אותו. אחרי הרשימה, שורה אחת 'הערות:' עם מיקומי ההתקנה ודרישות מיוחדות בקיצור. בלי מחירים שלא מופיעים בקובץ, בלי הקדמה ובלי סיכום. אם אין בקובץ שום פריט — החזר רק NONE.",
+      messages: [{ role: "user", content: [part, { type: "text", text: caption ? "כיתוב של נתי: " + caption : "המפרט:" }] }] }) });
+  const j = await r.json().catch(() => ({}));
+  const t = String(j?.content?.[0]?.text ?? "").trim();
+  return !t || /^NONE$/i.test(t) ? "" : t;
+}
 async function isQuoteIntent(text: string): Promise<boolean> {
   const t = text.trim();
   if (/^(תכין|תבנה|תעשה|תפתח|צור|הכן|בנה|תיצור)?\s*(לי\s+)?הצעת מחיר (חדשה )?ל(?!י(\s|$)|נו(\s|$))/.test(t) && !/תזכ(ורת|יר)|שישלח|שתשלח|שישלחו|לבקש|תבקש|מספק/.test(t)) return true;
@@ -4041,14 +4065,15 @@ async function isQuoteContinuation(text: string, qd: Any): Promise<boolean> {
     const j = await r.json(); return String(j?.content?.[0]?.text ?? "").toLowerCase().includes("yes");
   } catch { return true; }
 }
-async function quoteFlow(phone: string, text: string, btn: string, _sess: Any): Promise<boolean> {
+async function quoteFlow(phone: string, text: string, btn: string, _sess: Any, fromFile = false): Promise<boolean> {
   let qd: Any = await qdLoad(phone);
   /* 3.50: טריגר רחב — כל אזכור של הצעה/הצעת מחיר אצל מנהל-העל */
   let trigger = /הצע(ת|ות)? ?מחיר|(^|[\s,.])(ה|ל|ב)?הצע(ה|ות)([\s,.:]|$)|quote/i.test(text);
   /* 3.90: "הצעת מחיר" בטקסט ≠ בקשה לבנות הצעה ללקוח. תזכורת, בקשה מספק, הודעה למישהו — לא נכנסים למסלול ההצעה */
-  if (!qd && trigger && !btn) trigger = await isQuoteIntent(text);
+  if (!qd && trigger && !btn && !fromFile) trigger = await isQuoteIntent(text);
+  if (fromFile && !qd) trigger = true;
   /* 3.91: הצעה פתוחה לא "חוטפת" בקשה חדשה ונפרדת (תזכורת, הודעה, חיפוש לקוח...) */
-  if (qd && !btn && text.trim() && !(await isQuoteContinuation(text, qd))) { if (!qd.quote_id) await qdClear(phone); return false; }
+  if (qd && !btn && !fromFile && text.trim() && !(await isQuoteContinuation(text, qd))) { if (!qd.quote_id) await qdClear(phone); return false; }
   if (!qd && !trigger && !/^q[spcn]:/.test(btn)) return false;
   if (!(await crmKey())) { await say(phone, "❌ ה-CRM לא מחובר לבוט (חסר הסוד CRM_KEY בפרויקט המסכים)."); return true; }
   if (!qd || (trigger && qd.quote_id && !btn && /הצעה חדשה|הצעת מחיר ל/.test(text))) qd = { client: null, newClient: null, items: [], ask: [], quote_id: null, quote_number: null };
