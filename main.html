@@ -3178,7 +3178,8 @@ setInterval(function(){ if(!PARASHA) fetchParasha(); }, 20000);   /* 4.66: אם 
       for(var q=0;q<all.length;q++){
         var e=all[q];
         if(e.children.length || (e.textContent||"").trim()) continue;
-        if(KEEP.test(e.id||"") || KEEPC.test(e.className||"")) continue;
+        /* 4.73: אלמנט עם id ממולא מאוחר יותר (תאריך עברי וכו׳) — לא מסירים */
+        if(e.id || KEEP.test(e.id||"") || KEEPC.test(e.className||"")) continue;
         e.remove();
       }
       return;
@@ -5200,7 +5201,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.72 · 16.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.73 · 20.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
