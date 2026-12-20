@@ -139,6 +139,7 @@
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.107: שליחות מתוזמנות של ה-CRM (scheduled_sends) — כל דקה, תפיסה אטומית, מייל דרך ה-CRM, וואטסאפ אמיתי + התראה לנתי
 //   • 3.106: מפרט שנשלח כתמונה/PDF באמצע הצעת מחיר (או עם כיתוב "הצעת מחיר ל...") נקרא ונכנס להצעה
 //   • 3.105: היומן שומר את הטקסט האמיתי של התבנית שנשלחה; שיחה בממשק מציגה סטטוס מסירה לכל הודעה (נשלח/נמסר/נקרא/נכשל+סיבה)
 //   • 3.87: ל-CRM — ?crm_log=1 (שיחת לקוח), ?crm_status=1 (סטטוס מסירה), crm_send מחזיר msg_id; סטטוס נשמר ב-nsf_config ms_<sid>
@@ -214,7 +215,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.106", VER_DATE = "19.12.26";
+const VER = "3.107", VER_DATE = "19.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -3326,6 +3327,82 @@ async function runCrmCalls() {
    מצב בשיחה: sess.qd = { client, newClient, items[], ask[], quote_id, quote_number, at }
    =================================================================== */
 const CRM_APP = "https://powertech-crm.vercel.app";
+/* 3.107: שליחות מתוזמנות של ה-CRM (scheduled_sends) — הבוט מעבד אותן כל דקה במקום הקרון היומי של Vercel.
+   תפיסה אטומית (pending→sending) כדי שלא יישלח פעמיים; מייל דרך ה-CRM (Resend), וואטסאפ אמיתי מהבוט. */
+const SS_KIND: Record<string, string> = { quote: "הצעת מחיר", po: "הזמנת רכש", plan: "תוכנית", certificate: "תעודה", doc: "מסמך" };
+async function ssPatch(id: string, body: Record<string, unknown>, cond = "") {
+  return await crm(`scheduled_sends?id=eq.${enc(id)}${cond}`, "PATCH", body, "return=representation");
+}
+async function ssClaim(it: Any): Promise<boolean> {
+  try { const r = await ssPatch(it.id, { status: "sending", locked_at: new Date().toISOString() }, "&status=eq.pending"); if (Array.isArray(r) && r.length) { await cfgSet("ss_" + it.id, String(Date.now())); return true; } return false; }
+  catch (e) {
+    const m = String((e as Error).message ?? e);
+    if (/locked_at/.test(m)) { const r = await ssPatch(it.id, { status: "sending" }, "&status=eq.pending"); if (Array.isArray(r) && r.length) { await cfgSet("ss_" + it.id, String(Date.now())); return true; } return false; }
+    throw e;
+  }
+}
+async function ssEmail(id: string): Promise<string> {
+  const key = await crmKey();
+  const r = await fetch(`${CRM_APP}/api/cron-messages?source=bot_email`, { method: "POST", headers: { "Content-Type": "application/json", "x-crm-key": key }, body: JSON.stringify({ id }) }).catch((e) => { throw new Error("המייל: " + String(e)); });
+  const j = await r.json().catch(() => ({}));
+  if (!j?.ok) throw new Error("המייל לא נשלח: " + (j?.error || ("HTTP " + r.status)));
+  return "email";
+}
+async function ssWhatsapp(it: Any): Promise<string> {
+  const to = normPhone(String(it.whatsapp_phone).replace(/\D/g, "").replace(/^00/, ""));
+  if (!/^972\d{8,9}$/.test(to)) throw new Error("מספר וואטסאפ לא תקין: " + it.whatsapp_phone);
+  const text = clip(String(it.whatsapp_text).trim(), 3000);
+  const fileUrl = /^https:\/\/[a-z0-9.-]+\.supabase\.co\//i.test(String(it.pdf_path ?? "")) && /\.pdf(\?|$)/i.test(String(it.pdf_path)) ? String(it.pdf_path) : "";
+  const cap = clip(String(it.pdf_filename || it.subject || "המסמך").replace(/\.pdf$/i, ""), 200);
+  const nm = String(it.to_name ?? "").trim();
+  WATCH = { owner: SUPER[0], name: nm || ("0" + to.replace(/^972/, "")) }; TPL_LAST = "";
+  try {
+    if (await inWindow(to)) {
+      await say(to, text);
+      if (fileUrl) await sendMedia(to, fileUrl, "📄 " + cap).catch(() => {});
+      return "free";
+    }
+    let ok = false;
+    const qt = it.kind === "quote" && it.ref_id ? await tplApproved("tpl_quote") : "";
+    if (qt) ok = await sendTpl(to, qt, { "1": nm || "לקוח יקר", "2": `${CRM_APP}/?sign=${it.ref_id}` });
+    if (!ok) { const nt = await noticeTpl(); if (nt) ok = await sendTpl(to, nt, await noticeVars(text)); }
+    if (!ok) throw new Error("אין תבנית מאושרת לשליחה למי שלא כתב לבוט ב-24 השעות האחרונות");
+    await logMsg(null, to, null, "out", TPL_LAST || text);
+    if (fileUrl) await cfgSet("pendoc_" + to, JSON.stringify({ url: fileUrl, cap, at: Date.now() }));
+    return "tpl";
+  } finally { WATCH = null; }
+}
+async function runCrmScheduled() {
+  if (!(await crmKey())) return 0;
+  /* תקועים ב-sending יותר מ-10 דקות → חוזרים ל-pending */
+  const stuck = await crm(`scheduled_sends?status=eq.sending&select=id&limit=20`).catch(() => []);
+  for (const x of stuck ?? []) { const t = Number(await cfgStr("ss_" + x.id, "0")); if (t && Date.now() - t > 10 * 6e4) { await ssPatch(x.id, { status: "pending" }, "&status=eq.sending").catch(() => {}); await cfgSet("ss_" + x.id, ""); } else if (!t) await cfgSet("ss_" + x.id, String(Date.now())); }
+  const due = await crm(`scheduled_sends?status=eq.pending&send_at=lte.${enc(new Date().toISOString())}&select=*&order=send_at.asc&limit=50`).catch((e) => { console.error("ss", e); return []; });
+  let n = 0;
+  for (const it of due ?? []) {
+    if (!(await ssClaim(it).catch((e) => { console.error("ss claim", e); return false; }))) continue;
+    const done: string[] = []; let err = "";
+    try {
+      if (it.to_email) done.push(await ssEmail(String(it.id)));
+      if (it.whatsapp_phone && it.whatsapp_text) done.push("wa:" + await ssWhatsapp(it));
+      if (!done.length) throw new Error("אין לא מייל ולא וואטסאפ ברשומה");
+    } catch (e) { err = String((e as Error).message ?? e); }
+    const what = `${SS_KIND[it.kind] ?? "מסמך"}${it.subject ? " · " + clip(String(it.subject), 60) : ""} → ${it.to_name || it.to_email || ("0" + String(it.whatsapp_phone ?? "").replace(/^972/, ""))}`;
+    if (!err || done.length) {
+      await ssPatch(it.id, { status: "sent", sent_at: new Date().toISOString(), ...(err ? { error: "חלקי: " + err } : {}) }).catch((e) => console.error("ss sent", e));
+      if (it.kind === "quote" && it.ref_id) await crm(`quotes?id=eq.${enc(it.ref_id)}&status=eq.draft`, "PATCH", { status: "sent", updated_at: new Date().toISOString() }, "return=minimal").catch(() => {});
+      n++;
+      const how = done.map((d) => d === "email" ? "מייל" : "וואטסאפ" + (d.endsWith("tpl") ? " (תבנית)" : "")).join(" + ");
+      for (const s of ALERT) await reach(s, `✅ נשלח בתזמון: ${what}\nב${how}${err ? "\n⚠️ חלק נכשל: " + err : ""}`, await noticeTpl(), await noticeVars(`נשלח בתזמון: ${what}`)).catch(() => {});
+    } else {
+      await ssPatch(it.id, { status: "failed", error: clip(err, 500) }).catch((e) => console.error("ss failed", e));
+      for (const s of ALERT) await reach(s, `❌ שליחה מתוזמנת נכשלה: ${what}\nהסיבה: ${err}\nאפשר לשלוח שוב מה-CRM.`, await noticeTpl(), await noticeVars(`שליחה מתוזמנת נכשלה: ${what} · ${err}`)).catch(() => {});
+    }
+    await cfgSet("ss_" + it.id, "");
+  }
+  if (due?.length) await cfgSet("ss_last", JSON.stringify({ at: new Date().toISOString(), due: due.length, sent: n }));
+  return n;
+}
 async function crm(path: string, method = "GET", body?: unknown, prefer = "") {
   const key = await crmKey(); if (!key) throw new Error("ה-CRM לא מחובר (חסר הסוד CRM_KEY)");
   const h: Record<string, string> = key.startsWith("sb_") ? { apikey: key } : { apikey: key, Authorization: "Bearer " + key };
@@ -4553,6 +4630,7 @@ Deno.serve(async (req) => {
     await dailySummary().catch((e) => console.error("daily", e));
     await runScreenWatch().catch((e) => console.error("screenwatch", e));
     await runCrmCalls().catch((e) => console.error("crmcalls", e));
+    await runCrmScheduled().catch((e) => console.error("crmsched", e));   /* 3.107 */
     if (new Date().getMinutes() % 5 === 0) await runTutSeed().catch((e) => console.error("tutseed", e));
     if (new Date().getMinutes() % 20 === 0) await runTplWatch().catch((e) => console.error("tplwatch", e));
     if (ilNow().getMinutes() < 10) await balanceWatch().catch((e) => console.error("balwatch", e));
