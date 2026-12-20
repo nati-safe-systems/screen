@@ -1,6 +1,7 @@
 // בס"ד
+import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.104 · 19.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.108 · 20.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -139,6 +140,7 @@
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.108: "מתי נגמר הצום" בצומות הקלים = שקיעה מוצגת (מנוע המסכים) + 28 דק', כמו במסכים; ט' באב ויוה"כ ללא שינוי
 //   • 3.107: שליחות מתוזמנות של ה-CRM (scheduled_sends) — כל דקה, תפיסה אטומית, מייל דרך ה-CRM, וואטסאפ אמיתי + התראה לנתי
 //   • 3.106: מפרט שנשלח כתמונה/PDF באמצע הצעת מחיר (או עם כיתוב "הצעת מחיר ל...") נקרא ונכנס להצעה
 //   • 3.105: היומן שומר את הטקסט האמיתי של התבנית שנשלחה; שיחה בממשק מציגה סטטוס מסירה לכל הודעה (נשלח/נמסר/נקרא/נכשל+סיבה)
@@ -215,7 +217,7 @@
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.107", VER_DATE = "19.12.26";
+const VER = "3.108", VER_DATE = "20.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -658,6 +660,15 @@ function dLabel(s?: string) {
 /* ---------------- לוח עברי וזמנים (Hebcal) ---------------- */
 // זמני שבת, פרשה, ראש חודש, מולד, שבת מברכים, חגים וצומות — ל-3 שבועות קדימה,
 // וזמני היום (הנץ, סוף זמן ק"ש, שקיעה...) להיום ולמחר, לפי מיקום בית הכנסת.
+function minorFastEnd(day: string, site: Any, lat: number, lng: number, tz: string): string {
+  try {
+    const NZ = (globalThis as Any).NatiZmanim; if (!NZ) return "";
+    const Z = NZ.getZmanim(new Date(day + "T10:00:00Z"), { lat, lng, elevation: Number(site?.elevation) || 0, candleMinutes: Number(site?.candle_offset) || 40, timeZone: tz });
+    if (Z?.shkia == null) return "";
+    const m = Math.floor(Z.shkia) + 28;
+    return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  } catch { return ""; }
+}
 async function calendar(site: Any) {
   const lat = Number(site?.lat), lng = Number(site?.lng);
   if (!isFinite(lat) || !isFinite(lng) || (!lat && !lng)) return "";
@@ -673,9 +684,19 @@ async function calendar(site: Any) {
   ]);
   const hm = (d: string) => (d && d.includes("T") ? d.slice(11, 16) : "");
   const lines: string[] = [];
+  /* 3.108: סיום הצומות הקלים (גדליה, י' בטבת, תענית אסתר, י"ז בתמוז) = השקיעה המוצגת במסך (דקות שלמות) + 28 דק' — כמו במסכים.
+     תשעה באב ויום כיפור — ללא שינוי. */
+  const fastByDay: Record<string, { en: string; he: string }> = {};
+  for (const it of ev?.items ?? []) if (it.subcat === "fast" || /^(Tzom|Asara|Ta'anit|Tish'a|Yom Kippur)/i.test(String(it.title))) fastByDay[String(it.date ?? "").slice(0, 10)] = { en: String(it.title), he: String(it.hebrew || it.title) };
+  const fastEnds: string[] = [];
   for (const it of ev?.items ?? []) {
     const d = String(it.date ?? "").slice(0, 10);
-    lines.push(`${d} (יום ${DOW[new Date(d + "T12:00:00").getDay()]}) | ${it.hebrew || it.title}${hm(it.date) ? " | " + hm(it.date) : ""}${it.memo && /molad|מולד/i.test(it.title + it.hebrew) ? " | " + it.memo : ""}`);
+    let tm = hm(it.date);
+    const f = fastByDay[d];
+    if (/^Fast ends/i.test(String(it.title)) && f && !/Tish|Kippur/i.test(f.en)) {
+      const me = minorFastEnd(d, site, lat, lng, tz); if (me) { tm = me; fastEnds.push(`${d} · ${f.he}: סיום הצום ${me}`); }
+    }
+    lines.push(`${d} (יום ${DOW[new Date(d + "T12:00:00").getDay()]}) | ${it.hebrew || it.title}${tm ? " | " + tm : ""}${it.memo && /molad|מולד/i.test(it.title + it.hebrew) ? " | " + it.memo : ""}`);
   }
   const Z: Record<string, string> = { alotHaShachar: "עלות השחר", misheyakir: "משיכיר", sunrise: "הנץ החמה", sofZmanShmaMGA: "סוף זמן ק״ש מג״א",
     sofZmanShma: "סוף זמן ק״ש גר״א", sofZmanTfilla: "סוף זמן תפילה גר״א", chatzot: "חצות", minchaGedola: "מנחה גדולה", minchaKetana: "מנחה קטנה",
@@ -686,7 +707,8 @@ async function calendar(site: Any) {
     if (typeof v === "string") zl.push(`${name}: ${hm(v)}`);
     else zl.push(`${name}: ${Object.entries(v).map(([d, t]) => `${d === start ? "היום" : "מחר"} ${hm(String(t))}`).join(", ")}`);
   }
-  return (lines.length ? "לוח עברי (תאריך | אירוע | שעה):\n" + lines.join("\n") : "") + (zl.length ? "\n\nזמני היום (היום / מחר):\n" + zl.join("\n") : "");
+  return (lines.length ? "לוח עברי (תאריך | אירוע | שעה):\n" + lines.join("\n") : "") + (zl.length ? "\n\nזמני היום (היום / מחר):\n" + zl.join("\n") : "") +
+    (fastEnds.length ? "\n\n⚠️ סיום צום קל (כמו במסכים: שקיעה + 28 דק') — כשנשאלים מתי נגמר הצום, ענה רק לפי זה ולא לפי צאת הכוכבים:\n" + fastEnds.join("\n") : "");
 }
 
 
@@ -901,7 +923,7 @@ async function screenContext(id: string) {
   if (!row) throw new Error("המסך לא נמצא");
   const sch = jparse(row.schedules);
   const users = await db(`wa_users?screen_id=eq.${enc(id)}&select=phone,name,role,active`).catch(() => []);
-  const site = { lat: row.lat ?? row.latitude ?? 31.7469, lng: row.lng ?? row.lon ?? row.longitude ?? 34.9881, candle_offset: row.candle_offset ?? 20 };
+  const site = { lat: row.lat ?? row.latitude ?? 31.75, lng: row.lng ?? row.lon ?? row.longitude ?? 34.975, elevation: row.elevation ?? (row.lat || row.latitude ? 0 : 214), candle_offset: row.candle_offset ?? 20 };
   const cal = await calendar(site).catch(() => "");
   return { row, sch, users, cal, name: row.building_name || id };
 }
@@ -1063,7 +1085,7 @@ async function agent(text: string, who: Any, file: { url: string; kind: string }
     if (cur?.kind === "site") { C = await context(cur.id); data = siteData(C, who, cur); }
     else if (cur?.kind === "screen") { S = await screenContext(cur.id); data = screenData(S, cur); }
     // לוח עברי כללי — תמיד זמין, גם בלי יעד (ברירת מחדל: בית שמש)
-    const gcal = (C?.cal || S?.cal) ? "" : await calendar({ lat: 31.7469, lng: 34.9881, candle_offset: 30 }).catch(() => "");
+    const gcal = (C?.cal || S?.cal) ? "" : await calendar({ lat: 31.75, lng: 34.975, elevation: 214, candle_offset: 30 }).catch(() => "");
     const scopes = ["all", who.isSuper ? "super" : "", cur ? cur.key : "", cur?.kind === "site" ? "synagogues" : cur?.kind === "screen" ? "buildings" : ""].filter(Boolean);
     const know = await brain(scopes);
     const aud = cur ? (await audioScreens(cur)).map((x: Any) => { const d = dcParse(x.display_config); return `${x.building_name || x.screen_id}${x.purpose ? " (" + x.purpose + ")" : ""}: מוזיקה ${d.audio_enabled ? "פועלת" : "כבויה"} · עוצמה ${d.audio_volume ?? 40}%`; }).join("\n") : "";
