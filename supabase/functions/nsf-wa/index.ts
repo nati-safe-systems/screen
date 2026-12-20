@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.109 · 20.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.110 · 20.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.110: מעקב שיחות מורשים — דוח מלא לנתי בסוף כל שיחה (סיכום, מה בוצע בפועל, תמליל), עד mon_until
 //   • 3.109: העלאת מודעה למסכי בניינים — תהליך מסודר: תוכן → מה מוצג עכשיו + אפשרויות → בניינים → עד מתי → אישור; בלי "דיווח פנייה" לנתי מכל הודעה
 //   • 3.108: "מתי נגמר הצום" בצומות הקלים = שקיעה מוצגת (מנוע המסכים) + 28 דק', כמו במסכים; ט' באב ויוה"כ ללא שינוי
 //   • 3.107: שליחות מתוזמנות של ה-CRM (scheduled_sends) — כל דקה, תפיסה אטומית, מייל דרך ה-CRM, וואטסאפ אמיתי + התראה לנתי
@@ -218,7 +219,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.109", VER_DATE = "20.12.26";
+const VER = "3.110", VER_DATE = "20.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -3399,6 +3400,57 @@ async function ssWhatsapp(it: Any): Promise<string> {
     return "tpl";
   } finally { WATCH = null; }
 }
+/* 3.110: מעקב שיחות מורשים (בתי כנסת + בניינים) — בסוף כל שיחה (15 דק' שקט) נתי מקבל דוח מלא:
+   מי, מה ביקש, מה הבוט ענה, מה בוצע בפועל במסכים (מיומן הפעולות), ותמליל מלא. פעיל עד mon_until (נקבע בממשק). */
+async function runMonitor() {
+  let until = (await cfgStr("mon_until", "")).trim();
+  if (!until && !(await cfgStr("mon_seeded", ""))) { const d = new Date(Date.now() + 90 * 864e5); until = iso(d); await cfgSet("mon_until", until); await cfgSet("mon_seeded", "1"); }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(until) || iso(ilNow()) > until) return;
+  const us = await db("wa_users?active=eq.true&select=phone,name,role,site_id,screen_id").catch(() => []);
+  const phones = [...new Set((us as Any[]).map((u) => String(u.phone)).filter((p) => p && !SUPER.includes(p) && !ALERT.includes(p)))];
+  if (!phones.length) return;
+  let cur = Number(await cfgStr("mon_cursor", "0"));
+  if (!cur) { const last = await db("wa_log?select=id&order=id.desc&limit=1").catch(() => []); cur = Number(last?.[0]?.id ?? 0); await cfgSet("mon_cursor", String(cur)); return; }
+  let q: Record<string, { from: number; last: number }> = {}; try { q = JSON.parse(await cfgStr("mon_q", "{}")) || {}; } catch { /* */ }
+  const rows = await db(`wa_log?id=gt.${cur}&phone=in.(${phones.map(enc).join(",")})&select=id,phone,created_at&order=id.asc&limit=500`).catch(() => []);
+  for (const r of rows as Any[]) { const k = String(r.phone); q[k] = { from: q[k]?.from ?? Number(r.id), last: new Date(r.created_at).getTime() }; cur = Math.max(cur, Number(r.id)); }
+  const top = await db("wa_log?select=id&order=id.desc&limit=1").catch(() => []); cur = Math.max(cur, Number(top?.[0]?.id ?? 0));
+  await cfgSet("mon_cursor", String(cur));
+  for (const [ph, v] of Object.entries(q)) {
+    if (Date.now() - v.last < 15 * 6e4) continue;
+    delete q[ph]; await cfgSet("mon_q", JSON.stringify(q));
+    try { await monReport(ph, v.from, us as Any[]); } catch (e) { console.error("mon", e); }
+  }
+  await cfgSet("mon_q", JSON.stringify(q));
+}
+async function monReport(ph: string, fromId: number, us: Any[]) {
+  const msgs = await db(`wa_log?phone=eq.${enc(ph)}&id=gte.${fromId}&select=dir,body,created_at&order=id.asc&limit=200`).catch(() => []);
+  if (!msgs?.length || !(msgs as Any[]).some((m) => m.dir === "in")) return;   /* רק תזכורות/התראות של הבוט — לא שיחה */
+  const t0 = (msgs as Any[])[0].created_at;
+  const mine = us.filter((u) => String(u.phone) === ph);
+  const name = mine.find((u) => u.name)?.name || "";
+  const [sn, cn] = await Promise.all([
+    mine.some((u) => u.site_id) ? db(`sites?id=in.(${mine.filter((u) => u.site_id).map((u) => enc(String(u.site_id))).join(",")})&select=name`).catch(() => []) : [],
+    mine.some((u) => u.screen_id) ? db(`screens?screen_id=in.(${mine.filter((u) => u.screen_id).map((u) => enc(String(u.screen_id))).join(",")})&select=building_name`).catch(() => []) : []]);
+  const places = [...(sn as Any[]).map((x) => x.name), ...(cn as Any[]).map((x) => x.building_name)].filter(Boolean);
+  const aud = await db(`nsf_audit?phone=eq.${enc(ph)}&at=gte.${enc(new Date(new Date(t0).getTime() - 6e4).toISOString())}&select=at,action,target_name,details&order=at.asc&limit=30`).catch(() => []);
+  const hm = (x: string) => new Date(x).toLocaleTimeString("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
+  const tr = (msgs as Any[]).filter((m) => !/^(האם אתה עדיין כאן|תודה ולהתראות|שלום .{0,20}👋\nכאן נתבוט)/.test(String(m.body))).map((m) => `${m.dir === "in" ? "👤" : "🤖"} ${hm(m.created_at)} ${clip(String(m.body ?? "").trim(), 600)}`).join("\n\n");
+  const acts = (aud as Any[]).map((a) => `• ${hm(a.at)} ${a.action}${a.target_name ? " — " + a.target_name : ""}${a.details ? ": " + clip(String(a.details), 160) : ""}`).join("\n");
+  /* סיכום קצר (Haiku) — רק מתוך התמליל והיומן, בלי ניחושים */
+  let sum = "";
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: PROOF_MODEL, max_tokens: 500, temperature: 0, system: "סכם לנתי (בעל המערכת) שיחה בין מורשה של מסכים לבין הבוט. 3 שורות בדיוק, בעברית, בלי הקדמה:\n🙋 ביקש: ...\n🤖 הבוט: ...\n📺 תוצאה: ... — לפי יומן הפעולות בלבד: אם אין ביומן פעולה מתאימה, כתוב במפורש 'לא בוצע שינוי במסך' (גם אם הבוט כתב 'בוצע'). אם משהו נכשל, נתקע, או שהמורשה נשאר בלי מענה — הוסף שורה רביעית: ⚠️ ...", messages: [{ role: "user", content: `יומן פעולות שבוצעו בפועל:\n${acts || "(אין)"}\n\nתמליל:\n${clip(tr, 9000)}` }] }) });
+    const j = await r.json(); sum = String(j?.content?.[0]?.text ?? "").trim();
+  } catch { /* */ }
+  const head = `📋 *מעקב שיחה — ${name || "0" + ph.replace(/^972/, "")}*${places.length ? "\n🏷️ " + clip(places.join(", "), 200) : ""}\n🕐 ${hm(t0)}–${hm((msgs as Any[]).at(-1).created_at)} · ${(msgs as Any[]).filter((m) => m.dir === "in").length} הודעות ממנו`;
+  const body = `${head}${sum ? "\n\n" + sum : ""}\n\n🛠️ *מה בוצע בפועל במסכים:*\n${acts || "לא בוצע שום שינוי"}\n\n💬 *התמליל המלא:*\n${tr}`;
+  for (const a of SUPER.slice(0, 1)) {
+    if (await inWindow(a)) await send(a, clip(body, 3800)).catch(() => {});
+    else { const nt = await noticeTpl(); if (nt) await sendTpl(a, nt, await noticeVars(`מעקב שיחה: ${name || ph} · ${clip(sum.replace(/\n/g, " · "), 500)}`)).catch(() => {}); }
+  }
+}
 async function runCrmScheduled() {
   if (!(await crmKey())) return 0;
   /* תקועים ב-sending יותר מ-10 דקות → חוזרים ל-pending */
@@ -4496,7 +4548,7 @@ async function quoteFlow(phone: string, text: string, btn: string, _sess: Any, f
 }
 
 /* ---------------- 3.38: ממשק ניהול (bot.html) ---------------- */
-const CFG_KEYS = ["stt_model", "crm_key", "call_enabled", "wa_call_days", "wa_hours", "wa_quiet", "wa_idle_min", "wa_idle_close_min", "wa_offline_min", "wa_balance_alert", "wa_min_cams", "wa_rem_follow", "wa_rem_gap_min", "google_review_url"];
+const CFG_KEYS = ["mon_until", "stt_model", "crm_key", "call_enabled", "wa_call_days", "wa_hours", "wa_quiet", "wa_idle_min", "wa_idle_close_min", "wa_offline_min", "wa_balance_alert", "wa_min_cams", "wa_rem_follow", "wa_rem_gap_min", "google_review_url"];
 const jcfg = async (k: string, d: Any) => { try { const v = JSON.parse(await cfgStr(k, "")); return v ?? d; } catch { return d; } };
 const csv = async (k: string) => (await cfgStr(k, "")).split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
 async function adminAudit(action: string, details: string, name = "") {
@@ -4895,6 +4947,7 @@ Deno.serve(async (req) => {
     await runScreenWatch().catch((e) => console.error("screenwatch", e));
     await runCrmCalls().catch((e) => console.error("crmcalls", e));
     await runCrmScheduled().catch((e) => console.error("crmsched", e));   /* 3.107 */
+    await runMonitor().catch((e) => console.error("monitor", e));   /* 3.110 */
     if (new Date().getMinutes() % 5 === 0) await runTutSeed().catch((e) => console.error("tutseed", e));
     if (new Date().getMinutes() % 20 === 0) await runTplWatch().catch((e) => console.error("tplwatch", e));
     if (ilNow().getMinutes() < 10) await balanceWatch().catch((e) => console.error("balwatch", e));

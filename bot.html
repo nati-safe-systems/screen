@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.25 · 19.12.26 -->
+<!-- בס"ד · נתי SAFE · ממשק ניהול נתבוט · v1.26 · 20.12.26 -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -100,7 +100,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
     <input id="keyIn" type="password" autocomplete="current-password" placeholder="הקוד שלך">
     <button class="btn" style="width:100%;margin-top:12px" onclick="login()">כניסה</button>
     <button class="btn sec inst" style="width:100%;margin-top:8px" onclick="installApp()">📲 התקנה כאפליקציה בטלפון</button>
-    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.25 · 19.12.26</div>
+    <div class="tiny" style="margin-top:12px;text-align:center">ממשק v1.26 · 20.12.26</div>
   </div>
 </div>
 
@@ -108,7 +108,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 <header>
   <div class="top">
     <div class="logo">נ</div>
-    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.25 · 19.12.26</small></div>
+    <div><h1>ניהול נתבוט</h1><small id="verLbl">ממשק v1.26 · 20.12.26</small></div>
     <div class="sp"></div>
     <button class="ib inst" onclick="installApp()">📲 התקנה</button>
     <button class="ib" onclick="reload()" title="רענון">↻</button>
@@ -122,7 +122,7 @@ details summary{cursor:pointer;font-weight:700;color:var(--acc)}
 
 <script>
 const FN = "https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa";
-const UI_VER = "v1.25 · 19.12.26";
+const UI_VER = "v1.26 · 20.12.26";
 let KEY = ""; try { KEY = localStorage.getItem("nsf_bot_key") || ""; } catch (e) {}
 let S = null, TAB = "home", SUB = {};
 const PERMS = { volume: "עוצמה", power: "הדלקה וכיבוי", play: "ניגון/עצירה", restart: "הפעלה מחדש" };
@@ -502,6 +502,9 @@ function settings() {
     <div class="row"><input type="tel" id="callTest" placeholder="05X-XXXXXXX" class="grow"><button class="btn sec sm" onclick="callTest()">שלח בדיקה</button></div>
   </div>
   <div class="card"><h3>⏰ תזכורות</h3>${num("wa_rem_follow", "2", "כמה תזכורות חוזרות", "(עד שעונים \"בוצע\"; 0 = בלי)", "פעמים")}${num("wa_rem_gap_min", "120", "כל כמה זמן", "", "דקות")}</div>
+  <div class="card"><h3>👁️ מעקב שיחות מורשים</h3><div class="mut">בסוף כל שיחה של מורשה (בתי כנסת ובניינים) תקבל בוואטסאפ דוח מלא: מה ביקש, מה הבוט ענה, מה בוצע בפועל במסכים, והתמליל. ריק = כבוי.</div>
+    <label class="f">פעיל עד תאריך</label><input type="date" id="c_mon_until" value="${esc(((S.cfg || {}).mon_until || "").trim())}">
+    <div class="row" style="gap:6px;margin-top:6px"><button class="btn sec" onclick="$('#c_mon_until').value=new Date(Date.now()+90*864e5).toISOString().slice(0,10)">3 חודשים מהיום</button><button class="btn sec" onclick="$('#c_mon_until').value=''">לכבות</button></div></div>
   <div class="card"><h3>💬 שיחות</h3>${num("wa_idle_min", "15", "לשאול \"עדיין כאן?\" אחרי", "(10–15)", "דקות")}${num("wa_idle_close_min", "5", "לסגור שיחה אחרי עוד", "", "דקות")}</div>
   <div class="card"><h3>🎯 לקוחות חדשים</h3>${num("wa_min_cams", "3", "מינימום מצלמות לעבודה", "(פחות מזה — דחייה מנומסת)", "מצלמות")}
     <label class="f">קישור לביקורות בגוגל</label><input type="text" id="c_google_review_url" value="${esc(c.google_review_url || "")}" placeholder="https://g.page/r/..." dir="ltr"></div>
@@ -544,6 +547,7 @@ async function saveSettings() {
   const g = (id) => ($("#" + id)?.value || "").trim();
   const values = { crm_key: g("c_crm_key"), call_enabled: $("#c_call_enabled")?.checked ? "1" : "0", wa_call_days: g("c_wa_call_days"), wa_hours: `${g("w1")}-${g("w2")}|${g("f1")}-${g("f2")}`, wa_quiet: `${g("q1")}-${g("q2")}`, google_review_url: g("c_google_review_url") };
   values.stt_model = $("#c_stt_model")?.value || "";
+  values.mon_until = $("#c_mon_until")?.value || "";
   for (const k of ["wa_rem_follow", "wa_rem_gap_min", "wa_idle_min", "wa_idle_close_min", "wa_min_cams", "wa_offline_min", "wa_balance_alert"]) values[k] = g("c_" + k);
   try { await api("cfg_save", { values }); await api("vocab_save", { v: $("#vocab").value.split("\n") }); toast("נשמר ✓"); await reload(true); } catch (e) { toast("❌ " + e.message, true); }
 }
