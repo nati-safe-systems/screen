@@ -1,4 +1,4 @@
-/* מנוע הזמנים של המסכים (מועתק מ-main.html, zmanim-engine v1.0) — כדי שהבוט יענה בדיוק כמו המסך */
+/* מנוע הזמנים של המסכים (מועתק מ-main.html) — כדי שהבוט יענה בדיוק כמו המסך */
 (function (root) {
   'use strict';
 
@@ -225,6 +225,8 @@
       shkia:              shkiaElev,                    // השקיעה המוצגת
       shkiaMishor:        shkiaMishor,
       tzeitHakochavim:    deg(c.tzeitDegrees, false),   // 8.5° במישור
+      fastEnd:            deg(4.61, false),             // 4.74: סיום צום קל — הנהוג (4.61°, כמו בלוח בית שמש)
+      fastEndYA:          deg(6.45, false),             // 4.74: סיום צום קל — וי"א (6.45°)
       tzeitRT:            shkiaElev + c.rtMinutes,      // ר"ת דקות שוות
       tzeitRTDegrees:     deg(c.mga72Degrees, false),   // ר"ת מעלות
       chatzotLayla:       chatzot + 720,

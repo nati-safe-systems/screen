@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.110 · 20.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.111 · 20.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.111: סיום צום קל = 4.61° (הנהוג) / 6.45° (וי"א), שניות נחתכות — מנוע המסכים המעודכן; מבטל את שקיעה+28
 //   • 3.110: מעקב שיחות מורשים — דוח מלא לנתי בסוף כל שיחה (סיכום, מה בוצע בפועל, תמליל), עד mon_until
 //   • 3.109: העלאת מודעה למסכי בניינים — תהליך מסודר: תוכן → מה מוצג עכשיו + אפשרויות → בניינים → עד מתי → אישור; בלי "דיווח פנייה" לנתי מכל הודעה
 //   • 3.108: "מתי נגמר הצום" בצומות הקלים = שקיעה מוצגת (מנוע המסכים) + 28 דק', כמו במסכים; ט' באב ויוה"כ ללא שינוי
@@ -219,7 +220,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.110", VER_DATE = "20.12.26";
+const VER = "3.111", VER_DATE = "20.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -666,9 +667,10 @@ function minorFastEnd(day: string, site: Any, lat: number, lng: number, tz: stri
   try {
     const NZ = (globalThis as Any).NatiZmanim; if (!NZ) return "";
     const Z = NZ.getZmanim(new Date(day + "T10:00:00Z"), { lat, lng, elevation: Number(site?.elevation) || 0, candleMinutes: Number(site?.candle_offset) || 40, timeZone: tz });
-    if (Z?.shkia == null) return "";
-    const m = Math.floor(Z.shkia) + 28;
-    return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+    if (Z?.fastEnd == null) return "";
+    /* 3.111: כמו במסכים ובלוח בית שמש — הנהוג 4.61°, וי"א 6.45°, השניות נחתכות */
+    const f = (x: number) => { const m = Math.floor(x); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+    return f(Z.fastEnd) + (Z.fastEndYA != null ? ` (וי"א ${f(Z.fastEndYA)})` : "");
   } catch { return ""; }
 }
 async function calendar(site: Any) {
@@ -686,7 +688,7 @@ async function calendar(site: Any) {
   ]);
   const hm = (d: string) => (d && d.includes("T") ? d.slice(11, 16) : "");
   const lines: string[] = [];
-  /* 3.108: סיום הצומות הקלים (גדליה, י' בטבת, תענית אסתר, י"ז בתמוז) = השקיעה המוצגת במסך (דקות שלמות) + 28 דק' — כמו במסכים.
+  /* 3.111: סיום הצומות הקלים (גדליה, י' בטבת, תענית אסתר, י"ז בתמוז) — כמו במסכים: הנהוג 4.61°, וי"א 6.45° (מנוע המסכים).
      תשעה באב ויום כיפור — ללא שינוי. */
   const fastByDay: Record<string, { en: string; he: string }> = {};
   for (const it of ev?.items ?? []) if (it.subcat === "fast" || /^(Tzom|Asara|Ta'anit|Tish'a|Yom Kippur)/i.test(String(it.title))) fastByDay[String(it.date ?? "").slice(0, 10)] = { en: String(it.title), he: String(it.hebrew || it.title) };
@@ -696,7 +698,7 @@ async function calendar(site: Any) {
     let tm = hm(it.date);
     const f = fastByDay[d];
     if (/^Fast ends/i.test(String(it.title)) && f && !/Tish|Kippur/i.test(f.en)) {
-      const me = minorFastEnd(d, site, lat, lng, tz); if (me) { tm = me; fastEnds.push(`${d} · ${f.he}: סיום הצום ${me}`); }
+      const me = minorFastEnd(d, site, lat, lng, tz); if (me) { tm = me; fastEnds.push(`${d} · ${f.he}: סיום הצום (הנהוג) ${me}`); }
     }
     lines.push(`${d} (יום ${DOW[new Date(d + "T12:00:00").getDay()]}) | ${it.hebrew || it.title}${tm ? " | " + tm : ""}${it.memo && /molad|מולד/i.test(it.title + it.hebrew) ? " | " + it.memo : ""}`);
   }
@@ -710,7 +712,7 @@ async function calendar(site: Any) {
     else zl.push(`${name}: ${Object.entries(v).map(([d, t]) => `${d === start ? "היום" : "מחר"} ${hm(String(t))}`).join(", ")}`);
   }
   return (lines.length ? "לוח עברי (תאריך | אירוע | שעה):\n" + lines.join("\n") : "") + (zl.length ? "\n\nזמני היום (היום / מחר):\n" + zl.join("\n") : "") +
-    (fastEnds.length ? "\n\n⚠️ סיום צום קל (כמו במסכים: שקיעה + 28 דק') — כשנשאלים מתי נגמר הצום, ענה רק לפי זה ולא לפי צאת הכוכבים:\n" + fastEnds.join("\n") : "");
+    (fastEnds.length ? "\n\n⚠️ סיום צום קל (כמו במסכים ובלוח בית שמש) — כשנשאלים מתי נגמר הצום, ענה רק לפי זה (הנהוג, ואם רלוונטי גם וי\"א), ולא לפי צאת הכוכבים:\n" + fastEnds.join("\n") : "");
 }
 
 
