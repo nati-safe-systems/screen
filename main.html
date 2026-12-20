@@ -822,6 +822,7 @@ body.merkaz .ann > .ann-f{position:relative !important;flex:1;align-self:stretch
     mincha:'round', minchaGedola:'round', minchaKetana:'round',
     plag:'round', plagHamincha:'round',
     tz:'round', tzeit:'round', tzeitHakochavim:'round',
+    fastEnd:'trunc', fastEndYA:'trunc',   /* הלוח חותך את השניות */
     rt:'round', tzeitRT:'round',
 
     /* אסטרונומי */
@@ -2061,6 +2062,8 @@ body.merkaz .ann > .ann-f{position:relative !important;flex:1;align-self:stretch
       shkia:              shkiaElev,                    // השקיעה המוצגת
       shkiaMishor:        shkiaMishor,
       tzeitHakochavim:    deg(c.tzeitDegrees, false),   // 8.5° במישור
+      fastEnd:            deg(4.61, false),             // 4.74: סיום צום קל — הנהוג (4.61°, כמו בלוח בית שמש)
+      fastEndYA:          deg(6.45, false),             // 4.74: סיום צום קל — וי"א (6.45°)
       tzeitRT:            shkiaElev + c.rtMinutes,      // ר"ת דקות שוות
       tzeitRTDegrees:     deg(c.mga72Degrees, false),   // ר"ת מעלות
       chatzotLayla:       chatzot + 720,
@@ -4002,7 +4005,6 @@ function hc_mevMolad(info){
     if(p.m===4){ var k=hp(noon(d,-p.day)); var kl=k.day; var n=(kl-24)+p.day; return n<=8?n:0; }
     return 0;
   }
-  var FAST_END_MIN=28;   /* 4.74: סיום צום קל = שקיעה מוצגת + 28 דק' (זמני) */
   function fastOn(d){
     var p=hp(d), w=d.getDay();
     if(w===6) return null;
@@ -4195,23 +4197,27 @@ function hc_mevMolad(info){
     }
 
     /* ---- תעניות: תחילה וסיום ----
-       4.74: בצומות הקלים (גדליה, י' בטבת, תענית אסתר, י"ז בתמוז) סיום הצום
-       הוא שקיעה + 28 דק' — לפי השקיעה המוצגת (בדקות שלמות), כמו בלוח המודפס.
-       זמני עד שתיקבע שיטה קבועה מול הלוח. צאת הכוכבים הכללי (8.5°),
-       צאת שבת, יום כיפור ותשעה באב — ללא שינוי. */
+       4.75: צומות קלים (גדליה, י' בטבת, תענית אסתר, י"ז בתמוז) — לפי לוח
+       בית שמש: סיום הצום (הנהוג) 4.61°, וי"א 6.45°, השניות נחתכות כמו בלוח.
+       (בדיקה מול הלוח, י' בטבת תשפ"ז: 16:59 / 17:09.)
+       הכרטיס נשאר עד הזמן המאוחר (וי"א). תשעה באב — ללא שינוי (8.5°). */
     var fT=fastOn(today), fM=fastOn(tom);
-    var fastEnd=function(name,ZZ){
-      if(!ZZ) return null;
-      if(name==="תשעה באב") return ZZ.tzeitHakochavim;
-      return ZZ.shkia!=null ? Math.floor(ZZ.shkia)+FAST_END_MIN : null;
+    var fastTxt=function(name,ZZ){
+      if(!ZZ) return "";
+      if(name==="תשעה באב") return ZZ.tzeitHakochavim!=null?"סיום הצום: "+fm(ZZ.tzeitHakochavim,"tzeitHakochavim"):"";
+      return ZZ.fastEnd!=null?"סיום הצום (הנהוג): "+fm(ZZ.fastEnd,"fastEnd")+(ZZ.fastEndYA!=null?" · וי״א: "+fm(ZZ.fastEndYA,"fastEndYA"):""):"";
     };
-    var feT=fT?fastEnd(fT,Z):null;
-    if(fT && !(feT!=null && nmin>=feT)){
-      out.push({s:"fast",k:"תענית",h:"היום "+fT,t:feT!=null?"סיום הצום: "+fm(feT,"tzeitHakochavim"):"",big:true});
+    var fastOver=function(name,ZZ){
+      if(!ZZ) return false;
+      var e = name==="תשעה באב" ? ZZ.tzeitHakochavim : (ZZ.fastEndYA!=null?ZZ.fastEndYA:ZZ.fastEnd);
+      return e!=null && nmin>=Math.floor(e);
+    };
+    if(fT && !fastOver(fT,Z)){
+      out.push({s:"fast",k:"תענית",h:"היום "+fT,t:fastTxt(fT,Z),big:true});
     } else if(fM){
-      var Zt=zFor(tom), feM=fastEnd(fM,Zt);
+      var Zt=zFor(tom), ft=fastTxt(fM,Zt);
       var st2=fM==="תשעה באב"?("הצום מתחיל הערב בשקיעה: "+(Z?fm(Z.shkia,"shkia"):"--:--")):("הצום מתחיל מחר בעלות השחר: "+(Zt?fm(Zt.alotHashachar,"alotHashachar"):"--:--"));
-      out.push({s:"fast",k:"תענית",h:"מחר "+fM,t:st2+(feM!=null?"\nסיום הצום: "+fm(feM,"tzeitHakochavim"):""),big:true});
+      out.push({s:"fast",k:"תענית",h:"מחר "+fM,t:st2+(ft?"\n"+ft:""),big:true});
     }
     /* ---- יום כיפור ---- */
     if(pT.m===1 && (pT.day===9 || (pT.day===10 && !afterTzeit))){
@@ -5212,7 +5218,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.74 · 20.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.75 · 20.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים

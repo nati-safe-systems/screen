@@ -4631,7 +4631,10 @@ function zmEngineTimes(dt){
     _plag:   riseM+10.75*shaa,
     _mish:   dg(11.5,true),           /* משיכיר 11.5° — גיבוי אם Hebcal לא החזיר */
     _candle: zm_q(setE-c.candle,15),
-    _setMishor: setM
+    _setMishor: setM,
+    /* 12.44: סיום צום קל לפי לוח בית שמש — הנהוג 4.61°, וי"א 6.45° */
+    fe:      dg(4.61,false),
+    feYA:    dg(6.45,false)
   };
   for(var k in o) o[k]=(o[k]===null||isNaN(o[k]))?NaN:o[k]/60;  /* דקות → שעות עשרוניות */
   return o;
@@ -4907,10 +4910,11 @@ function upd(){
     if(fn.indexOf("תשעה באב")>-1){
       _spc = "החל מהערב שעבר · צאת הצום: "+fmt(tm.tz,"tz");
     }else{
-      /* 12.43: צום קל — סיום = השקיעה המוצגת (דקות שלמות) + 28 דק'. זמני,
-         עד שתיקבע שיטה קבועה מול הלוח. צאת הכוכבים הכללי לא משתנה. */
-      var _fe=(Math.floor(tm.sunset*60+1e-6)+28)/60;
-      _spc = "כניסה: "+fmt(tm.alot,"alot")+"  ·  סיום הצום: "+fmt(_fe,"tz");
+      /* 12.44: צום קל — לפי לוח בית שמש: סיום הצום (הנהוג) 4.61°, וי"א 6.45°.
+         השניות נחתכות כמו בלוח. מחושב תמיד במנוע המקומי לפי מיקום המסך. */
+      var _ze=zmEngineTimes(new Date()), _tr=function(h){var t=Math.floor(h*60+1e-6);return (t/60|0)+":"+("0"+(t%60)).slice(-2);};
+      var _hh=function(h){var x=_tr(h);return x.length<5?"0"+x:x;};
+      _spc = "כניסה: "+fmt(tm.alot,"alot")+"  ·  סיום הצום: "+_hh(_ze.fe)+"  ·  וי״א: "+_hh(_ze.feYA);
     }
     _sT("spc",_spc);
   }
@@ -5625,7 +5629,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.43 · 20.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.44 · 20.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו
