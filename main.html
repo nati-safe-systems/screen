@@ -822,7 +822,7 @@ body.merkaz .ann > .ann-f{position:relative !important;flex:1;align-self:stretch
     mincha:'round', minchaGedola:'round', minchaKetana:'round',
     plag:'round', plagHamincha:'round',
     tz:'round', tzeit:'round', tzeitHakochavim:'round',
-    fastEnd:'trunc', fastEndYA:'trunc',   /* הלוח חותך את השניות */
+    fastEnd:'round', fastEndYA:'round',   /* 4.76: עיגול לדקה הקרובה — הכי קרוב ללוח עתים לבינה (4 מתוך 5 בדיקות), ובסטייה — מאוחר יותר (לחומרה) */
     rt:'round', tzeitRT:'round',
 
     /* אסטרונומי */
@@ -2710,6 +2710,17 @@ function zmans(now){
    קבצים: 1–8 — הלוח מתחלק לפי הכמות; יותר — נוסעים ברצף.
    טקסט וקבצים יחד — מתחלפים כל 20 שניות. */
 /* 4.70: עמודים בלוח — per קבצים בכל פעם, מתחלפים כל sec שניות (הגדרה מהבוט) */
+/* 4.76: טווח שעות בהודעה ("בין השעות 16:00 - 16:30") — מוצג בשורה משלו,
+   ממורכז, שתי שעות בתגיות: [16:00] עד [16:30]. מקבל טקסט שכבר עבר escape. */
+function nsfTR(h){
+  return String(h).replace(/(\d{1,2}:\d{2})\s*(?:-|–|—|עד)\s*(\d{1,2}:\d{2})/g,
+    '<span class="nsf-tr"><b>$1</b><i>עד</i><b>$2</b></span>');
+}
+(function(){ var st=document.createElement("style");
+  st.textContent='.nsf-tr{display:flex;justify-content:center;align-items:center;gap:.45em;margin:.3em auto 0;direction:rtl;white-space:nowrap}'+
+   '.nsf-tr b{font-weight:800;padding:.04em .5em;border-radius:.35em;border:1.5px solid rgba(176,134,58,.75);background:rgba(176,134,58,.12);font-variant-numeric:tabular-nums}'+
+   '.nsf-tr i{font-style:normal;font-size:.8em;opacity:.8}';
+  (document.head||document.documentElement).appendChild(st); })();
 var ANNPG={i:0,t:null,n:0};
 function drawAnn(){
   var e=document.getElementById("ann");
@@ -2729,7 +2740,7 @@ function drawAnn(){
   var th = texts.length
     ? '<h3>הודעות לציבור</h3>'+texts.map(function(a){
         return '<div class="aitem"><div class="at">'+esc(a.title)+'</div>'+
-          (a.body?'<div class="ab">'+esc(a.body).replace(/\n/g,"<br>")+'</div>':'')+'</div>'; }).join("")
+          (a.body?'<div class="ab">'+nsfTR(esc(a.body).replace(/\n/g,"<br>"))+'</div>':'')+'</div>'; }).join("")
     : (files.length ? '' : '<div class="none">אין הודעות כרגע</div>');
   if(t.__h!==th){ t.__h=th; t.innerHTML=th; }
   if(window.NatiFiles){
@@ -3619,7 +3630,7 @@ setInterval(mkNextMinyan, 20000);
     set("rl-annf-b",E(s.b));
     var h = s.img ? '<img src="'+E(s.img)+'" alt="">'
       : (s.k?'<div class="k">'+E(s.k)+'</div>':'')+'<div class="h'+(s.g?' nsf-glow':'')+'">'+E(s.h).replace(/\n/g,"<br>")+'</div>'+
-        (s.t?'<div class="b'+(s.sm?' sm':'')+'">'+E(s.t).replace(/\n/g,"<br>")+'</div>':'');
+        (s.t?'<div class="b'+(s.sm?' sm':'')+'">'+nsfTR(E(s.t).replace(/\n/g,"<br>"))+'</div>':'');
     if(set("rl-ann",h)) fit(document.getElementById("rl-ann"),"--as");
     set("rl-dots", a.length>1 ? a.map(function(_,i){ return '<span'+(i===slideI?' class="on"':'')+'></span>'; }).join("") : "");
   }
@@ -5022,7 +5033,7 @@ function hc_mevMolad(info){
   var ROT={an:{i:0,at:0,key:""},cm:{i:0,at:0,key:""}};
   function slideHtml(s){
     return s.yahr?'<div class="yh">'+s.yahr.map(function(x){ return '<div class="yr'+(x.i===0?' td':'')+'"><span class="cn">🕯️</span><b>'+yLabel(x.y)+'</b><i>'+yWhen(x)+'</i>'+(x.y.note?'<small>'+E(x.y.note)+'</small>':'')+'</div>'; }).join("")+'</div>':
-          s.img?'<img src="'+E(s.img)+'" alt="">':(s.k?'<div class="k">'+E(s.k)+'</div>':'')+'<div class="h'+(s.g?' nsf-glow':'')+(s.lr?' lr':'')+'">'+E(s.h).replace(/\n/g,"<br>")+'</div>'+(s.t?'<div class="b'+(s.sm?' sm':'')+(s.lr?' lrb':'')+'">'+E(s.t).replace(/\n/g,"<br>")+'</div>':'');
+          s.img?'<img src="'+E(s.img)+'" alt="">':(s.k?'<div class="k">'+E(s.k)+'</div>':'')+'<div class="h'+(s.g?' nsf-glow':'')+(s.lr?' lr':'')+'">'+E(s.h).replace(/\n/g,"<br>")+'</div>'+(s.t?'<div class="b'+(s.sm?' sm':'')+(s.lr?' lrb':'')+'">'+nsfTR(E(s.t).replace(/\n/g,"<br>"))+'</div>':'');
   }
   function rot(id,a,st,title){
     var key=a.map(function(s){ return (s.b||"")+"|"+(s.img||""); }).join("~");
@@ -5218,7 +5229,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.75 · 20.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.76 · 21.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
@@ -5516,7 +5527,7 @@ body.merkaz #nsf-slide.nsf-al::after{
   function board(){
     var A=(window.ANN||[]).filter(function(a){ return a && (a.title||a.body); }).slice(0,6);
     if(!A.length) return '<div class="sn">שבת שלום ומבורך<br>לכל באי בית הכנסת</div>';
-    return A.map(function(a){ return '<div class="an"><b>'+E(a.title||"")+'</b>'+(a.body?'<span>'+E(a.body)+'</span>':'')+'</div>'; }).join("");
+    return A.map(function(a){ return '<div class="an"><b>'+E(a.title||"")+'</b>'+(a.body?'<span>'+nsfTR(E(a.body))+'</span>':'')+'</div>'; }).join("");
   }
   function title(day){
     var yt=ytName(day), sh=day.getDay()===6, par="";

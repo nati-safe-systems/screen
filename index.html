@@ -4911,8 +4911,8 @@ function upd(){
       _spc = "החל מהערב שעבר · צאת הצום: "+fmt(tm.tz,"tz");
     }else{
       /* 12.44: צום קל — לפי לוח בית שמש: סיום הצום (הנהוג) 4.61°, וי"א 6.45°.
-         השניות נחתכות כמו בלוח. מחושב תמיד במנוע המקומי לפי מיקום המסך. */
-      var _ze=zmEngineTimes(new Date()), _tr=function(h){var t=Math.floor(h*60+1e-6);return (t/60|0)+":"+("0"+(t%60)).slice(-2);};
+         מעוגל לדקה הקרובה (הכי קרוב ללוח; בסטייה — מאוחר יותר). מחושב תמיד במנוע המקומי לפי מיקום המסך. */
+      var _ze=zmEngineTimes(new Date()), _tr=function(h){var t=Math.round(h*60);return (t/60|0)+":"+("0"+(t%60)).slice(-2);};
       var _hh=function(h){var x=_tr(h);return x.length<5?"0"+x:x;};
       _spc = "כניסה: "+fmt(tm.alot,"alot")+"  ·  סיום הצום: "+_hh(_ze.fe)+"  ·  וי״א: "+_hh(_ze.feYA);
     }
@@ -5629,7 +5629,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.44 · 20.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.45 · 21.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו
