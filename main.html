@@ -2714,7 +2714,9 @@ function zmans(now){
    ממורכז, שתי שעות בתגיות: [16:00] עד [16:30]. מקבל טקסט שכבר עבר escape. */
 function nsfTR(h){
   return String(h).replace(/(\d{1,2}:\d{2})\s*(?:-|–|—|עד)\s*(\d{1,2}:\d{2})/g,
-    '<span class="nsf-tr"><b>$1</b><i>עד</i><b>$2</b></span>');
+    '<span class="nsf-tr" style="display:flex;justify-content:center;align-items:center;gap:.45em;margin:.3em auto 0;direction:rtl;white-space:nowrap">'+
+    '<b style="font-weight:800;padding:.04em .5em;border-radius:.35em;border:1.5px solid rgba(176,134,58,.75);background:rgba(176,134,58,.12);font-variant-numeric:tabular-nums;display:inline-block">$1</b> <i style="font-style:normal;font-size:.8em;opacity:.8;padding:0 .15em">עד</i> <b style="font-weight:800;padding:.04em .5em;border-radius:.35em;border:1.5px solid rgba(176,134,58,.75);background:rgba(176,134,58,.12);font-variant-numeric:tabular-nums;display:inline-block">$2</b></span>');
+  /* 4.77: עיצוב בתוך האלמנט עצמו + רווחים אמיתיים — עובד גם בעיצובים שבהם ה-CSS הכללי לא חל */
 }
 (function(){ var st=document.createElement("style");
   st.textContent='.nsf-tr{display:flex;justify-content:center;align-items:center;gap:.45em;margin:.3em auto 0;direction:rtl;white-space:nowrap}'+
@@ -5229,7 +5231,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.76 · 21.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.77 · 21.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
