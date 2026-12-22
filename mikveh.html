@@ -2797,6 +2797,18 @@ function load(){
   }).catch(function(e){console.error(e);});
 }
 
+/* זמני שבת — תמיד מערב שבת ומשבת הקרובים (בשבת עצמה: אתמול והיום), לא מהיום הנוכחי */
+var SHZ=null,SHZK="";
+function shabZ(now){
+  var k=now.toDateString()+"|"+SITE.lat+"|"+SITE.lng+"|"+SITE.elevation+"|"+SITE.candle_offset;
+  if(SHZ && SHZK===k) return SHZ;
+  var o={lat:+SITE.lat,lng:+SITE.lng,elevation:+SITE.elevation,
+    candleMinutes:+SITE.candle_offset||40,timeZone:SITE.timezone||"Asia/Jerusalem"};
+  var a=6-now.getDay(), d=function(n){ return new Date(now.getFullYear(),now.getMonth(),now.getDate()+n,12,0,0); };
+  SHZ={F:NatiZmanim.getZmanim(d(a-1),o),S:NatiZmanim.getZmanim(d(a),o)}; SHZK=k;
+  return SHZ;
+}
+
 function zmans(now){
   var key=now.toDateString();
   if(key!==ZDAY && SITE){
@@ -2845,8 +2857,8 @@ function shabbatPanel(now,nowMin){
     if(PARASHA) haf=NatiHaftara.forDate(sat,PARASHA,nus,function(d){ return NatiHebDate.parts(d); });
   }catch(e){}
 
-  var rows=[["הדלקת נרות",Z.candleLighting],["שקיעה",Z.shkia],
-            ["צאת השבת",Z.tzeitHakochavim],["רבינו תם",Z.tzeitRT]];
+  var rows=[["הדלקת נרות",shabZ(now).F.candleLighting,"candleLighting"],["שקיעה",shabZ(now).F.shkia,"shkia"],
+            ["צאת השבת",shabZ(now).S.tzeitHakochavim,"tz"],["רבינו תם",shabZ(now).S.tzeitRT,"rt"]];
   g.innerHTML='<div class="mcard soon" style="align-items:stretch">'+
     '<div class="rn" style="font-size:4vh;text-align:center">'+
       (PARASHA?esc(PARASHA):"שבת שלום ומבורך")+'</div>'+
@@ -2860,7 +2872,7 @@ function shabbatPanel(now,nowMin){
          '<span class="mt">'+esc(haf.source)+'</span></div>':'')+
     rows.map(function(x){
       return '<div class="mrow"><span class="mp">'+x[0]+'</span>'+
-             '<span class="mt"><b>'+NatiMinyan.fmt(x[1])+'</b></span></div>';
+             '<span class="mt"><b>'+NatiMinyan.fmt(x[1],{key:x[2]})+'</b></span></div>';
     }).join("")+'</div>';
 }
 
@@ -2891,10 +2903,10 @@ function drawMinyanim(now,nowMin){
     gs.innerHTML='<div class="mcard soon" style="gap:2vh;justify-content:center">'+
       '<div class="rn" style="font-size:5.4vh">שבת שלום ומבורך</div>'+
       '<div class="shzm">'+
-        '<div><div class="pr">כניסת השבת</div><div class="tm">'+NatiMinyan.fmt(Z.candleLighting)+'</div></div>'+
+        '<div><div class="pr">כניסת השבת</div><div class="tm">'+NatiMinyan.fmt(shabZ(now).F.candleLighting,{key:"candleLighting"})+'</div></div>'+
         '<div><div class="pr">שקיעה</div><div class="tm">'+NatiMinyan.fmt(Z.shkia,{key:"shkia"})+'</div></div>'+
-        '<div><div class="pr">צאת השבת</div><div class="tm">'+NatiMinyan.fmt(Z.tzeitHakochavim,{key:"tz"})+'</div></div>'+
-        '<div><div class="pr">רבינו תם</div><div class="tm">'+NatiMinyan.fmt(Z.tzeitRT,{key:"rt"})+'</div></div>'+
+        '<div><div class="pr">צאת השבת</div><div class="tm">'+NatiMinyan.fmt(shabZ(now).S.tzeitHakochavim,{key:"tz"})+'</div></div>'+
+        '<div><div class="pr">רבינו תם</div><div class="tm">'+NatiMinyan.fmt(shabZ(now).S.tzeitRT,{key:"rt"})+'</div></div>'+
       '</div></div>';
     return;
   }
@@ -2914,10 +2926,10 @@ function drawMinyanim(now,nowMin){
       g0.innerHTML='<div class="mcard soon" style="gap:2vh;justify-content:center">'+
         '<div class="rn" style="font-size:4.6vh">שבת שלום ומבורך</div>'+
         '<div class="shzm">'+
-          '<div><div class="pr">הדלקת נרות</div><div class="tm">'+NatiMinyan.fmt(Z.candleLighting)+'</div></div>'+
+          '<div><div class="pr">הדלקת נרות</div><div class="tm">'+NatiMinyan.fmt(Z.candleLighting,{key:"candleLighting"})+'</div></div>'+
           '<div><div class="pr">שקיעה</div><div class="tm">'+NatiMinyan.fmt(Z.shkia,{key:"shkia"})+'</div></div>'+
-          '<div><div class="pr">צאת השבת</div><div class="tm">'+NatiMinyan.fmt(Z.tzeitHakochavim,{key:"tz"})+'</div></div>'+
-          '<div><div class="pr">רבינו תם</div><div class="tm">'+NatiMinyan.fmt(Z.tzeitRT,{key:"rt"})+'</div></div>'+
+          '<div><div class="pr">צאת השבת</div><div class="tm">'+NatiMinyan.fmt(shabZ(now).S.tzeitHakochavim,{key:"tz"})+'</div></div>'+
+          '<div><div class="pr">רבינו תם</div><div class="tm">'+NatiMinyan.fmt(shabZ(now).S.tzeitRT,{key:"rt"})+'</div></div>'+
         '</div>'+
         (cd ? '<div class="cd cdbig">בעוד <span class="num">'+cd.t+'</span> '+cd.u+' זמן הדלקת נרות</div>'
             : '')+
@@ -3087,7 +3099,7 @@ NatiGuard.check(function(){ load(); tick(); });
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot);
   else boot();
 })();
-</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מקווה · גרסה 3.23 · 22.12.26</div>
+</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מקווה · גרסה 3.24 · 22.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים

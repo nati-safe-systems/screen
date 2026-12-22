@@ -177,7 +177,7 @@ body{font-family:'David Libre',Georgia,serif;direction:rtl;color:#2b2115;
 </div>
 
 <div class="foot"><img id="flogo" alt=""><span>© כל הזכויות שמורות ל-<b>נתי Safe מערכות</b> · <span dir="ltr">052-717-1280</span></span></div>
-<div id="ver">נתי SAFE · היכל · גרסה 1.1 · 08.09.26</div>
+<div id="ver">נתי SAFE · היכל · גרסה 1.2 · 22.12.26</div>
 
 <script>/* =====================================================================
    נתי SAFE — מנוע זמנים הלכתיים
@@ -874,6 +874,18 @@ function load(){
   }).catch(function(e){console.error(e);});
 }
 
+/* זמני שבת — תמיד מערב שבת ומשבת הקרובים (בשבת עצמה: אתמול והיום), לא מהיום הנוכחי */
+var SHZ=null,SHZK="";
+function shabZ(now){
+  var k=now.toDateString()+"|"+SITE.lat+"|"+SITE.lng+"|"+SITE.elevation+"|"+SITE.candle_offset;
+  if(SHZ && SHZK===k) return SHZ;
+  var o={lat:+SITE.lat,lng:+SITE.lng,elevation:+SITE.elevation,
+    candleMinutes:+SITE.candle_offset||40,timeZone:SITE.timezone||"Asia/Jerusalem"};
+  var a=6-now.getDay(), d=function(n){ return new Date(now.getFullYear(),now.getMonth(),now.getDate()+n,12,0,0); };
+  SHZ={F:NatiZmanim.getZmanim(d(a-1),o),S:NatiZmanim.getZmanim(d(a),o)}; SHZK=k;
+  return SHZ;
+}
+
 function zmans(now){
   var k=now.toDateString();
   if(k!==ZDAY&&SITE){ Z=NatiZmanim.getZmanim(now,{lat:+SITE.lat,lng:+SITE.lng,
@@ -966,8 +978,8 @@ function tick(){
   fit(zb,"--k",.8,1.35);
 
   var sb=document.getElementById("shabBox");
-  sb.innerHTML=[["הדלקת נרות",Z.candleLighting],["שקיעה",Z.shkia],
-   ["צאת השבת",Z.tzeitHakochavim],["רבינו תם",Z.tzeitRT]]
+  sb.innerHTML=[["הדלקת נרות",shabZ(now).F.candleLighting,"candleLighting"],["שקיעה",shabZ(now).F.shkia,"shkia"],
+   ["צאת השבת",shabZ(now).S.tzeitHakochavim,"tz"],["רבינו תם",shabZ(now).S.tzeitRT,"rt"]]
    .map(function(x){return '<div class="row"><span class="lbl">'+x[0]+'</span>'+
      '<span class="val">'+NatiMinyan.fmt(x[1])+'</span></div>';}).join("");
   fit(sb,"--k",.8,1.35);

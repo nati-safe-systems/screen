@@ -970,12 +970,30 @@ function daf(dt){var n=Math.floor((Date.UTC(dt.getFullYear(),dt.getMonth(),dt.ge
 var MINYAN=[["שחרית א׳","06:00"],["שחרית ב׳","07:15"],["שחרית ג׳","08:30"],
             ["מנחה","13:30"],["מנחה קטנה","18:45"],["ערבית א׳","19:45"],["ערבית ב׳","21:00"]];
 
+/* פרשת השבוע — מאותו מקור של שאר המסכים. אין קשר = לא מוצגת פרשה שגויה */
+var PARASHA="", PAR_KEY="", PAR_TRY=0;
+function fetchParasha(now){
+  var s=new Date(now.getFullYear(),now.getMonth(),now.getDate()+(6-now.getDay()),12,0,0);
+  var ds=s.getFullYear()+"-"+("0"+(s.getMonth()+1)).slice(-2)+"-"+("0"+s.getDate()).slice(-2);
+  if(ds!==PAR_KEY && PARASHA) PARASHA="";
+  if((ds===PAR_KEY && PARASHA) || Date.now()-PAR_TRY<300000) return;
+  PAR_KEY=ds; PAR_TRY=Date.now();
+  fetch("https://script.google.com/macros/s/AKfycbyMATppr6lZ1MqJlFF_E_Y-9XuKNzNd-mJr4MqqslwdLxVdi7qP1IOPp_aORVVkooBF/exec?action=parasha&lat="+LAT+"&lon="+LNG+"&date="+ds,{cache:"no-store"})
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      var it=((d&&d.ok&&d.data&&d.data.items)||[]).filter(function(x){ return x.category==="parashat"; })[0];
+      var h=it&&(it.hebrew||it.title); if(!h||ds!==PAR_KEY) return;
+      PARASHA=(h.indexOf("פרשת")===0)?h:("פרשת "+h); render();
+    }).catch(function(){});
+}
+
 function render(){
   var now=new Date(), z=Z(now);
   document.getElementById("clock").textContent=now.toLocaleTimeString("he-IL",{hour12:false});
   document.getElementById("f-greg").textContent=now.toLocaleDateString("he-IL",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   document.getElementById("f-heb").textContent=NatiHebDate.format(now,{shkiaMinutes:z.shkia});
-  document.getElementById("f-par").textContent="פרשת נצבים־וילך";
+  fetchParasha(now);
+  document.getElementById("f-par").textContent=PARASHA||"פרשת השבוע";
 
   document.getElementById("zlist").innerHTML=
    [["עלות השחר",z.alot],["נץ החמה",z.netz],['סו"ז ק"ש מג"א',z.ksM],['סו"ז ק"ש גר"א',z.ksG],
@@ -983,7 +1001,10 @@ function render(){
     ["פלג המנחה",z.plag],["שקיעה",z.shkia],["צאת הכוכבים",z.tzeit]]
    .map(function(r){return '<div class="zr"><span>'+r[0]+'</span><b>'+F(r[1])+'</b></div>'}).join("");
 
-  var sh=[["כניסת שבת",z.candle],["צאת שבת",z.tzeit],["רבינו תם",z.rt]];
+  /* זמני שבת — מערב שבת ומשבת הקרובים, לא מהיום הנוכחי */
+  var _a=6-now.getDay(), _d=function(n){ return new Date(now.getFullYear(),now.getMonth(),now.getDate()+n,12,0,0); };
+  var zF=Z(_d(_a-1)), zS=Z(_d(_a));
+  var sh=[["כניסת שבת",zF.candle],["צאת שבת",zS.tzeit],["רבינו תם",zS.rt]];
   document.getElementById("shlist").innerHTML=sh.map(function(r){
     return '<div class="zr" style="border-color:rgba(255,204,0,.15)"><span>'+r[0]+'</span><b>'+F(r[1])+'</b></div>'}).join("");
   document.getElementById("shabz").innerHTML=sh.map(function(r){
@@ -1035,7 +1056,7 @@ function render(){
     document.getElementById("shab-date").textContent=
       NatiHebDate.format(now,{shkiaMinutes:z.shkia})+
       "  ·  "+now.toLocaleDateString("he-IL",{day:"numeric",month:"long",year:"numeric"});
-    document.getElementById("shab-par").textContent=(VENUE==="shul"||VENUE==="bldg")?"פרשת נצבים־וילך":"";
+    document.getElementById("shab-par").textContent=(VENUE==="shul"||VENUE==="bldg")?PARASHA:"";
     document.getElementById("shab-greet").textContent="שבת שלום ומבורך";
   }
   var msgVis=(CENTER==="text") && S.msg.on;
@@ -1090,6 +1111,6 @@ fetch("https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude="+LNG+
    document.getElementById("wx2").textContent=Math.round(d.daily.temperature_2m_max[1])+"°/"+Math.round(d.daily.temperature_2m_min[1])+"°";
  }).catch(function(){});
 </script>
-<div id="nsf-ver">נתי SAFE · הדגמה · גרסה 1.1 · 22.12.26</div>
+<div id="nsf-ver">נתי SAFE · הדגמה · גרסה 1.2 · 22.12.26</div>
 </body>
 </html>
