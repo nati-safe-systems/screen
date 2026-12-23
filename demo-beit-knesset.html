@@ -1111,6 +1111,7 @@ fetch("https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude="+LNG+
    document.getElementById("wx2").textContent=Math.round(d.daily.temperature_2m_max[1])+"°/"+Math.round(d.daily.temperature_2m_min[1])+"°";
  }).catch(function(){});
 </script>
-<div id="nsf-ver">נתי SAFE · הדגמה · גרסה 1.2 · 22.12.26</div>
+<div id="nsf-ver">נתי SAFE · הדגמה · גרסה 1.3 · 23.12.26</div>
+<script>/* nsf-logo-sharp: לוגו חד — טוען את הגודל המוכן שמתאים בדיוק לגודל התצוגה */(function(){var S=[40,56,80,112,160,240,360];function f(){var d=window.devicePixelRatio||1;document.querySelectorAll('img[src*="natisafe-logo"]').forEach(function(i){var r=i.getBoundingClientRect(),h=Math.max(r.height,r.width*600/759)*d;if(!h)return;var p="natisafe-logo.png";for(var k=0;k<S.length;k++){if(S[k]>=h){p="natisafe-logo-"+S[k]+".png";break;}}if(i.getAttribute("src")!==p)i.setAttribute("src",p);});}addEventListener("load",f);setTimeout(f,1500);setInterval(f,20000);})();</script>
 </body>
 </html>

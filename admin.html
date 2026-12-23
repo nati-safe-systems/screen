@@ -4486,7 +4486,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.44 · 22.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.45 · 23.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){
@@ -4592,12 +4592,12 @@ var NSF_MEDIA=(function(){
       var url; try{ url=URL.createObjectURL(f); }catch(e){ return res(orig); }
       var im=new Image();
       im.onload=function(){
-        var w=im.naturalWidth, h=im.naturalHeight, max=1920;
+        var w=im.naturalWidth, h=im.naturalHeight, max=2560;   /* 4.45: איכות גבוהה יותר — 2560 פיקסלים, 0.93 */
         var sc=Math.min(1, max/Math.max(w,h||1));
-        if(sc===1 && f.size<=700*1024){ URL.revokeObjectURL(url); return res(orig); }
+        if(sc===1 && f.size<=1500*1024){ URL.revokeObjectURL(url); return res(orig); }
         var cw=Math.round(w*sc), ch=Math.round(h*sc);
         var c=document.createElement("canvas"); c.width=cw; c.height=ch;
-        var g=c.getContext("2d");
+        var g=c.getContext("2d"); g.imageSmoothingEnabled=true; g.imageSmoothingQuality="high";
         function done(b,mime,ext){
           URL.revokeObjectURL(url);
           if(!b || b.size>=f.size) return res(orig);
@@ -4608,8 +4608,8 @@ var NSF_MEDIA=(function(){
           if(b && b.type==="image/webp") return done(b,"image/webp","webp");
           /* דפדפן שלא יודע לכתוב WEBP — JPEG על רקע לבן */
           g.fillStyle="#fff"; g.fillRect(0,0,cw,ch); g.drawImage(im,0,0,cw,ch);
-          c.toBlob(function(j){ done(j,"image/jpeg","jpg"); },"image/jpeg",0.86);
-        },"image/webp",0.86);
+          c.toBlob(function(j){ done(j,"image/jpeg","jpg"); },"image/jpeg",0.93);
+        },"image/webp",0.93);
       };
       im.onerror=function(){ URL.revokeObjectURL(url); res(orig); };
       im.src=url;
@@ -4908,5 +4908,6 @@ function stopAd(id){
     }).catch(function(){ toast('הפעולה נכשלה'); });
 }
 </script>
+<script>/* nsf-logo-sharp: לוגו חד — טוען את הגודל המוכן שמתאים בדיוק לגודל התצוגה */(function(){var S=[40,56,80,112,160,240,360];function f(){var d=window.devicePixelRatio||1;document.querySelectorAll('img[src*="natisafe-logo"]').forEach(function(i){var r=i.getBoundingClientRect(),h=Math.max(r.height,r.width*600/759)*d;if(!h)return;var p="natisafe-logo.png";for(var k=0;k<S.length;k++){if(S[k]>=h){p="natisafe-logo-"+S[k]+".png";break;}}if(i.getAttribute("src")!==p)i.setAttribute("src",p);});}addEventListener("load",f);setTimeout(f,1500);setInterval(f,20000);})();</script>
 </body>
 </html>
