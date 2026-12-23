@@ -5186,7 +5186,8 @@ function hc_mevMolad(info){
       [["h-shi","--k"],["h-mmi","--k"],["h-sbi","--k"],["h-nxi","--h"],["h-ani","--a"],["h-cmi","--a"]].forEach(function(q){ fit(document.getElementById(q[0]),q[1]); }); }
 
     var shA=list.filter(isSh), shTm=false;
-    if(!shA.length || allPast(shA)){ var t1=tmList().filter(isSh); if(t1.length){ shA=t1; shTm=true; } }
+    /* 4.80: שחרית שעברה נשארת כבויה כל הערב ועד 02:30 בלילה — רק אז מתחלפת לשחרית של הבוקר הבא */
+    if(!shA.length || (allPast(shA) && night && realMin>=150)){ var t1=tmList().filter(isSh); if(t1.length){ shA=t1; shTm=true; } }
     /* 4.42: "המניין הבא" מסומן רק על מניין אחד בכל המסך — הבא באמת (היום, ואם נגמר — הראשון מחר) */
     var gNx=nx||tmFirst;
     var nxSh=gNx;
@@ -5231,7 +5232,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.79 · 22.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.80 · 23.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
