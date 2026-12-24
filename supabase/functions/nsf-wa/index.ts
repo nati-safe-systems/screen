@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.112 · 23.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.113 · 25.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.113: image_search — "תביא לי תמונה של..." → חיפוש ברשת ושליחת התמונה בוואטסאפ, לנתי בלבד
 //   • 3.112: תזמון בית חכם — "בעוד 4 דקות" / "ב-18:30" / "כל יום ב-7" (wa_sched act:ha), ביטול ורשימה; מאחר מעל 30 דק' לא מבוצע
 //   • 3.111: סיום צום קל = 4.61° (הנהוג) / 6.45° (וי"א), שניות נחתכות — מנוע המסכים המעודכן; מבטל את שקיעה+28
 //   • 3.110: מעקב שיחות מורשים — דוח מלא לנתי בסוף כל שיחה (סיכום, מה בוצע בפועל, תמליל), עד mon_until
@@ -221,7 +222,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.112", VER_DATE = "23.12.26";
+const VER = "3.113", VER_DATE = "25.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -1303,16 +1304,19 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
       body: JSON.stringify({ model: MODEL, max_tokens: 3000, system, tools, tool_choice: { type: "auto" }, messages: msgs }),
     });
     const personal = (who.isSuper || who.family || who.family2) && !!GK;
-    let r = await call(personal ? [tool, GS] : [tool]);
+    /* 3.113: תמונה מהרשת — לנתי בלבד */
+    const IMG = { name: "image_search", description: "מחפש תמונה ברשת (גוגל) ושולח אותה ישירות למשתמש בוואטסאפ. השתמש כשמבקשים 'תמונה של...', 'תביא לי תמונה מגוגל', 'איך נראה...'. כתוב query קצר וממוקד (אפשר באנגלית לתוצאות טובות יותר).", input_schema: { type: "object", properties: { query: { type: "string" }, count: { type: "integer", description: "כמה תמונות (1–4, ברירת מחדל 1)" } }, required: ["query"] } };
+    const TOOLS = who.isSuper ? (personal ? [tool, GS, IMG] : [tool, IMG]) : personal ? [tool, GS] : [tool];
+    let r = await call(TOOLS);
     let j = await r.json();
     if (!r.ok) throw new Error("שגיאת Claude: " + (j?.error?.message ?? r.status));
-    for (let k = 0; k < 3 && personal; k++) {
-      const gs = (j.content ?? []).filter((c: Any) => c.type === "tool_use" && c.name === "google_search");
+    for (let k = 0; k < 3 && TOOLS.length > 1; k++) {
+      const gs = (j.content ?? []).filter((c: Any) => c.type === "tool_use" && (c.name === "google_search" || c.name === "image_search"));
       if (!gs.length || (j.content ?? []).some((c: Any) => c.type === "tool_use" && c.name === "act")) break;
       await stillTyping();
-      const results = await Promise.all(gs.map(async (c: Any) => ({ type: "tool_result", tool_use_id: c.id, content: await googleSearch(String(c.input?.query ?? "")).catch((e) => "החיפוש נכשל: " + String((e as Error).message ?? e)) })));
+      const results = await Promise.all(gs.map(async (c: Any) => ({ type: "tool_result", tool_use_id: c.id, content: await (c.name === "image_search" ? imageSearchSend(who.phone, String(c.input?.query ?? ""), Number(c.input?.count ?? 1)) : googleSearch(String(c.input?.query ?? ""))).catch((e) => "החיפוש נכשל: " + String((e as Error).message ?? e)) })));
       msgs.push({ role: "assistant", content: j.content }, { role: "user", content: results });
-      r = await call([tool, GS]); j = await r.json();
+      r = await call(TOOLS); j = await r.json();
       if (!r.ok) throw new Error("שגיאת Claude: " + (j?.error?.message ?? r.status));
     }
     let res = (j.content ?? []).find((c: Any) => c.type === "tool_use")?.input;
@@ -1733,6 +1737,50 @@ function inRange(r: string) {
 }
 
 /* ---------------- 3.60: חיפוש בגוגל (Gemini + Google Search grounding) ---------------- */
+/* 3.113: חיפוש תמונה ברשת ושליחתה בוואטסאפ — לנתי בלבד.
+   מקורות לפי הסדר: Google (אם הוגדר GOOGLE_CSE_ID) → DuckDuckGo → Wikimedia Commons. רק JPG/PNG עד 5MB. */
+async function imgCandidates(q: string): Promise<{ url: string; title: string; src: string }[]> {
+  const out: { url: string; title: string; src: string }[] = [];
+  const cx = ENV("GOOGLE_CSE_ID") || (await cfgStr("google_cse_id", "")).trim(), gk = ENV("GOOGLE_CSE_KEY") || ENV("GOOGLE_TTS_KEY");
+  if (cx && gk) {
+    const j = await fetch(`https://www.googleapis.com/customsearch/v1?key=${gk}&cx=${encodeURIComponent(cx)}&searchType=image&num=8&safe=active&q=${encodeURIComponent(q)}`).then((r) => r.json()).catch(() => ({}));
+    for (const it of j?.items ?? []) out.push({ url: it.link, title: it.title ?? "", src: it.displayLink ?? "Google" });
+  }
+  if (out.length < 3) {
+    try {
+      const UA = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36" };
+      const h = await fetch(`https://duckduckgo.com/?q=${encodeURIComponent(q)}&iax=images&ia=images`, { headers: UA }).then((r) => r.text());
+      const vqd = h.match(/vqd=["']?([\d-]+)/)?.[1];
+      if (vqd) {
+        const j = await fetch(`https://duckduckgo.com/i.js?l=wt-wt&o=json&q=${encodeURIComponent(q)}&vqd=${vqd}&f=,,,&p=1`, { headers: { ...UA, Referer: "https://duckduckgo.com/" } }).then((r) => r.json());
+        for (const it of (j?.results ?? []).slice(0, 10)) out.push({ url: it.image, title: it.title ?? "", src: it.source || (() => { try { return new URL(it.url).hostname; } catch { return "web"; } })() });
+      }
+    } catch (e) { console.error("ddg", e); }
+  }
+  if (out.length < 3) {
+    const j = await fetch(`https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=8&gsrsearch=${encodeURIComponent(q)}&prop=imageinfo&iiprop=url|mime&iiurlwidth=1600`).then((r) => r.json()).catch(() => ({}));
+    for (const pg of Object.values(j?.query?.pages ?? {}) as Any[]) { const ii = pg.imageinfo?.[0]; if (ii && /jpe?g|png/.test(ii.mime ?? "")) out.push({ url: ii.thumburl || ii.url, title: String(pg.title ?? "").replace(/^File:|\.\w+$/g, ""), src: "Wikimedia" }); }
+  }
+  return out;
+}
+async function imageSearchSend(phone: string, q: string, count = 1, caption = ""): Promise<string> {
+  const cands = await imgCandidates(q); if (!cands.length) return "לא נמצאו תמונות לחיפוש הזה.";
+  const n = Math.max(1, Math.min(4, Math.round(count) || 1)); const sent: string[] = [];
+  for (const c of cands) {
+    if (sent.length >= n) break;
+    try {
+      const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 8000);
+      const r = await fetch(c.url, { signal: ac.signal, headers: { "User-Agent": "Mozilla/5.0", Accept: "image/jpeg,image/png,image/*" } }); clearTimeout(tm);
+      const mime = String(r.headers.get("content-type") ?? "").split(";")[0].toLowerCase();
+      if (!r.ok || !/^image\/(jpeg|jpg|png)$/.test(mime)) continue;
+      const b = new Uint8Array(await r.arrayBuffer()); if (b.length < 8000 || b.length > 5e6) continue;
+      const url = await upload("img", b, mime === "image/png" ? "image/png" : "image/jpeg");
+      await sendMedia(phone, url, sent.length === 0 && caption ? caption : `🖼️ ${clip(c.title || q, 120)}\nמקור: ${c.src}`);
+      sent.push(`${c.title || q} (${c.src})`);
+    } catch { /* מנסים את הבאה */ }
+  }
+  return sent.length ? `נשלחו ${sent.length} תמונות למשתמש בוואטסאפ: ${sent.join(" · ")}. אל תשלח שוב ואל תצרף קישורים — רק משפט קצר.` : "מצאתי תוצאות אבל לא הצלחתי להוריד אף תמונה (אתרים חוסמים). נסה ניסוח אחר.";
+}
 async function googleSearch(q: string) {
   if (!GK) throw new Error("חסר GEMINI_API_KEY");
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GM}:generateContent?key=${GK}`, {
