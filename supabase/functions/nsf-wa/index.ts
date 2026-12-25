@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.113 · 25.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.114 · 25.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.114: op shm — מסך שבת למסכי בניין (רקע / זמני היום / שעון / תמונות משלך), מסך בודד או כל מסכי הלקוח, מיזוג display_config; נתי בלבד
 //   • 3.113: image_search — "תביא לי תמונה של..." → חיפוש ברשת ושליחת התמונה בוואטסאפ, לנתי בלבד
 //   • 3.112: תזמון בית חכם — "בעוד 4 דקות" / "ב-18:30" / "כל יום ב-7" (wa_sched act:ha), ביטול ורשימה; מאחר מעל 30 דק' לא מבוצע
 //   • 3.111: סיום צום קל = 4.61° (הנהוג) / 6.45° (וי"א), שניות נחתכות — מנוע המסכים המעודכן; מבטל את שקיעה+28
@@ -222,7 +223,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.113", VER_DATE = "25.12.26";
+const VER = "3.114", VER_DATE = "25.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -724,6 +725,31 @@ const AUD_OPS = ["audio"];
 const FS_OPS = ["screen_ctl"];
 /* 3.85: תצוגת קבצים בלוח המודעות — כמה בכל פעם ולכמה שניות. בית כנסת: storage cfg/site-<id>.json (נקרא ע"י main.html); מסך בניין: pdf_cols/pdf_sec */
 const BOARD_OPS = ["board"];
+/* 3.114: מסך שבת למסכי בניין — display_config.shm {bg, zmanim, clock, b:1} + sho_images. מיזוג, לא דריסה. נתי בלבד */
+const SHM_OPS = ["shm"];
+const SHM_BG: Record<string, string> = { photos: "תמונות", night: "לילה", royal: "מלכותי", emerald: "אמרלד", stars: "כוכבים", sapphire: "ספיר", wood: "עץ", blackgold: "שחור-זהב" };
+async function applyShm(cur: Any, o: Any, fileUrl: string): Promise<string[]> {
+  if (!cur || cur.kind !== "screen") return ["❌ מסך שבת — רק למסכי בניין. ציין איזה מסך"];
+  let scs: Any[] = await db(`screens?screen_id=eq.${enc(cur.id)}&select=screen_id,building_name,company_id,display_config`).catch(() => []);
+  if (o.all_company && scs[0]?.company_id) scs = await db(`screens?company_id=eq.${enc(String(scs[0].company_id))}&select=screen_id,building_name,company_id,display_config&order=building_name`).catch(() => scs);
+  const out: string[] = [];
+  for (const sc of scs) {
+    const dc = dcParse(sc.display_config); const shm = { ...(dc.shm ?? {}), b: 1 };
+    if (o.shm_bg && SHM_BG[o.shm_bg]) shm.bg = o.shm_bg;
+    if (typeof o.shm_zmanim === "boolean") shm.zmanim = o.shm_zmanim;
+    if (typeof o.shm_clock === "boolean") shm.clock = o.shm_clock;
+    dc.shm = shm;
+    let imgs: string[] = Array.isArray(dc.sho_images) ? dc.sho_images : [];
+    const add = [...(Array.isArray(o.shm_images) ? o.shm_images.map(String).filter((u: string) => /^https:\/\//.test(u)) : []), ...(o.use_file && fileUrl ? [fileUrl] : [])];
+    if (o.shm_images_mode === "clear") imgs = [];
+    else if (o.shm_images_mode === "set" && add.length) imgs = add;
+    else if (add.length) imgs = [...imgs, ...add.filter((u) => !imgs.includes(u))];
+    dc.sho_images = imgs;
+    await db(`screens?screen_id=eq.${enc(sc.screen_id)}`, "PATCH", { display_config: JSON.stringify(dc) }, { Prefer: "return=minimal" });
+    out.push(`🕯️ *${sc.building_name || sc.screen_id}* — מסך שבת: רקע ${SHM_BG[shm.bg] ?? shm.bg ?? "ברירת מחדל"} · זמני היום ${shm.zmanim === false ? "כבוי" : "מוצג"} · שעון ${shm.clock === false ? "כבוי" : "מוצג"}${imgs.length ? ` · ${imgs.length} תמונות משלך` : shm.bg === "photos" ? " · אין תמונות (רקע חלק)" : ""}`);
+  }
+  return out.length ? [...out, "המסכים יתעדכנו תוך דקה-שתיים."] : ["❌ לא מצאתי מסכים"];
+}
 async function siteCfgGet(id: string): Promise<Any> { try { const r = await fetch(`${SB_URL}/storage/v1/object/public/screen-media/cfg/site-${id}.json?t=${Date.now()}`); return r.ok ? await r.json() : {}; } catch { return {}; } }
 async function siteCfgSet(id: string, patch: Any) {
   const c = { ...(await siteCfgGet(id)), ...patch, updated_at: new Date().toISOString() };
@@ -1172,6 +1198,7 @@ ${who.scrHa.map((x: Any) => `${x.entity_id} | ${x.st?.name ?? x.entity_id} | מ�
 ` : ""}${!who.haUser && who.scrHaErr ? `שליטה במסך הפיזי לא זמינה כרגע (המערכת בבית לא עונה). אמור זאת אם מבקשים.\n` : ""}${(who.fs ?? []).length ? `*שליטה במסך הפיזי* (FocSign): "תנמיך/תגביר את המסך", "ווליום 30", "תכבה/תדליק את המסך", "תפעיל מחדש" → op screen_ctl {action: volume (volume 0–100 או delta ±) / power_on / power_off / play / stop / reboot, screen = חלק משם המסך אם יש כמה}. מתבצע מיד. מותר רק לפי ההרשאות ברשימה; אין הרשאה → אמור בנימוס "אין לך הרשאה לזה — אפשר לבקש מנתי", בלי op.
 ${who.fs.map((x: Any) => `${x.name} | מותר: ${x.perms.map((k: string) => SCR_PERMS[k]).join(", ") || "כלום"} | ${x.t ? (x.t.online ? "מחובר" : "מנותק") + (x.t.volume !== "" && x.t.volume != null ? " · עוצמה " + x.t.volume : "") : "מצב לא ידוע"}`).join("\n")}
 "עוצמה/ווליום של המסך" = screen_ctl (הרמקול של המסך). "עוצמת המוזיקה" בלבד = audio.
+` : ""}${who.isSuper ? `*מסך שבת למסכי בניין* (נתי בלבד) → op shm על המסך הנבחר: shm_bg (${Object.entries(SHM_BG).map(([k, v]) => k + "=" + v).join(", ")}), shm_zmanim (כרטיס זמני היום), shm_clock (שעון), תמונות רקע משלך: shm_images (קישורים) או use_file לתמונה שנשלחה, shm_images_mode add/set/clear. "לכל מסכי הלקוח/החברה" → all_company: true. רק מה שביקש משתנה — השאר נשמר. מתבצע מיד.
 ` : ""}*תצוגת קבצים/תמונות בלוח המודעות* — אפשרי ומותר לכל מורשה: "להציג 2 מודעות בכל פעם", "שתיים-שתיים כל 15 שניות", "המודעות קטנות מדי", "תחזיר את כולן יחד" → op "board": per_page (כמה בכל פעם; 0 = כולן יחד/אוטומטי), sec (שניות לכל קבוצה, ברירת מחדל 15). מתבצע מיד. אל תגיד שאי אפשר.
 עוצמת שמע/מוזיקה במסכים — *אפשרי ומותר לכל מורשה (גם עורך)*. אל תגיד שאי אפשר. "ווליום/עוצמה/להנמיך/להגביר/חזק/חלש/להשתיק/בלי מוזיקה/תחזיר מוזיקה" → op "audio": volume (0–100) או delta (למשל -15 / +15 ל"קצת"), enabled true/false להפעלה/השתקה, screen = חלק משם המסך אם ביקשו מסך מסוים (אחרת כל מסכי היעד). מתבצע מיד, בלי אישור.
 ${aud ? "מצב השמע עכשיו:\n" + aud : ""}
@@ -1273,7 +1300,7 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
         switch_to: { type: "string" }, answer: { type: "string" }, question: { type: "string" },
         choices: { type: "array", items: { type: "string" }, description: "אפשרויות לשאלה — לחצנים, 2 עד 8, עד 20 תווים" },
         ops: { type: "array", items: { type: "object", properties: {
-          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS, ...MSG_OPS, ...REM_OPS, ...HA_OPS, ...AUD_OPS, ...FS_OPS, ...NATI_OPS, ...BOARD_OPS, "design"] },
+          op: { type: "string", enum: [...OPS.filter((x) => !["wa_add", "wa_remove"].includes(x)), ...SCR_OPS, ...ADM_OPS, ...MSG_OPS, ...REM_OPS, ...HA_OPS, ...AUD_OPS, ...FS_OPS, ...NATI_OPS, ...BOARD_OPS, ...SHM_OPS, "design"] },
           action: { type: "string", enum: Object.keys(FS_ACT) },
           volume: { type: "number" }, delta: { type: "number" }, enabled: { type: "boolean" }, screen: { type: "string" },
           screen_id: { type: "string" }, entity_ids: { type: "array", items: { type: "string" } }, perms: { type: "array", items: { type: "string", enum: Object.keys(SCR_PERMS) } },
@@ -1287,6 +1314,9 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
           days: { type: "array", items: { type: "integer" } }, once: { type: "boolean" }, end_date: { type: "string" },
           per_page: { type: "integer", description: "board: כמה קבצים/מודעות בכל פעם (0 = אוטומטי)" }, sec: { type: "integer", description: "board: שניות לכל קבוצה" },
           hours: { type: "number", description: "wa_add: גישה זמנית — הסרה אוטומטית אחרי מספר השעות הזה" }, at: { type: "string", description: "wa_add/wa_remove/ha_call בזמן עתידי: YYYY-MM-DDTHH:MM (שעון ישראל)" },
+          shm_bg: { type: "string", enum: Object.keys(SHM_BG), description: "shm: רקע מסך השבת" }, shm_zmanim: { type: "boolean", description: "shm: כרטיס זמני היום" }, shm_clock: { type: "boolean", description: "shm: שעון" },
+          shm_images: { type: "array", items: { type: "string" }, description: "shm: קישורי תמונות רקע משלך" }, shm_images_mode: { type: "string", enum: ["add", "set", "clear"], description: "shm: להוסיף (ברירת מחדל) / להחליף / לנקות את התמונות" },
+          all_company: { type: "boolean", description: "shm: להחיל על כל מסכי הבניינים של אותו לקוח (company_id)" },
           delay_min: { type: "number", description: "ha_call מתוזמן: בעוד כמה דקות לבצע (למשל 'בעוד 4 דקות' = 4, 'בעוד שעה' = 60)" },
           repeat_days: { type: "array", items: { type: "integer" }, description: "ha_call קבוע: ימים בשבוע לחזרה (0=ראשון … 6=שבת), יחד עם at לשעה. למשל כל יום = [0,1,2,3,4,5]" },
           prompt: { type: "string" }, aspect: { type: "string", enum: ["landscape", "portrait", "square"] },
@@ -1451,6 +1481,7 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
     }
     if (NATI_OPS.includes(o.op)) return !!String(o.text ?? "").trim();
     if (BOARD_OPS.includes(o.op)) return !!cur && o.per_page != null;
+    if (SHM_OPS.includes(o.op)) return who.isSuper && cur?.kind === "screen";
     if (FS_OPS.includes(o.op)) return (who.fs ?? []).length > 0 && !!FS_ACT[o.action];
     if (AUD_OPS.includes(o.op)) return !!cur && (o.volume != null || o.delta != null || o.enabled === true || o.enabled === false);
     if (SCR_OPS.includes(o.op)) {
@@ -3250,6 +3281,15 @@ async function handle(m: Any, profile: string) {
       let res: string[] = []; try { res = await fsApply(who, fsNow); } catch (e) { res = ["❌ " + String((e as Error).message ?? e)]; }
       await db("nsf_audit", "POST", { source: "נתבוט", who: who.isSuper ? "נתי" : (who.name || "מורשה"), phone, target_kind: "screen", target_name: (who.fs ?? []).map((x: Any) => x.name).join(", ").slice(0, 120), action: "שליטה במסך", details: res.join(" · ") }, { Prefer: "return=minimal" }).catch(() => {});
       if (!r.ops.length) { await say(phone, [r.answer, res.join("\n"), r.question ? "❓ " + r.question : ""].filter(Boolean).join("\n\n")); sess.acts = (sess.acts || 0) + fsNow.length; await putSess(); return; }
+      await say(phone, res.join("\n"));
+    }
+    /* 3.114: מסך שבת (מסכי בניין) — מיד, נתי בלבד */
+    const shNow = r.ops.filter((o: Any) => SHM_OPS.includes(o.op));
+    if (shNow.length) {
+      r.ops = r.ops.filter((o: Any) => !SHM_OPS.includes(o.op));
+      const res: string[] = []; for (const o of shNow) { try { res.push(...await applyShm(r.cur, o, file?.url ?? "")); } catch (e) { res.push("❌ " + String((e as Error).message ?? e)); } }
+      await db("nsf_audit", "POST", { source: "נתבוט", who: "נתי", phone, target_kind: "screen", target_id: r.cur?.id, target_name: r.cur?.name, action: "הגדרת מסך שבת", details: clip(res.join("\n"), 1500) }, { Prefer: "return=minimal" }).catch(() => {});
+      if (!r.ops.length) { await say(phone, [r.answer, res.join("\n"), r.question ? "❓ " + r.question : ""].filter(Boolean).join("\n\n")); return; }
       await say(phone, res.join("\n"));
     }
     /* 3.85: תצוגת קבצים בלוח — מיד */
