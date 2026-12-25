@@ -58,6 +58,14 @@ body,html{height:100vh;width:100vw;overflow:hidden;background:#000;display:flex;
 
 #sho{display:none;position:fixed;inset:0;z-index:10000;flex-direction:column;justify-content:center;align-items:center;}
 #sho-bg{position:absolute;inset:0;overflow:hidden;background:#05070e;z-index:-1;}
+/* 12.48: רקע חלק למסך שבת בבניין — כמו במסך בית הכנסת (בלי תמונות אנשים) */
+#sho-bg.pl-night{background:linear-gradient(180deg,#0b1330 0%,#132048 35%,#3a2a5c 62%,#7a4a52 82%,#c98a4e 100%)}
+#sho-bg.pl-royal{background:repeating-linear-gradient(45deg,rgba(232,196,120,.05) 0 2px,transparent 2px 34px),repeating-linear-gradient(-45deg,rgba(232,196,120,.05) 0 2px,transparent 2px 34px),radial-gradient(ellipse at 50% 18%,#8e2235 0%,#5a1020 45%,#22060d 100%)}
+#sho-bg.pl-emerald{background:radial-gradient(ellipse at 50% 18%,#1f7a52 0%,#0b4a32 45%,#03180f 100%)}
+#sho-bg.pl-stars{background:radial-gradient(1.6px 1.6px at 8% 12%,rgba(255,255,255,0.9),transparent),radial-gradient(1.2px 1.2px at 22% 30%,rgba(255,255,255,0.7),transparent),radial-gradient(1.8px 1.8px at 35% 8%,rgba(255,255,255,0.9),transparent),radial-gradient(1.1px 1.1px at 47% 22%,rgba(255,255,255,0.6),transparent),radial-gradient(1.5px 1.5px at 58% 14%,rgba(255,255,255,0.85),transparent),radial-gradient(1.2px 1.2px at 71% 28%,rgba(255,255,255,0.7),transparent),radial-gradient(1.7px 1.7px at 83% 9%,rgba(255,255,255,0.9),transparent),radial-gradient(1.1px 1.1px at 93% 24%,rgba(255,255,255,0.6),transparent),radial-gradient(1.3px 1.3px at 15% 45%,rgba(255,255,255,0.6),transparent),radial-gradient(1.2px 1.2px at 64% 40%,rgba(255,255,255,0.5),transparent),radial-gradient(1.4px 1.4px at 88% 48%,rgba(255,255,255,0.6),transparent),radial-gradient(1.1px 1.1px at 4% 60%,rgba(255,255,255,0.5),transparent),radial-gradient(1.0px 1.0px at 40% 52%,rgba(255,255,255,0.45),transparent),radial-gradient(1.2px 1.2px at 77% 62%,rgba(255,255,255,0.5),transparent),radial-gradient(1.0px 1.0px at 28% 70%,rgba(255,255,255,0.4),transparent),radial-gradient(1.3px 1.3px at 52% 66%,rgba(255,255,255,0.5),transparent),linear-gradient(180deg,#040818 0%,#0c1840 55%,#1b2a5e 100%)}
+#sho-bg.pl-sapphire{background:linear-gradient(160deg,#0f3577 0%,#0a2250 55%,#030b1f 100%)}
+#sho-bg.pl-wood{background:repeating-linear-gradient(45deg,rgba(232,196,120,.045) 0 2px,transparent 2px 34px),repeating-linear-gradient(-45deg,rgba(232,196,120,.045) 0 2px,transparent 2px 34px),radial-gradient(ellipse at 50% -10%,#5a2a1a 0%,#2a120b 55%,#170905 100%)}
+#sho-bg.pl-blackgold{background:radial-gradient(ellipse at 50% 30%,#262626 0%,#0d0d0d 60%,#000 100%)}
 #sho-photos{position:absolute;inset:0;overflow:hidden;z-index:-1;}
 #sho-photos .sho-slide{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;transition:opacity 1.6s ease-in-out;will-change:opacity;}
 #sho-photos .sho-slide.on{opacity:1;}
@@ -1834,9 +1842,12 @@ function startShoPhotos(cfg){
              .filter(function(u){return !!u;}):[];
   var sig=JSON.stringify(imgs)+"|"+((cfg&&cfg.sho_sec)||12);
 
-  if(!imgs.length){                          /* אין תמונות — סצנה וקטורית כברירת מחדל */
+  var PLK=["night","royal","emerald","stars","sapphire","wood","blackgold"], pk=String((cfg&&cfg.sho_bg)||"");
+  if(PLK.indexOf(pk)<0) pk=imgs.length?"":"night";
+  if(pk) imgs=[];                             /* 12.48: רקע חלק נבחר / אין תמונות — רקע חלק ויפה */
+  if(!imgs.length){
     wrap.style.display="none";
-    if(!bg.dataset.decorated){ bg.innerHTML=buildShabbatScene(); bg.dataset.decorated="1"; }
+    if(bg.dataset.pl!==pk){ bg.innerHTML=""; bg.className="pl-"+pk; bg.dataset.pl=pk; }
     bg.style.display="block";
     if(_shoTimer){clearInterval(_shoTimer);_shoTimer=null;} _shoSig=""; return;
   }
@@ -2141,7 +2152,8 @@ function parseDisplayConfig(raw){
     bg_sec: (+c.bg_sec>=3) ? +c.bg_sec : 10,
     zm_show: (Array.isArray(c.zm_show) && c.zm_show.length) ? c.zm_show : null,   // זמני היום שנבחרו לתצוגה
     pdf_show_sec: c.pdf_show_sec,
-    sho_images: Array.isArray(c.sho_images)&&c.sho_images.length?c.sho_images:SHO_DEFAULT_IMAGES,  // תמונות רקע למסך שבת/חג
+    sho_images: Array.isArray(c.sho_images)&&c.sho_images.length?c.sho_images:[],  // 12.48: בלי תמונות ברירת מחדל (היו בהן אנשים) — רקע חלק
+    sho_bg: String((c.shm&&c.shm.bg)||c.sho_bg||""),   // 12.48: רקע חלק לבחירה (night/royal/emerald/stars/sapphire/wood/blackgold)
     sho_layout: c.sho_layout||"card",                          // card | float | bar
     sho_dim:    (c.sho_dim!==undefined)?c.sho_dim:"mid",       // light | mid | dark
     sho_sec:    (c.sho_sec>0)?c.sho_sec:12,                     // שניות לכל תמונה
@@ -5629,7 +5641,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.47 · 23.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.48 · 25.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו
