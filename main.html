@@ -2,9 +2,9 @@
 <script>
 /* 4.35: עד שהעיצוב של בית הכנסת נטען — מסך כהה נקי, בלי הבזק של העיצוב הרגיל */
 if(/[?&](id|site)=/.test(location.search)){ document.documentElement.className+=" nsf-boot";
-  setTimeout(function(){ document.documentElement.classList.remove("nsf-boot"); },8000); }
+  setTimeout(function(){ document.documentElement.classList.remove("nsf-boot"); },15000); }
 </script>
-<style>html.nsf-boot,html.nsf-boot body{background:#140c06!important}html.nsf-boot body>*{visibility:hidden!important}</style>
+<style>html.nsf-boot,html.nsf-boot body{background:#140c06!important}html.nsf-boot body>*{visibility:hidden!important}html.nsf-boot body:after{content:"טוען…";position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#e8c478;font:700 4vw Arial,sans-serif;letter-spacing:.1em;opacity:.85}</style>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>נתי SAFE — מסך ראשי</title>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;800;900&family=Heebo:wght@300;400;500;700;800;900&family=Rubik:ital,wght@0,400;0,600;0,700;0,800;0,900;1,700;1,900&family=Suez+One&display=swap" rel="stylesheet">
@@ -2696,6 +2696,7 @@ function load(){
         /* רק התראות באזור בית הכנסת — לפי קו הרוחב/אורך של האתר */
         loc:function(){ return window.SITE||SITE; }, radius:(SITE&&+SITE.alert_radius)||5}); }catch(e){}
       var _tn=document.getElementById("ttlName"); if(_tn) _tn.textContent=SITE?SITE.name:"";
+      try{ if(window.__nsfApplyTheme) __nsfApplyTheme(); }catch(e){}   /* 4.84: העיצוב מוחל מיד כשהנתונים מגיעים */
       ZDAY=""; tick(); drawAnn();
     });
   });
@@ -3134,13 +3135,26 @@ setInterval(function(){ if(!PARASHA) fetchParasha(); }, 20000);   /* 4.66: אם 
   function setLogo(){
     var img=document.getElementById("siteLogo"); if(!img) return;
     var u=(SITE && (SITE.logo_url||SITE.logo)) || "";
+    try{ var LK="nsf_logo_"+((typeof SITE_ID!=="undefined"&&SITE_ID)||(typeof SCREEN_ID!=="undefined"&&SCREEN_ID)||"x");
+         if(window.SITE){ if(localStorage.getItem(LK)!==u) localStorage.setItem(LK,u); } else u=localStorage.getItem(LK)||""; }catch(e){}   /* 4.84 */
     if(u){ if(img.getAttribute("src")!==u){ img.src=u; img.className="on"; } }
     else { img.removeAttribute("src"); img.className=""; }
   }
 
+  /* 4.84: העיצוב של הלקוח נשמר במכשיר — במסך שנטען מחדש הוא מוחל מהרגע הראשון,
+     עוד לפני שהנתונים מגיעים מהשרת. לא מוצג עיצוב ברירת מחדל באמצע. */
+  var THK="nsf_theme_"+((typeof SITE_ID!=="undefined"&&SITE_ID)||(typeof SCREEN_ID!=="undefined"&&SCREEN_ID)||"x");
+  function thCache(v){ try{ if(v===undefined) return localStorage.getItem(THK)||""; localStorage.setItem(THK,v); }catch(e){ return ""; } }
   function applyTheme(){
-    var TH=(window.__nsfTH)||(Q.get("theme"))||(SITE&&SITE.theme)||"marble";
-    if(window.SITE||Q.get("theme")||window.__nsfTH) setTimeout(function(){ document.documentElement.classList.remove("nsf-boot"); },80);
+    var real=(window.__nsfTH)||(Q.get("theme"))||(SITE&&SITE.theme)||"";
+    if(window.SITE && !real) real="marble";              /* לאתר אין עיצוב שמור — ברירת המחדל */
+    var TH=real||thCache();
+    if(!TH){                                              /* מסך חדש לגמרי — מחכים לנתונים מתחת ל"טוען…" */
+      if(!document.documentElement.classList.contains("nsf-boot")) TH="marble"; else { setLogo(); return; }
+    }
+    if(real && window.SITE && thCache()!==real) thCache(real);
+    if(TH!==last) setTimeout(function(){ document.documentElement.classList.remove("nsf-boot"); },450);   /* זמן לעיצוב להיבנות לפני שמציגים */
+    else document.documentElement.classList.remove("nsf-boot");
     setLogo();
     if(TH===last) return;                    /* בלי עבודה מיותרת */
     last=TH;
@@ -3219,6 +3233,8 @@ setInterval(function(){ if(!PARASHA) fetchParasha(); }, 20000);   /* 4.66: אם 
     var d=e&&e.data; if(!d || typeof d.nsfTheme!=="string") return;
     window.__nsfTH=d.nsfTheme; last=null; try{ applyTheme(); }catch(x){}
   });
+  window.__nsfApplyTheme=applyTheme;
+  document.addEventListener("DOMContentLoaded", applyTheme);
   window.addEventListener("load", applyTheme);
   setTimeout(applyTheme, 1200);
   setInterval(applyTheme, 5000);
@@ -5243,7 +5259,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.83 · 25.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.84 · 25.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
