@@ -906,7 +906,7 @@ input,select,textarea{border-radius:10px!important}
           </div>
         </div>
         <div class="field" id="shm-field" style="margin-top:12px;display:none;">
-          <label>מצב שבת וחג — מסך בית כנסת</label>
+          <label id="shm-ttl">מצב שבת וחג — מסך בית כנסת</label>
           <div style="font-size:12px;color:#8b949e;margin:4px 0 8px;line-height:1.5;">פעיל מהדלקת נרות ועד צאת השבת / החג. לבדיקה: הוסף לכתובת המסך <span dir="ltr">&amp;test=shabbat</span></div>
           <select id="edit-sc-shm" onchange="markCustom();shmUi()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:7px 10px;font:inherit;font-size:13px;">
             <option value="off">מסך רגיל — ממשיך כרגיל גם בשבת</option>
@@ -914,9 +914,9 @@ input,select,textarea{border-radius:10px!important}
             <option value="building">מצב שבת כמו בבניינים — "שבת שלום", שעון וזמני כניסה/יציאה</option>
           </select>
           <div id="shm-opts" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:10px;">
-            <span style="font-size:13px;">סיום:</span>
-            <select id="edit-sc-shmend" onchange="markCustom()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:7px 10px;font:inherit;font-size:13px;"><option value="rt">צאת רבנו תם</option><option value="tz">צאת הכוכבים</option></select>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmchag" onchange="markCustom()" checked> גם בחגים</label>
+            <span class="shm-nb" style="font-size:13px;">סיום:</span>
+            <select id="edit-sc-shmend" class="shm-nb" onchange="markCustom()" style="background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:7px 10px;font:inherit;font-size:13px;"><option value="rt">צאת רבנו תם</option><option value="tz">צאת הכוכבים</option></select>
+            <label class="shm-nb" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmchag" onchange="markCustom()" checked> גם בחגים</label>
             <label class="shm-shul" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmclock" onchange="markCustom()" checked> שעון</label>
             <label class="shm-zm" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmzm" onchange="markCustom()" checked> זמני היום</label>
             <label class="shm-shul" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmboard" onchange="markCustom()" checked> לוח הקהילה</label>
@@ -927,11 +927,15 @@ input,select,textarea{border-radius:10px!important}
             <input type="hidden" id="edit-sc-shmbg" value="photos">
             <div id="shm-bggal" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;"></div>
             <div id="shm-bgimgs" style="margin-top:10px;">
-              <div style="font-size:12px;color:#8b949e;margin-bottom:4px;">תמונות משלכם (קישור אחד בכל שורה, גם מגוגל דרייב). ריק = תמונות ירושלים והכותל.</div>
+              <div style="font-size:12px;color:#8b949e;margin-bottom:4px;">תמונות משלכם (קישור אחד בכל שורה, גם מגוגל דרייב). ריק = רקע חלק כחול (תמונות ברירת המחדל הוסרו).</div>
               <textarea id="edit-sc-shoimgs" rows="3" oninput="markCustom()" dir="ltr" style="width:100%;box-sizing:border-box;background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;padding:7px 10px;font-size:12px;"></textarea>
             </div>
             <button type="button" onclick="shmBgLive()" style="margin-top:10px;background:#1f6feb;border:0;color:#fff;border-radius:6px;padding:7px 14px;cursor:pointer;font:inherit;font-size:13px;">👁 הצג את מסך השבת עם הרקע הזה (לשונית חדשה)</button>
           </div>
+          <!-- 4.47: החלה על כל מסכי הבניינים של אותו לקוח -->
+          <label id="shm-allwrap" style="display:none;margin-top:12px;background:#1c2333;border:1px solid #30363d;border-radius:8px;padding:10px 12px;font-size:13px;cursor:pointer;">
+            <input type="checkbox" id="edit-sc-shmall"> <span id="shm-alllbl">החל את הגדרות מסך השבת גם על כל מסכי הבניינים של אותו לקוח</span>
+          </label>
         </div>
 
       <div class="accm" data-t="מדיה ורקעים" data-k="all"></div>
@@ -3186,7 +3190,8 @@ function readDisplayConfig(){
            clock:  !!(document.getElementById('edit-sc-shmclock')||{checked:true}).checked,
            zmanim: !!(document.getElementById('edit-sc-shmzm')||{checked:true}).checked,
            board:  !!(document.getElementById('edit-sc-shmboard')||{checked:true}).checked,
-           bg:     (document.getElementById('edit-sc-shmbg')||{}).value || 'photos' },
+           bg:     (document.getElementById('edit-sc-shmbg')||{}).value || 'photos',
+           b:      (typeof zmDefKey==='function' && zmDefKey()==='building') ? 1 : 0 },   /* 4.47: הוגדר במסך בניין */
     sho_images: String((document.getElementById('edit-sc-shoimgs')||{}).value||'').split(/\n+/).map(function(x){return x.trim();}).filter(Boolean),
     rotate: { every: parseInt((document.getElementById('edit-sc-rotevery')||{}).value,10)||20,
               show:  parseInt((document.getElementById('edit-sc-rotshow')||{}).value,10)||8,
@@ -3308,13 +3313,24 @@ function siteChanged(){ fillRooms(''); markCustom(); }
 var _zmSel=null;   /* null = ברירת המחדל של סוג המסך */
 function shmUi(){
   var m=(document.getElementById('edit-sc-shm')||{}).value||'off', o=document.getElementById('shm-opts');
+  /* 4.47: מסך בניין — תמיד מציג מסך שבת; בוחרים רקע, זמני היום ושעון (בלי בחירת מצב/סיום) */
+  var isB=(typeof zmDefKey==='function' && zmDefKey()==='building');
+  var _sel=document.getElementById('edit-sc-shm'); if(_sel) _sel.style.display=isB?'none':'';
+  [].forEach.call(document.querySelectorAll('.shm-nb'),function(l){ l.style.display=isB?'none':''; });
+  var _all=document.getElementById('shm-allwrap'); if(_all){ _all.style.display=isB?'':'none'; if(isB) shmAllLbl(); }
+  var _ttl=document.getElementById('shm-ttl'); if(_ttl) _ttl.textContent=isB?'מסך שבת וחג — מסך בניין':'מצב שבת וחג — מסך בית כנסת';
+  if(isB){ if(o) o.style.display='flex';
+    [].forEach.call(document.querySelectorAll('.shm-shul'),function(l){ l.style.display=l.querySelector('#edit-sc-shmclock')?'flex':'none'; });
+    [].forEach.call(document.querySelectorAll('.shm-zm'),function(l){ l.style.display='flex'; });
+    var _bw0=document.getElementById('shm-bgwrap'); if(_bw0){ _bw0.style.display=''; shmBgDraw(); }
+    return; }
   if(o) o.style.display = m==='off' ? 'none' : 'flex';
   [].forEach.call(document.querySelectorAll('.shm-shul'),function(l){ l.style.display = m==='shul' ? 'flex' : 'none'; });
   [].forEach.call(document.querySelectorAll('.shm-zm'),function(l){ l.style.display = (m==='shul'||m==='building') ? 'flex' : 'none'; });
   var _bw=document.getElementById('shm-bgwrap'); if(_bw){ _bw.style.display = m==='building' ? '' : 'none'; if(m==='building') shmBgDraw(); }   /* 4.41 */   /* 4.40: זמני היום גם במצב "כמו בבניינים" */
 }
 /* 4.41: רקעי מסך השבת — אותם רקעים כמו במסך (main.html 4.67) */
-var SHM_BGS=[["photos", "תמונות מתחלפות", "ירושלים והכותל, או תמונות משלכם", "#05070e url('https://images.unsplash.com/photo-1697054810280-8e83633002e5?fm=jpg&q=70&w=1920&auto=format&fit=crop') center/cover"], ["night", "לילה זהוב", "שקיעה כחולה-זהובה (הקלאסי)", "linear-gradient(180deg,#0b1330 0%,#132048 35%,#3a2a5c 62%,#7a4a52 82%,#c98a4e 100%)"], ["royal", "בורדו מלכותי", "יין עמוק עם עיטור זהב", "repeating-linear-gradient(45deg,rgba(232,196,120,.05) 0 2px,transparent 2px 34px),repeating-linear-gradient(-45deg,rgba(232,196,120,.05) 0 2px,transparent 2px 34px),radial-gradient(ellipse at 50% 18%,#8e2235 0%,#5a1020 45%,#22060d 100%)"], ["emerald", "אמרלד", "ירוק עמוק ואצילי", "radial-gradient(ellipse at 50% 18%,#1f7a52 0%,#0b4a32 45%,#03180f 100%)"], ["stars", "שמי לילה", "כחול כהה עם כוכבים", "radial-gradient(1.6px 1.6px at 8% 12%,rgba(255,255,255,0.9),transparent),radial-gradient(1.2px 1.2px at 22% 30%,rgba(255,255,255,0.7),transparent),radial-gradient(1.8px 1.8px at 35% 8%,rgba(255,255,255,0.9),transparent),radial-gradient(1.1px 1.1px at 47% 22%,rgba(255,255,255,0.6),transparent),radial-gradient(1.5px 1.5px at 58% 14%,rgba(255,255,255,0.85),transparent),radial-gradient(1.2px 1.2px at 71% 28%,rgba(255,255,255,0.7),transparent),radial-gradient(1.7px 1.7px at 83% 9%,rgba(255,255,255,0.9),transparent),radial-gradient(1.1px 1.1px at 93% 24%,rgba(255,255,255,0.6),transparent),radial-gradient(1.3px 1.3px at 15% 45%,rgba(255,255,255,0.6),transparent),radial-gradient(1.2px 1.2px at 64% 40%,rgba(255,255,255,0.5),transparent),radial-gradient(1.4px 1.4px at 88% 48%,rgba(255,255,255,0.6),transparent),radial-gradient(1.1px 1.1px at 4% 60%,rgba(255,255,255,0.5),transparent),radial-gradient(1.0px 1.0px at 40% 52%,rgba(255,255,255,0.45),transparent),radial-gradient(1.2px 1.2px at 77% 62%,rgba(255,255,255,0.5),transparent),radial-gradient(1.0px 1.0px at 28% 70%,rgba(255,255,255,0.4),transparent),radial-gradient(1.3px 1.3px at 52% 66%,rgba(255,255,255,0.5),transparent),linear-gradient(180deg,#040818 0%,#0c1840 55%,#1b2a5e 100%)"], ["sapphire", "כחול ספיר", "כחול מלכותי חלק", "linear-gradient(160deg,#0f3577 0%,#0a2250 55%,#030b1f 100%)"], ["wood", "עץ ונחושת", "חום חם כמו ארון קודש", "repeating-linear-gradient(45deg,rgba(232,196,120,.045) 0 2px,transparent 2px 34px),repeating-linear-gradient(-45deg,rgba(232,196,120,.045) 0 2px,transparent 2px 34px),radial-gradient(ellipse at 50% -10%,#5a2a1a 0%,#2a120b 55%,#170905 100%)"], ["blackgold", "שחור וזהב", "שחור עמוק עם מסגרת זהב", "radial-gradient(ellipse at 50% 30%,#262626 0%,#0d0d0d 60%,#000 100%)"]];
+var SHM_BGS=[["photos", "תמונות מתחלפות", "תמונות משלכם — הוסיפו קישורים למטה", "#05070e url('https://images.unsplash.com/photo-1697054810280-8e83633002e5?fm=jpg&q=70&w=1920&auto=format&fit=crop') center/cover"], ["night", "לילה זהוב", "שקיעה כחולה-זהובה (הקלאסי)", "linear-gradient(180deg,#0b1330 0%,#132048 35%,#3a2a5c 62%,#7a4a52 82%,#c98a4e 100%)"], ["royal", "בורדו מלכותי", "יין עמוק עם עיטור זהב", "repeating-linear-gradient(45deg,rgba(232,196,120,.05) 0 2px,transparent 2px 34px),repeating-linear-gradient(-45deg,rgba(232,196,120,.05) 0 2px,transparent 2px 34px),radial-gradient(ellipse at 50% 18%,#8e2235 0%,#5a1020 45%,#22060d 100%)"], ["emerald", "אמרלד", "ירוק עמוק ואצילי", "radial-gradient(ellipse at 50% 18%,#1f7a52 0%,#0b4a32 45%,#03180f 100%)"], ["stars", "שמי לילה", "כחול כהה עם כוכבים", "radial-gradient(1.6px 1.6px at 8% 12%,rgba(255,255,255,0.9),transparent),radial-gradient(1.2px 1.2px at 22% 30%,rgba(255,255,255,0.7),transparent),radial-gradient(1.8px 1.8px at 35% 8%,rgba(255,255,255,0.9),transparent),radial-gradient(1.1px 1.1px at 47% 22%,rgba(255,255,255,0.6),transparent),radial-gradient(1.5px 1.5px at 58% 14%,rgba(255,255,255,0.85),transparent),radial-gradient(1.2px 1.2px at 71% 28%,rgba(255,255,255,0.7),transparent),radial-gradient(1.7px 1.7px at 83% 9%,rgba(255,255,255,0.9),transparent),radial-gradient(1.1px 1.1px at 93% 24%,rgba(255,255,255,0.6),transparent),radial-gradient(1.3px 1.3px at 15% 45%,rgba(255,255,255,0.6),transparent),radial-gradient(1.2px 1.2px at 64% 40%,rgba(255,255,255,0.5),transparent),radial-gradient(1.4px 1.4px at 88% 48%,rgba(255,255,255,0.6),transparent),radial-gradient(1.1px 1.1px at 4% 60%,rgba(255,255,255,0.5),transparent),radial-gradient(1.0px 1.0px at 40% 52%,rgba(255,255,255,0.45),transparent),radial-gradient(1.2px 1.2px at 77% 62%,rgba(255,255,255,0.5),transparent),radial-gradient(1.0px 1.0px at 28% 70%,rgba(255,255,255,0.4),transparent),radial-gradient(1.3px 1.3px at 52% 66%,rgba(255,255,255,0.5),transparent),linear-gradient(180deg,#040818 0%,#0c1840 55%,#1b2a5e 100%)"], ["sapphire", "כחול ספיר", "כחול מלכותי חלק", "linear-gradient(160deg,#0f3577 0%,#0a2250 55%,#030b1f 100%)"], ["wood", "עץ ונחושת", "חום חם כמו ארון קודש", "repeating-linear-gradient(45deg,rgba(232,196,120,.045) 0 2px,transparent 2px 34px),repeating-linear-gradient(-45deg,rgba(232,196,120,.045) 0 2px,transparent 2px 34px),radial-gradient(ellipse at 50% -10%,#5a2a1a 0%,#2a120b 55%,#170905 100%)"], ["blackgold", "שחור וזהב", "שחור עמוק עם מסגרת זהב", "radial-gradient(ellipse at 50% 30%,#262626 0%,#0d0d0d 60%,#000 100%)"]];
 function shmBgPick(k){ var h=document.getElementById('edit-sc-shmbg'); if(h) h.value=k; shmBgDraw(); try{markCustom();}catch(e){} }
 function shmBgDraw(){
   var g=document.getElementById('shm-bggal'); if(!g) return;
@@ -3339,7 +3355,30 @@ function shmBgLive(){
   var id=(document.getElementById('edit-sc-id')||{}).value||''; if(!id){ alert('שמור את המסך תחילה'); return; }
   var tv=(document.getElementById('edit-sc-token')||{}).value||'';
   var k=(document.getElementById('edit-sc-shmbg')||{}).value||'photos';
+  if(typeof zmDefKey==='function' && zmDefKey()==='building'){ alert('במסך בניין: שמור קודם, ואז ייפתח המסך במצב בדיקת שבת עם ההגדרות השמורות');
+    window.open('https://nati-safe-systems.github.io/screen/index.html?id='+encodeURIComponent(id)+(tv?'&token='+encodeURIComponent(tv):'')+'&test=shabbat','_blank'); return; }
   window.open('https://nati-safe-systems.github.io/screen/main.html?id='+encodeURIComponent(id)+(tv?'&token='+encodeURIComponent(tv):'')+'&preview=1&test=shabbat&shm=building&shbg='+k,'_blank');
+}
+/* 4.47: החלת הגדרות מסך השבת על כל מסכי הבניינים של אותו לקוח */
+function shmPeers(){
+  var co=(document.getElementById('edit-sc-co')||{}).value||'', me=((document.getElementById('edit-sc-orig')||{}).value||'').toUpperCase();
+  if(!co) return [];
+  return (allScreens||[]).filter(function(x){ return String(x.company_id||'')===String(co) && String(x.screen_id||'').toUpperCase()!==me && (x.screen_kind||'building')!=='synagogue'; });
+}
+function shmAllLbl(){ var l=document.getElementById('shm-alllbl'); if(!l) return; var n=shmPeers().length;
+  var co=(document.getElementById('edit-sc-co')||{}), nm=(co.options&&co.selectedIndex>-1)?co.options[co.selectedIndex].text:'';
+  l.textContent=n?('החל את הגדרות מסך השבת (רקע, זמני היום, שעון, תמונות) גם על כל '+n+' מסכי הבניינים הנוספים של '+(nm||'אותו לקוח')):'אין מסכי בניינים נוספים לאותו לקוח'; }
+function shmApplyAll(dc){
+  var peers=shmPeers(); if(!peers.length) return Promise.resolve(0);
+  var pick={shm:dc.shm, sho_images:dc.sho_images};
+  return Promise.all(peers.map(function(x){
+    var sid=encodeURIComponent(x.screen_id);
+    return sf('screens?screen_id=eq.'+sid+'&select=display_config').then(function(r){
+      var live=(r&&r[0])?(parseDC(r[0].display_config)||{}):{};
+      live.shm=pick.shm; live.sho_images=pick.sho_images;
+      return sf('screens?screen_id=eq.'+sid,{method:'PATCH',body:JSON.stringify({display_config:JSON.stringify(live)})}).then(function(){ return 1; });
+    }).catch(function(){ return 0; });
+  })).then(function(a){ return a.reduce(function(s,v){ return s+v; },0); });
 }
 /* 4.39: כריזה חיצונית */
 function annOutUi(){ var o=(document.getElementById('edit-sc-ann-out')||{}).value||'screen', b=document.getElementById('ann-pa-box'); if(b) b.style.display=(o==='screen')?'none':''; }
@@ -3378,7 +3417,7 @@ function luSelDraw(){
   if(!grid||!window.NatiLuachSel) return;
   if(fld) fld.style.display = (zmDefKey()==='main') ? '' : 'none';
   var ff=document.getElementById('font-field'); if(ff) ff.style.display = '';
-  var shf=document.getElementById('shm-field'); if(shf) shf.style.display = (zmDefKey()==='main') ? '' : 'none';
+  var shf=document.getElementById('shm-field'); if(shf) shf.style.display = (zmDefKey()==='main'||zmDefKey()==='building') ? '' : 'none';   /* 4.47: גם מסך בניין */
   var ckf=document.getElementById('clk-field'); if(ckf) ckf.style.display = (zmDefKey()==='main') ? '' : 'none';
   var snf=document.getElementById('shn-field'); if(snf) snf.style.display = (zmDefKey()==='main') ? '' : 'none'; try{ shmUi(); }catch(e){}
   var hff=document.getElementById('haft-field'); if(hff) hff.style.display = (zmDefKey()==='building'||zmDefKey()==='mikveh') ? '' : 'none';   /* 4.33 */
@@ -3760,8 +3799,10 @@ function fillDisplayConfig(cfg){
     if(g('edit-sc-shmend')) g('edit-sc-shmend').value=o.end==='tz'?'tz':'rt';
     if(g('edit-sc-shmchag')) g('edit-sc-shmchag').checked=o.chag!==false;
     if(g('edit-sc-shmclock')) g('edit-sc-shmclock').checked=o.clock!==false;
-    if(g('edit-sc-shmzm')) g('edit-sc-shmzm').checked=o.zmanim!==false;
-    if(g('edit-sc-shmbg')) g('edit-sc-shmbg').value=o.bg||'photos';
+    var _isB=(typeof zmDefKey==='function' && zmDefKey()==='building'), _noImg=!(Array.isArray(cfg.sho_images)&&cfg.sho_images.length);
+    if(g('edit-sc-shmzm')) g('edit-sc-shmzm').checked=(_isB&&!o.b)?false:(o.zmanim!==false);
+    if(g('edit-sc-shmbg')) g('edit-sc-shmbg').value=(_isB&&!o.b&&_noImg)?'night':(o.bg||'photos');
+    if(g('edit-sc-shmall')) g('edit-sc-shmall').checked=false;
     if(g('edit-sc-shoimgs')) g('edit-sc-shoimgs').value=(Array.isArray(cfg.sho_images)?cfg.sho_images:[]).join('\n');
     try{ shmBgDraw(); }catch(e){}
     if(g('edit-sc-shmboard')) g('edit-sc-shmboard').checked=o.board!==false;
@@ -4087,7 +4128,14 @@ function saveScreen(){
           body.display_config = JSON.stringify(body.display_config);
         return sf('screens?screen_id=eq.'+encodeURIComponent(orig),{method:'PATCH',body:JSON.stringify(body)});
       })
-      .then(function(){closeModal('modal-sc');toast('המסך עודכן!');loadAll();});
+      .then(function(){
+        var _ca=document.getElementById('edit-sc-shmall');
+        if(_ca && _ca.checked && zmDefKey()==='building'){
+          var _dc={}; try{ _dc=JSON.parse(body.display_config||'{}'); }catch(e){}
+          return shmApplyAll(_dc).then(function(n){ closeModal('modal-sc'); toast('המסך עודכן + הגדרות השבת הוחלו על עוד '+n+' מסכים'); loadAll(); });
+        }
+        closeModal('modal-sc');toast('המסך עודכן!');loadAll();
+      });
   }
 }
 
@@ -4486,7 +4534,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.46 · 25.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.47 · 25.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){

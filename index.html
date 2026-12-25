@@ -104,6 +104,13 @@ body,html{height:100vh;width:100vw;overflow:hidden;background:#000;display:flex;
 .sho-card-title{font-size:1.8vw;color:#ffcc00;font-weight:800;text-align:center;margin-bottom:14px;border-bottom:1px solid rgba(255,204,0,0.4);padding-bottom:10px;}
 .sho-row{font-size:2.2vw;color:white;font-weight:700;display:flex;justify-content:space-between;gap:4vw;padding:0.9vh 0;border-bottom:1px solid rgba(255,204,0,0.2);}
 .sho-row:last-child{border-bottom:none;}
+/* 12.48: זמני היום במסך שבת (כמו במסך בית הכנסת) — כרטיס שני ליד זמני השבת */
+.sho-cards{display:flex;gap:2.4vw;align-items:stretch;justify-content:center;max-width:94vw;}
+#sho.has-zm .sho-card{min-width:0;padding:2.6vh 2.6vw;}
+#sho.has-zm .sho-row{font-size:1.9vw;gap:2.4vw;}
+.sho-zmc .zg{display:grid;grid-template-rows:repeat(4,auto);grid-auto-flow:column;column-gap:2.6vw;}
+.sho-zmc .zg .sho-row{font-size:1.55vw;gap:1.6vw;padding:0.85vh 0;white-space:nowrap;}
+.sho-zmc .zg .sho-row:nth-child(4n){border-bottom:none;}
 .sho-val{color:#ffcc00;font-weight:900;}
 .sho-molad{font-size:1.4vw;color:#a3d1ff;text-align:center;margin-top:12px;line-height:1.5;}
 .shb-mev{margin-top:6px;background:linear-gradient(180deg,rgba(128,0,0,0.55),rgba(60,0,0,0.55));border:2px solid #ffcc00;border-radius:12px;padding:7px 12px;text-align:center;line-height:1.4;box-shadow:0 0 16px rgba(255,204,0,0.18);}
@@ -998,12 +1005,15 @@ body.portrait #building-title .bt-orn.l{left:1vw}
   <div class="sho-parasha" id="sho-parasha" style="display:none;"></div>
   <div class="sho-chan" id="sho-chan" style="display:none;"></div>
   <div class="sho-haft" id="sho-haft" style="display:none;"></div>
+  <div class="sho-cards">
   <div class="sho-card">
     <div class="sho-card-title" id="sho-card-title">זמני שבת קודש</div>
     <div class="sho-row"><span id="sho-lbl-in">כניסת שבת</span><span class="sho-val" id="sho-in">--:--</span></div>
     <div class="sho-row"><span id="sho-lbl-out">צאת שבת</span><span class="sho-val" id="sho-out">--:--</span></div>
     <div class="sho-row"><span>רבינו תם</span><span class="sho-val" id="sho-rt">--:--</span></div>
     <div class="sho-molad" id="sho-molad" style="display:none;"></div>
+  </div>
+  <div class="sho-card sho-zmc" id="sho-zmc" style="display:none;"><div class="sho-card-title">זמני היום</div><div class="zg" id="sho-zmg"></div></div>
   </div>
 </div>
 
@@ -2153,7 +2163,8 @@ function parseDisplayConfig(raw){
     zm_show: (Array.isArray(c.zm_show) && c.zm_show.length) ? c.zm_show : null,   // זמני היום שנבחרו לתצוגה
     pdf_show_sec: c.pdf_show_sec,
     sho_images: Array.isArray(c.sho_images)&&c.sho_images.length?c.sho_images:[],  // 12.48: בלי תמונות ברירת מחדל (היו בהן אנשים) — רקע חלק
-    sho_bg: String((c.shm&&c.shm.bg)||c.sho_bg||""),   // 12.48: רקע חלק לבחירה (night/royal/emerald/stars/sapphire/wood/blackgold)
+    sho_bg: String((c.shm&&c.shm.bg)||c.sho_bg||""),
+    shm: (c.shm&&typeof c.shm==="object")?c.shm:{},   // 12.48: הגדרות מסך שבת מהאדמין (b=הוגדר במסך בניין)   // 12.48: רקע חלק לבחירה (night/royal/emerald/stars/sapphire/wood/blackgold)
     sho_layout: c.sho_layout||"card",                          // card | float | bar
     sho_dim:    (c.sho_dim!==undefined)?c.sho_dim:"mid",       // light | mid | dark
     sho_sec:    (c.sho_sec>0)?c.sho_sec:12,                     // שניות לכל תמונה
@@ -5068,6 +5079,17 @@ function upd(){
       _sH(moladEl,'<b style="color:#ffcc00;">'+hc_mevTitle()+'</b><br>'+hc_mevRosh(smInfo)+'<br>'+hc_mevMolad(smInfo));
       moladEl.style.display="block";
     }else{moladEl.style.display="none";}
+    /* 12.48: זמני היום ושעון — רק אם הוגדרו באדמין למסך הבניין (shm.b) */
+    try{
+      var _sm=(window.DC&&DC.shm&&DC.shm.b)?DC.shm:null, _zc=document.getElementById("sho-zmc"), _ck=document.querySelector("#sho .sho-clock");
+      if(_ck) _sD(_ck, (_sm&&_sm.clock===false)?"none":"");
+      if(_sm && _sm.zmanim){
+        var _T=gzm2(new Date()), _F=function(k,v){ try{ return NatiZmanFmt.show(k,v); }catch(e){ return zmFmt(v); } };
+        var _L=[["alot","עלות השחר"],["sunrise","הנץ החמה"],["szM","סו״ז ק״ש מג״א"],["szG","סו״ז ק״ש גר״א"],["tfG","סו״ז תפילה גר״א"],["noon","חצות היום"],["mincha","מנחה גדולה"],["sunset","שקיעה"]];
+        _sH(document.getElementById("sho-zmg"), _L.map(function(q){ return '<div class="sho-row"><span>'+q[1]+'</span><span class="sho-val">'+_F(q[0],_T[q[0]])+'</span></div>'; }).join(""));
+        _sD(_zc,"block"); sho.classList.add("has-zm");
+      } else { _sD(_zc,"none"); sho.classList.remove("has-zm"); }
+    }catch(e){}
   sho.style.display="flex";
     document.getElementById("mq-wrap").style.display="none";
     document.getElementById("st-wrap").style.display="none";
@@ -5641,7 +5663,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.48 · 25.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.49 · 25.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו

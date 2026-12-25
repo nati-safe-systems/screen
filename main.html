@@ -5243,7 +5243,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.82 · 25.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.83 · 25.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
@@ -5556,9 +5556,7 @@ body.merkaz #nsf-slide.nsf-al::after{
   }
   function hebDate(d){ try{ return NatiHebDate.format(d,{prefix:false}); }catch(e){ return ""; } }
   var root=null, lastSig="", lastDay="";
-  var PH_DEF=["https://images.unsplash.com/photo-1697054810280-8e83633002e5?fm=jpg&q=70&w=1920&auto=format&fit=crop",
-              "https://images.unsplash.com/photo-1575667456742-4269014e68aa?fm=jpg&q=70&w=1920&auto=format&fit=crop",
-              "https://images.unsplash.com/photo-1542743409-158c1d9b2c61?fm=jpg&q=70&w=1920&auto=format&fit=crop"];
+  var PH_DEF=[];   /* 4.83: תמונות ברירת המחדל הוסרו (היו בהן אנשים) — בלי תמונות משלכם מוצג רקע חלק */
   var PH={imgs:PH_DEF.slice(),sec:12,sig:"",el:null,t:null,i:0};
   function drv(u){ u=String(u||"").trim(); if(!u) return ""; var m=u.match(/\/d\/([^/]+)/)||u.match(/[?&]id=([^&]+)/); return m?"https://drive.google.com/thumbnail?id="+m[1]+"&sz=w1920":u; }
   function photos(on){
