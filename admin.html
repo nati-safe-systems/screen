@@ -905,6 +905,8 @@ input,select,textarea{border-radius:10px!important}
             <span>עוצמה: <input type="range" id="edit-sc-ann-vol" min="20" max="100" value="90" oninput="markCustom();document.getElementById('ann-vol-v').textContent=this.value" style="vertical-align:middle"> <b id="ann-vol-v">90</b></span>
           </div>
         </div>
+      <div class="accm" data-t="מדיה ורקעים" data-k="all"></div>
+        <!-- 4.48: מסך שבת וחג עבר לקטגוריה "מדיה ורקעים" -->
         <div class="field" id="shm-field" style="margin-top:12px;display:none;">
           <label id="shm-ttl">מצב שבת וחג — מסך בית כנסת</label>
           <div style="font-size:12px;color:#8b949e;margin:4px 0 8px;line-height:1.5;">פעיל מהדלקת נרות ועד צאת השבת / החג. לבדיקה: הוסף לכתובת המסך <span dir="ltr">&amp;test=shabbat</span></div>
@@ -938,7 +940,6 @@ input,select,textarea{border-radius:10px!important}
           </label>
         </div>
 
-      <div class="accm" data-t="מדיה ורקעים" data-k="all"></div>
         <div class="field" style="margin-top:12px;">
           <label>מסמכי PDF — רשימה</label>
           <div style="font-size:12px;color:#8b949e;margin:4px 0 8px;line-height:1.5;">
@@ -4534,7 +4535,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.47 · 25.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.48 · 25.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){
