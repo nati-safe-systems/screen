@@ -5259,7 +5259,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.85 · 26.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.86 · 26.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
@@ -5566,7 +5566,8 @@ body.merkaz #nsf-slide.nsf-al::after{
     var names=[]; try{ if(sh && window.NatiAutoNotes) names=NatiAutoNotes.shabbatNames(day)||[]; }catch(e){}
     /* 4.64: חנוכה — "נר שמיני דחנוכה · זאת חנוכה" */
     var chan=""; try{ var cn=window.NatiAutoNotes&&NatiAutoNotes.chanukahOn(day); if(cn){ var O=["","ראשון","שני","שלישי","רביעי","חמישי","שישי","שביעי","שמיני"]; chan="🕎 נר "+O[cn]+" דחנוכה"+(cn===8?" · זאת חנוכה":""); } }catch(e){}
-    return {greet: yt && !sh ? "חג שמח" : (yt ? "שבת שלום · חג שמח" : "שבת שלום"),
+    /* 4.86: במסכי בית הכנסת — "שבת קודש" (לא "שבת שלום") */
+    return {greet: yt && !sh ? "חג שמח" : (yt ? "שבת קודש · חג שמח" : "שבת קודש"),
             sub: yt ? yt : (par ? (par.indexOf("פרשת")===0?"שבת "+par:par) : "שבת קודש"),
             names: names, yt: yt, sh: sh, chan: chan};
   }
@@ -5661,6 +5662,11 @@ body.merkaz #nsf-slide.nsf-al::after{
     '#nsm .bw .bn{font-size:34px;font-weight:800;color:#ffd27a;margin-top:8px}',
     '#nsm .bw .bc{margin-top:46px;background:rgba(6,10,22,.62);border:2px solid rgba(255,204,0,.85);border-radius:26px;padding:26px 80px;min-width:760px;box-shadow:0 20px 70px rgba(0,0,0,.6)}',
     '#nsm .bw .bc .zr{border-bottom-color:rgba(255,204,0,.25)}',
+    /* 4.86: שעון מחוגים במסך השבת */
+    '#nsm .bw .bta{display:flex;align-items:center;justify-content:center;gap:34px;direction:ltr}',
+    '#nsm .bw .bta .ana{width:200px;height:200px}#nsm .bw.wz .bta .ana{width:160px;height:160px}',
+    '#nsm .bw .bta-both .bt{font-size:110px}#nsm .bw.wz .bta-both .bt{font-size:84px}',
+    '#nsm .bw.wz .bta + .bdt{margin-top:2px}',
     /* 4.85: פרשת השבוע + הפטרה; שלוש קוביות בשורה */
     '#nsm .bw .bpar{text-align:center;display:flex;flex-direction:column;align-items:center}',
     '#nsm .bw .bpar .pn2{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:64px;color:#fff;line-height:1.1;margin:10px 0 6px}',
@@ -5684,6 +5690,13 @@ body.merkaz #nsf-slide.nsf-al::after{
   function fitAll(){ if(!root) return; [].forEach.call(root.querySelectorAll(".pb"),function(el){
     var f=1; el.style.setProperty("--f",1);
     for(var n=0;n<14 && el.scrollHeight>el.clientHeight+1 && f>0.5;n++){ f=Math.round((f-0.05)*100)/100; el.style.setProperty("--f",f); } }); }
+  /* 4.86: השעון במסך השבת לפי אותה הגדרת שעון של אמצע השבוע (ספרות / מחוגים / שניהם) */
+  function ckMode(){ var C=window.NSF_CLOCK||{}; return (C.mode==="analog"||C.mode==="both")?C.mode:"digital"; }
+  function ckHtml(){
+    var m=ckMode(), f=(window.NSF_CLOCK||{}).face||"royal";
+    if(m==="digital" || !window.NatiAnalog) return '<div class="bt" id="nsm-ck"></div>';
+    return '<div class="bta bta-'+m+'" data-face="'+E(f)+'"><div class="ana" id="nsm-ana"></div>'+(m==="both"?'<div class="bt" id="nsm-ck"></div>':'')+'</div>';
+  }
   /* 4.85: קוביית פרשת השבוע + ההפטרה במסך השבת "כמו בבניינים" */
   function parCard(day,T){
     var par=""; try{ par=(typeof PARASHA==="string"?PARASHA:"")||""; }catch(e){}
@@ -5704,7 +5717,7 @@ body.merkaz #nsf-slide.nsf-al::after{
       var PC=CFG.par===false?"":parCard(day,T);
       return '<div class="st"><div class="bw'+((CFG.zmanim||PC)?' wz':'')+(CFG.zmanim&&PC?' w3':'')+'">'+
         ((window.SITE&&SITE.logo_url)?'<img class="blg" src="'+E(SITE.logo_url)+'" alt=""><img class="blg blgl" src="'+E(SITE.logo_url)+'" alt="">':'')+
-        '<div class="bt" id="nsm-ck"></div><div class="bdt">'+E(hebDate(day))+'</div>'+
+        ckHtml()+'<div class="bdt">'+E(hebDate(day))+'</div>'+
         '<div class="bg">'+E(T.greet)+'</div><div class="bp">'+E(T.sub)+'</div>'+
         (T.names.length?'<div class="bn">'+E(T.names.join(" · "))+'</div>':'')+
         (T.chan?'<div class="bch">'+E(T.chan)+'</div>':'')+
@@ -5744,7 +5757,8 @@ body.merkaz #nsf-slide.nsf-al::after{
     photos(usePh);
     if(Date.now()-lastBuild>30000 || lastDay!==day.toDateString()+CFG.mode){
       lastBuild=Date.now(); lastDay=day.toDateString()+CFG.mode;
-      var h=build(day); if(h!==lastSig){ lastSig=h; root.innerHTML=h; scale(); fitAll(); }
+      var h=build(day); if(h!==lastSig){ lastSig=h; root.innerHTML=h; scale(); fitAll();
+        try{ var _a=document.getElementById("nsm-ana"); if(_a && window.NatiAnalog) NatiAnalog.mount(_a,(window.NSF_CLOCK||{}).face||"royal"); }catch(e){} }
     }
     if(root.style.display!=="block"){ root.style.display="block"; document.documentElement.classList.add("nsm-on"); scale(); fitAll(); }
     var ck=document.getElementById("nsm-ck"); if(ck){ var v=p2(now.getHours())+":"+p2(now.getMinutes()); if(ck.textContent!==v) ck.textContent=v; }
