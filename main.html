@@ -5259,7 +5259,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.84 · 25.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.85 · 26.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
@@ -5661,6 +5661,14 @@ body.merkaz #nsf-slide.nsf-al::after{
     '#nsm .bw .bn{font-size:34px;font-weight:800;color:#ffd27a;margin-top:8px}',
     '#nsm .bw .bc{margin-top:46px;background:rgba(6,10,22,.62);border:2px solid rgba(255,204,0,.85);border-radius:26px;padding:26px 80px;min-width:760px;box-shadow:0 20px 70px rgba(0,0,0,.6)}',
     '#nsm .bw .bc .zr{border-bottom-color:rgba(255,204,0,.25)}',
+    /* 4.85: פרשת השבוע + הפטרה; שלוש קוביות בשורה */
+    '#nsm .bw .bpar{text-align:center;display:flex;flex-direction:column;align-items:center}',
+    '#nsm .bw .bpar .pn2{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:64px;color:#fff;line-height:1.1;margin:10px 0 6px}',
+    '#nsm .bw .bpar .hl{font-size:26px;font-weight:800;color:#ffcc00;margin-top:auto;padding-top:10px;border-top:1px solid rgba(255,204,0,.35);width:100%}',
+    '#nsm .bw .bpar .ho{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:38px;color:#ffe9b8;line-height:1.2;margin-top:6px}',
+    '#nsm .bw .bpar .ht{font-size:27px;font-weight:700;color:#fff;opacity:.92;line-height:1.3;margin-top:4px;margin-bottom:auto}',
+    '#nsm .bw.w3 .bcs{gap:24px}#nsm .bw.wz.w3 .bc{width:596px;box-sizing:border-box;padding:14px 28px}#nsm .bw.wz.w3 .bc .zr span{font-size:28px}#nsm .bw.wz.w3 .bc .zr b{font-size:36px}',
+    '#nsm .bw.wz.w3 .bc:not(.bz):not(.bpar) .zr span{font-size:34px}#nsm .bw.wz.w3 .bc:not(.bz):not(.bpar) .zr b{font-size:46px}',
     '#nsm .bw .bc .zr span{font-size:38px;color:#ffe9b8}',
     '#nsm .bw .bc .zr b{font-size:52px;color:#fff}',
     '#nsm .bw .bcs{display:flex;gap:30px;align-items:stretch;justify-content:center;margin-top:46px}',
@@ -5676,18 +5684,32 @@ body.merkaz #nsf-slide.nsf-al::after{
   function fitAll(){ if(!root) return; [].forEach.call(root.querySelectorAll(".pb"),function(el){
     var f=1; el.style.setProperty("--f",1);
     for(var n=0;n<14 && el.scrollHeight>el.clientHeight+1 && f>0.5;n++){ f=Math.round((f-0.05)*100)/100; el.style.setProperty("--f",f); } }); }
+  /* 4.85: קוביית פרשת השבוע + ההפטרה במסך השבת "כמו בבניינים" */
+  function parCard(day,T){
+    var par=""; try{ par=(typeof PARASHA==="string"?PARASHA:"")||""; }catch(e){}
+    if(T.yt && !T.sh) return "";
+    par=par.replace(/^פרשת\s+/,"").trim(); if(!par) return "";
+    var H=null; try{ H=window.NatiAutoNotes&&NatiAutoNotes.haftaraFor?NatiAutoNotes.haftaraFor(day.getDay()===6?day:noon(day,(6-day.getDay()+7)%7)):null; }catch(e){}
+    var hb="";
+    if(H && H.text){
+      hb='<div class="hl">הפטרה'+(H.source?' · '+E(H.source):'')+'</div>'+
+         (H.open?'<div class="ho">'+E(H.open)+'</div>':'')+'<div class="ht">'+E(H.text)+'</div>'+(H.line2?'<div class="ht">'+E(H.line2)+'</div>':'');
+    }
+    return '<div class="bc bpar"><div class="bct">פרשת השבוע</div><div class="pn2">'+E(par)+'</div>'+hb+'</div>';
+  }
   function build(day){
     var T=title(day), ev=noon(day,-1), Ze=zFor(ev), Zd=zFor(day);
     var endLbl=(T.yt&&!T.sh)?"צאת החג":"צאת השבת";
     if(CFG.mode==="building"){
-      return '<div class="st"><div class="bw'+(CFG.zmanim?' wz':'')+'">'+
+      var PC=CFG.par===false?"":parCard(day,T);
+      return '<div class="st"><div class="bw'+((CFG.zmanim||PC)?' wz':'')+(CFG.zmanim&&PC?' w3':'')+'">'+
         ((window.SITE&&SITE.logo_url)?'<img class="blg" src="'+E(SITE.logo_url)+'" alt=""><img class="blg blgl" src="'+E(SITE.logo_url)+'" alt="">':'')+
         '<div class="bt" id="nsm-ck"></div><div class="bdt">'+E(hebDate(day))+'</div>'+
         '<div class="bg">'+E(T.greet)+'</div><div class="bp">'+E(T.sub)+'</div>'+
         (T.names.length?'<div class="bn">'+E(T.names.join(" · "))+'</div>':'')+
         (T.chan?'<div class="bch">'+E(T.chan)+'</div>':'')+
-        '<div class="bcs">'+(CFG.zmanim?'<div class="bc bz"><div class="bct">זמני היום</div>'+zmanimShort(day)+'</div>':'')+
-        '<div class="bc">'+(CFG.zmanim?'<div class="bct">'+(T.yt&&!T.sh?"זמני החג":"זמני שבת קודש")+'</div>':'')+
+        '<div class="bcs">'+(CFG.zmanim?'<div class="bc bz"><div class="bct">זמני היום</div>'+zmanimShort(day)+'</div>':'')+PC+
+        '<div class="bc">'+((CFG.zmanim||PC)?'<div class="bct">'+(T.yt&&!T.sh?"זמני החג":"זמני שבת קודש")+'</div>':'')+
           (Ze&&Ze.candleLighting!=null?'<div class="zr"><span>'+(T.yt&&!T.sh?"כניסת החג":"כניסת שבת")+'</span><b>'+fm(Ze.candleLighting,"candleLighting")+'</b></div>':'')+
           (Zd?'<div class="zr"><span>'+endLbl+'</span><b>'+fm(Zd.tzeitHakochavim,"tzeitHakochavim")+'</b></div>':'')+
           (Zd&&Zd.tzeitRT!=null?'<div class="zr"><span>רבנו תם</span><b>'+fm(Zd.tzeitRT,"tzeitRT")+'</b></div>':'')+
@@ -5730,7 +5752,7 @@ body.merkaz #nsf-slide.nsf-al::after{
   function setFrom(dc){
     dc=dc||{}; var o=dc.shm||{};
     CFG={mode:(["building","shul"].indexOf(dc.shabbat_mode)>=0?dc.shabbat_mode:"off"),
-         end:o.end==="tz"?"tz":"rt", chag:o.chag!==false, clock:o.clock!==false, zmanim:o.zmanim!==false, board:o.board!==false};
+         end:o.end==="tz"?"tz":"rt", chag:o.chag!==false, clock:o.clock!==false, zmanim:o.zmanim!==false, board:o.board!==false, par:o.par!==false};   /* 4.85: par = פרשה+הפטרה */
     /* 4.66: תמונות רקע למסך שבת "כמו בבניינים" — אותן תמונות כמו במסכי הבניינים (sho_images), אחרת ברירת מחדל */
     var im=(Array.isArray(dc.sho_images)?dc.sho_images:[]).map(drv).filter(Boolean);
     PH.imgs=im.length?im:PH_DEF.slice(); PH.sec=(+dc.sho_sec>0?+dc.sho_sec:12); PH.sig="";

@@ -921,6 +921,7 @@ input,select,textarea{border-radius:10px!important}
             <label class="shm-nb" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmchag" onchange="markCustom()" checked> גם בחגים</label>
             <label class="shm-shul" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmclock" onchange="markCustom()" checked> שעון</label>
             <label class="shm-zm" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmzm" onchange="markCustom()" checked> זמני היום</label>
+            <label class="shm-zm shm-nb" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmpar" onchange="markCustom()" checked> פרשת השבוע והפטרה</label>
             <label class="shm-shul" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="edit-sc-shmboard" onchange="markCustom()" checked> לוח הקהילה</label>
           </div>
           <!-- 4.41: רקע מסך השבת — גלריה עם הדמיה -->
@@ -3191,6 +3192,7 @@ function readDisplayConfig(){
            clock:  !!(document.getElementById('edit-sc-shmclock')||{checked:true}).checked,
            zmanim: !!(document.getElementById('edit-sc-shmzm')||{checked:true}).checked,
            board:  !!(document.getElementById('edit-sc-shmboard')||{checked:true}).checked,
+           par:    !!(document.getElementById('edit-sc-shmpar')||{checked:true}).checked,   /* 4.49 */
            bg:     (document.getElementById('edit-sc-shmbg')||{}).value || 'photos',
            b:      (typeof zmDefKey==='function' && zmDefKey()==='building') ? 1 : 0 },   /* 4.47: הוגדר במסך בניין */
     sho_images: String((document.getElementById('edit-sc-shoimgs')||{}).value||'').split(/\n+/).map(function(x){return x.trim();}).filter(Boolean),
@@ -3322,7 +3324,7 @@ function shmUi(){
   var _ttl=document.getElementById('shm-ttl'); if(_ttl) _ttl.textContent=isB?'מסך שבת וחג — מסך בניין':'מצב שבת וחג — מסך בית כנסת';
   if(isB){ if(o) o.style.display='flex';
     [].forEach.call(document.querySelectorAll('.shm-shul'),function(l){ l.style.display=l.querySelector('#edit-sc-shmclock')?'flex':'none'; });
-    [].forEach.call(document.querySelectorAll('.shm-zm'),function(l){ l.style.display='flex'; });
+    [].forEach.call(document.querySelectorAll('.shm-zm'),function(l){ l.style.display=l.classList.contains('shm-nb')?'none':'flex'; });
     var _bw0=document.getElementById('shm-bgwrap'); if(_bw0){ _bw0.style.display=''; shmBgDraw(); }
     return; }
   if(o) o.style.display = m==='off' ? 'none' : 'flex';
@@ -3807,6 +3809,7 @@ function fillDisplayConfig(cfg){
     if(g('edit-sc-shoimgs')) g('edit-sc-shoimgs').value=(Array.isArray(cfg.sho_images)?cfg.sho_images:[]).join('\n');
     try{ shmBgDraw(); }catch(e){}
     if(g('edit-sc-shmboard')) g('edit-sc-shmboard').checked=o.board!==false;
+    if(g('edit-sc-shmpar')) g('edit-sc-shmpar').checked=o.par!==false;
     try{ shmUi(); }catch(e){} })(cfg.shabbat_mode, cfg.shm);
   var _as=document.getElementById('edit-sc-alertsec');
   if(_as){ _as.dataset.custom = cfg.alert_custom ? '1' : '';
@@ -4535,7 +4538,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.48 · 25.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.49 · 26.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){
