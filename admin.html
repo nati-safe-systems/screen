@@ -674,7 +674,7 @@ input,select,textarea{border-radius:10px!important}
       <div class="accm" data-t="זיהוי ורישיון" data-k="all"></div>
       <div class="field"><label>מזהה מסך (באנגלית, ייחודי)</label><input id="edit-sc-id" placeholder="TEL-AVIV-01"></div>
       <div class="field"><label>שם בניין / כתובת</label><input id="edit-sc-name" placeholder="מגדל, תל אביב"></div>
-      <div class="field"><label>לקוח</label><select id="edit-sc-co"></select></div>
+      <div class="field"><label>לקוח</label><select id="edit-sc-co" onchange="try{cliPermSync();shmAllLbl();}catch(e){}"></select></div>
       <div class="field"><label>תפוגת רישיון</label><input type="date" id="edit-sc-expiry"></div>
       <div class="field">
         <label>דקות כניסת שבת לפני השקיעה</label>
@@ -868,6 +868,9 @@ input,select,textarea{border-radius:10px!important}
               <option value="breguet">קלאסי אמייל</option>
               <option value="night">לילה ירוק</option>
             </select>
+          <label class="cli-perm" style="display:flex;align-items:center;gap:8px;margin-top:10px;background:#132a1c;border:1px solid #2ea04366;border-radius:8px;padding:10px 12px;font-size:14px;cursor:pointer;">
+            <input type="checkbox" data-cperm="clock_style" onchange="cliPermToggle(this)" style="width:20px;height:20px;"> 👤 הלקוח יכול לבחור סוג ועיצוב שעון מהממשק שלו
+          </label>
           </div>
         </div>
         <div class="field" id="shn-field" style="margin-top:12px;display:none;">
@@ -935,6 +938,10 @@ input,select,textarea{border-radius:10px!important}
             </div>
             <button type="button" onclick="shmBgLive()" style="margin-top:10px;background:#1f6feb;border:0;color:#fff;border-radius:6px;padding:7px 14px;cursor:pointer;font:inherit;font-size:13px;">👁 הצג את מסך השבת עם הרקע הזה (לשונית חדשה)</button>
           </div>
+          <!-- 4.50: הרשאה ללקוח ישירות מכאן -->
+          <label class="cli-perm" style="display:flex;align-items:center;gap:8px;margin-top:12px;background:#132a1c;border:1px solid #2ea04366;border-radius:8px;padding:10px 12px;font-size:14px;cursor:pointer;">
+            <input type="checkbox" data-cperm="shm_edit" onchange="cliPermToggle(this)" style="width:20px;height:20px;"> 👤 הלקוח יכול לשנות את מסך השבת מהממשק שלו
+          </label>
           <!-- 4.47: החלה על כל מסכי הבניינים של אותו לקוח -->
           <label id="shm-allwrap" style="display:none;margin-top:12px;background:#1c2333;border:1px solid #30363d;border-radius:8px;padding:10px 12px;font-size:13px;cursor:pointer;">
             <input type="checkbox" id="edit-sc-shmall"> <span id="shm-alllbl">החל את הגדרות מסך השבת גם על כל מסכי הבניינים של אותו לקוח</span>
@@ -3362,6 +3369,27 @@ function shmBgLive(){
     window.open('https://nati-safe-systems.github.io/screen/index.html?id='+encodeURIComponent(id)+(tv?'&token='+encodeURIComponent(tv):'')+'&test=shabbat','_blank'); return; }
   window.open('https://nati-safe-systems.github.io/screen/main.html?id='+encodeURIComponent(id)+(tv?'&token='+encodeURIComponent(tv):'')+'&preview=1&test=shabbat&shm=building&shbg='+k,'_blank');
 }
+/* 4.50: הרשאות ללקוח — מתג "👤" ליד ההגדרה במסך העריכה. ההרשאה נשמרת ללקוח (לכל המסכים שלו) */
+function cliCo(){ var co=(document.getElementById('edit-sc-co')||{}).value||''; return (allCompanies||[]).filter(function(c){ return String(c.company_id)===String(co); })[0]||null; }
+function cliPermSync(){
+  var c=cliCo(), P=c?migrateOldPerms(c.perms||{}):{};
+  [].forEach.call(document.querySelectorAll('input[data-cperm]'),function(i){
+    i.checked=!!P[i.getAttribute('data-cperm')]; i.disabled=!c;
+    var l=i.closest('label'); if(l) l.style.opacity=c?'1':'.45';
+  });
+}
+function cliPermToggle(el){
+  var c=cliCo(); if(!c){ el.checked=false; toast('קודם שייך את המסך ללקוח'); return; }
+  var P=(c.perms&&Object.keys(c.perms).length)?migrateOldPerms(c.perms):defaultAllPerms(); P=JSON.parse(JSON.stringify(P||{})); P[el.getAttribute('data-cperm')]=!!el.checked;
+  /* אותו מבנה בדיוק כמו שמירה מטופס הלקוח — כדי לא למחוק משתמשי משנה/לוגו */
+  var su=(Array.isArray(c.sub_users)?c.sub_users:[]).map(function(x){ var o={username:x.username,label:x.label,perms:migrateOldPerms(x.perms)};
+    if(x.password) o.password=x.password; if(x.password_hash) o.password_hash=x.password_hash; if(x.role) o.role=x.role; return o; });
+  var body={company_name:c.company_name,username:c.username,sub_users:su,perms:P};
+  if(c.logo_b64) body.logo_b64=c.logo_b64;
+  rpc('nsf_save_company',{p_token:NSF_TOKEN,p_orig:c.company_id,p_row:body}).then(function(){
+    c.perms=P; toast((el.checked?'✓ הלקוח יכול לשנות את זה':'✗ הוסר מהלקוח')+' — '+(c.company_name||''));
+  }).catch(function(){ el.checked=!el.checked; toast('השמירה נכשלה'); });
+}
 /* 4.47: החלת הגדרות מסך השבת על כל מסכי הבניינים של אותו לקוח */
 function shmPeers(){
   var co=(document.getElementById('edit-sc-co')||{}).value||'', me=((document.getElementById('edit-sc-orig')||{}).value||'').toUpperCase();
@@ -3810,7 +3838,7 @@ function fillDisplayConfig(cfg){
     try{ shmBgDraw(); }catch(e){}
     if(g('edit-sc-shmboard')) g('edit-sc-shmboard').checked=o.board!==false;
     if(g('edit-sc-shmpar')) g('edit-sc-shmpar').checked=o.par!==false;
-    try{ shmUi(); }catch(e){} })(cfg.shabbat_mode, cfg.shm);
+    try{ shmUi(); }catch(e){} try{ cliPermSync(); }catch(e){} })(cfg.shabbat_mode, cfg.shm);
   var _as=document.getElementById('edit-sc-alertsec');
   if(_as){ _as.dataset.custom = cfg.alert_custom ? '1' : '';
     _as.value = cfg.alert_custom ? (cfg.alert_seconds || 60)
@@ -4287,6 +4315,10 @@ var PERM_DEFS=[
     {id:'minyan_view',label:'תצוגת המניינים במסך שמעל הדלת'},
     {id:'gabbai_remote',label:'שלט גבאי (כפתור לכל חדר)'}
   ]},
+  {cat:'מסך שבת ושעון',items:[
+    {id:'shm_edit',label:'מסך שבת: רקע, זמני היום, פרשה והפטרה, שעון'},
+    {id:'clock_style',label:'סוג השעון: ספרות / מחוגים / שניהם + עיצוב'}
+  ]},
   {cat:'כללי',items:[
     {id:'building_name',label:'עריכת שם הבניין'},
     {id:'manage_users',label:'ניהול משתמשי משנה (הלקוח מקים בעצמו)'}
@@ -4538,7 +4570,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.49 · 26.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.50 · 26.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){

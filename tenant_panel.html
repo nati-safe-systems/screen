@@ -907,6 +907,28 @@ html.nsf-dark #nsf-mode.in.top,html.nsf-gold #nsf-mode.in.top{background:rgba(0,
         </div>
       </div>
 
+      <!-- 3.26: מסך שבת וחג + שעון (בהרשאת אדמין) — מותאם לטלפון -->
+      <div class="field" id="t-shm-outer" style="display:none;border:1px solid #30363d;border-radius:10px;padding:14px;">
+        <div style="font-size:15px;color:#ffcc00;font-weight:700;margin-bottom:4px;">מסך שבת וחג</div>
+        <div class="hint" style="margin-bottom:10px;">איך ייראה המסך בשבת ובחג. בוחרים רקע ומה יופיע.</div>
+        <div id="t-shm-bg" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;"></div>
+        <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
+          <label style="display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer;"><input type="checkbox" id="t-shm-zm" style="width:22px;height:22px;"> זמני היום</label>
+          <label id="t-shm-par-l" style="display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer;"><input type="checkbox" id="t-shm-par" style="width:22px;height:22px;"> פרשת השבוע והפטרה</label>
+          <label style="display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer;"><input type="checkbox" id="t-shm-ck" style="width:22px;height:22px;"> שעון</label>
+        </div>
+        <button class="btn-save" style="padding:12px 18px;margin-top:12px;width:100%;" onclick="tShmSave()">שמור מסך שבת</button>
+      </div>
+
+      <div class="field" id="t-ck-outer" style="display:none;border:1px solid #30363d;border-radius:10px;padding:14px;">
+        <div style="font-size:15px;color:#ffcc00;font-weight:700;margin-bottom:4px;">שעון</div>
+        <div class="hint" style="margin-bottom:10px;">אותה הגדרה משמשת גם בימי חול וגם במסך השבת.</div>
+        <div id="t-ck-mode" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;"></div>
+        <div style="font-size:13px;color:#8b949e;margin:12px 0 6px;">עיצוב שעון המחוגים</div>
+        <div id="t-ck-face" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;"></div>
+        <button class="btn-save" style="padding:12px 18px;margin-top:12px;width:100%;" onclick="tCkSave()">שמור שעון</button>
+      </div>
+
       <div class="field" id="t-bg-outer" style="display:none;border:1px solid #30363d;border-radius:10px;padding:14px;">
         <div id="t-bg-box">
           <div style="font-size:14px;color:#ffcc00;font-weight:700;margin-bottom:4px;">תמונות רקע</div>
@@ -2637,6 +2659,7 @@ function applyTenantDisplaySection(raw){
   try{ tLuDraw(); }catch(e){}
   try{ tMusLoad(cfg); }catch(e){}
   try{ tHlLoad(cfg); }catch(e){}
+  try{ tShmLoad(cfg); }catch(e){}
   var _tbs=document.getElementById("t-bg-sec"); if(_tbs) _tbs.value = cfg.bg_sec || 10;
   // מהירות גלילה
   var sp=(cfg.scrollSpeed>0)?cfg.scrollSpeed:80;
@@ -2984,6 +3007,57 @@ function tZmDraw(){
       '<input type="checkbox" data-zk="'+d.k+'"'+(cur.indexOf(d.k)>-1?' checked':'')+'> '+d.l+'</label>'; }).join("");
 }
 function tZmDefault(){ _tZm=null; tZmDraw(); }
+/* ===== 3.26: מסך שבת וחג + שעון — בהרשאת אדמין (shm_edit / clock_style) ===== */
+var T_SHM_BGS=[["night","לילה זהוב","linear-gradient(180deg,#0b1330,#3a2a5c 62%,#c98a4e)"],["royal","בורדו מלכותי","linear-gradient(160deg,#4a0f1c,#2a0610)"],
+  ["emerald","ירוק אמרלד","linear-gradient(160deg,#0d3b2e,#06201a)"],["stars","שמי לילה","radial-gradient(circle at 30% 20%,#2a3a6a,#05070e)"],
+  ["sapphire","כחול ספיר","linear-gradient(160deg,#0d2a5c,#061430)"],["wood","עץ חם","linear-gradient(160deg,#5a3a22,#2e1c10)"],
+  ["blackgold","שחור וזהב","linear-gradient(160deg,#1a1508,#000)"],["photos","תמונות משלכם","linear-gradient(160deg,#333,#111)"]];
+var T_CK_MODES=[["digital","ספרות"],["analog","מחוגים"],["both","שניהם"]];
+var T_CK_FACES=[["royal","זהב מלכותי"],["skeleton","שלד מכני"],["breguet","קלאסי אמייל"],["night","לילה ירוק"]];
+var _tShm={}, _tCk={};
+function tChip(sel,on,val,lbl,sw){
+  return '<button type="button" data-v="'+val+'" onclick="'+sel+'(\''+val+'\')" style="display:flex;align-items:center;gap:8px;min-height:46px;padding:8px 10px;border-radius:10px;font:inherit;font-size:14px;font-weight:'+(on?'800':'600')+';cursor:pointer;color:inherit;background:'+(on?'rgba(255,204,0,.12)':'transparent')+';border:2px solid '+(on?'#d4a017':'rgba(128,128,128,.35)')+';">'+
+    (sw?'<span style="width:26px;height:26px;border-radius:6px;flex:none;background:'+sw+';border:1px solid #ffffff33"></span>':'')+'<span>'+lbl+'</span>'+(on?'<span style="margin-inline-start:auto;color:#d4a017">✓</span>':'')+'</button>';
+}
+function tShmDraw(){ var g=document.getElementById("t-shm-bg"); if(!g) return; var b=_tShm.bg||"night";
+  g.innerHTML=T_SHM_BGS.map(function(x){ return tChip("tShmBg",x[0]===b,x[0],x[1],x[2]); }).join(""); }
+function tShmBg(v){ _tShm.bg=v; tShmDraw(); }
+function tShmLoad(cfg){
+  var o=(cfg.shm&&typeof cfg.shm==="object")?cfg.shm:{}, bld=(_tPurpose==="main");
+  _tShm=JSON.parse(JSON.stringify(o));
+  if(!_tShm.bg) _tShm.bg="night";
+  var z=document.getElementById("t-shm-zm"); if(z) z.checked=bld?(!!o.b&&o.zmanim!==false):(o.zmanim!==false);
+  var pr=document.getElementById("t-shm-par"); if(pr) pr.checked=o.par!==false;
+  var c=document.getElementById("t-shm-ck"); if(c) c.checked=o.clock!==false;
+  var pl=document.getElementById("t-shm-par-l"); if(pl) pl.style.display=bld?"none":"flex";
+  tShmDraw();
+  var C=(cfg.clock&&typeof cfg.clock==="object")?cfg.clock:{};
+  _tCk={mode:(C.mode==="analog"||C.mode==="both")?C.mode:"digital", face:["skeleton","breguet","night"].indexOf(C.face)>-1?C.face:"royal"};
+  tCkDraw();
+}
+function tShmSave(){
+  if(!permOn('shm_edit')){ toast("אין הרשאה"); return; }
+  var out=_tenantBaseDC(), o=(out.shm&&typeof out.shm==="object")?out.shm:{};
+  o.bg=_tShm.bg||"night";
+  o.zmanim=!!(document.getElementById("t-shm-zm")||{}).checked;
+  o.clock=!!(document.getElementById("t-shm-ck")||{}).checked;
+  if(_tPurpose==="main") o.b=1; else o.par=!!(document.getElementById("t-shm-par")||{}).checked;
+  out.shm=o;
+  _tenantSaveDC(out).then(function(){ _tShm=JSON.parse(JSON.stringify(o)); toast("מסך השבת נשמר ✓"); }).catch(function(){ toast("השמירה נכשלה"); });
+}
+function tCkDraw(){
+  var m=document.getElementById("t-ck-mode"), f=document.getElementById("t-ck-face"); if(!m||!f) return;
+  m.innerHTML=T_CK_MODES.map(function(x){ return tChip("tCkMode",x[0]===_tCk.mode,x[0],x[1]); }).join("");
+  f.innerHTML=T_CK_FACES.map(function(x){ return tChip("tCkFace",x[0]===_tCk.face,x[0],x[1]); }).join("");
+  f.style.opacity=_tCk.mode==="digital"?".45":"1";
+}
+function tCkMode(v){ _tCk.mode=v; tCkDraw(); }
+function tCkFace(v){ _tCk.face=v; tCkDraw(); }
+function tCkSave(){
+  if(!permOn('clock_style')){ toast("אין הרשאה"); return; }
+  var out=_tenantBaseDC(); out.clock={mode:_tCk.mode||"digital", face:_tCk.face||"royal"};
+  _tenantSaveDC(out).then(function(){ toast("השעון נשמר ✓"); }).catch(function(){ toast("השמירה נכשלה"); });
+}
 /* ===== 3.21: בחירת פריטי הלוח האוטומטי (display_config.luach_show) — מסך בית כנסת ראשי ===== */
 var _tLu=null;
 function tLuDraw(){
@@ -3034,6 +3108,9 @@ function tApplyPurpose(){
   show("t-zm-outer", !!(CURRENT_PERMS&&CURRENT_PERMS.zm_select) && !isDoor && p!=="sponsors");
   try{ tZmDraw(); }catch(e){}
   show("t-lu-outer", !!(CURRENT_PERMS&&CURRENT_PERMS.zm_select) && p==="lobby");
+  show("t-shm-outer", permOn('shm_edit') && (p==="lobby"||p==="main"));   /* 3.26 */
+  show("t-ck-outer", permOn('clock_style') && p==="lobby");
+  try{ tShmDraw(); tCkDraw(); }catch(e){}
   try{ tLuDraw(); }catch(e){}
   show("t-pdf-outer", false);   /* הוסר — הקובץ מוצג דרך ההודעה */
   show("t-music-sec", !!(CURRENT_PERMS && CURRENT_PERMS.music!==false));   /* 3.8: בכל סוגי המסכים */
@@ -4062,7 +4139,7 @@ window.addEventListener("load",function(){
   }
 });
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול לקוח · גרסה 3.25 · 25.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול לקוח · גרסה 3.26 · 26.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון/טופס פתוח במקום לצאת מהאפליקציה */
 (function(){
