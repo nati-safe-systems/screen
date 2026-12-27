@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.119 · 28.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.120 · 28.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.120: "בדיקת צילום מסך" מפורטת (שדות והגדרת הסקריפט, מצב המצלמה, קישור המסכים); "נסה שוב" אחרי צילום; תיקון דליפת choices
 //   • 3.119: טריגר צילום רחב ("תצלם את 23"); תיקון דליפת "act / answer:" בתשובות
 //   • 3.118: צילום דרך camera.focsign_<מספר> (משווה לפני/אחרי — לא תמונה ישנה); רשימת מסכים לצילום עם "עוד מסכים" ורק מסכים מקושרים
 //   • 3.117: צילום אחרי שינוי אחרי ~22ש' (המסכים בודקים כל 10ש'), רק במסכי בניין/לובי; קפה/מקווה/פרנסים/דלת — בלי צילום אוטומטי
@@ -228,7 +229,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.119", VER_DATE = "28.12.26";
+const VER = "3.120", VER_DATE = "28.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -1431,9 +1432,10 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
     /* 3.119: גם פורמט "act\nanswer: ..." (שורות במקום קריאה) — לא שולחים את המילים act/answer למשתמש */
     if (!res) {
       const t = txtOf(j);
-      const m2 = t.match(/^\s*(?:act\s*\n)?\s*answer\s*[:=]\s*([\s\S]*?)(?:\n\s*(?:question|ops|switch_to)\s*[:=][\s\S]*)?$/i);
-      const q2 = t.match(/\n\s*question\s*[:=]\s*([\s\S]*?)(?:\n\s*(?:ops|switch_to)\s*[:=][\s\S]*)?$/i);
-      res = m2 ? { ops: [], answer: m2[1].trim(), question: q2 ? q2[1].trim() : "" } : { ops: [], answer: t.replace(/^\s*act\s*\n/i, "") };
+      const m2 = t.match(/^\s*(?:act\s*\n)?\s*answer\s*[:=]\s*([\s\S]*?)(?:\n\s*(?:question|ops|switch_to|choices)\s*[:=][\s\S]*)?$/i);
+      const q2 = t.match(/\n\s*question\s*[:=]\s*([\s\S]*?)(?:\n\s*(?:ops|switch_to|choices)\s*[:=][\s\S]*)?$/i);
+      let ch: string[] = []; try { const cm = t.match(/\n\s*choices\s*[:=]\s*(\[[^\n]*\])/i); if (cm) ch = JSON.parse(cm[1]).map(String); } catch { /* */ }
+      res = m2 ? { ops: [], answer: m2[1].trim(), question: q2 ? q2[1].trim() : "", ...(ch.length ? { choices: ch } : {}) } : { ops: [], answer: t.replace(/^\s*act\s*\n/i, "").replace(/\n\s*choices\s*[:=][^\n]*/i, "") };
     }
 
     if (res.switch_to && res.switch_to !== cur?.key) {
@@ -2310,6 +2312,7 @@ async function shotTargets(ids: string[]) {
 }
 /* צילום ושליחה. warn = להתריע לנתי כשמסך לא מחובר */
 async function shotSend(phone: string, ids: string[], warn: boolean) {
+  await cfgSet("shot_last_" + phone, JSON.stringify({ ids, at: Date.now() })).catch(() => {});
   const L = await shotTargets(ids); const sent: string[] = []; const bad: string[] = [];
   for (const x of L.slice(0, 3)) {
     if (x.tid == null) { bad.push(`${x.name} (לא מקושר ל-FocSign)`); continue; }
@@ -2366,13 +2369,23 @@ async function shotAsk(phone: string, mine: { id: string; name: string }[], page
 }
 /* "תראה לי את המסך" / "צילום מסך" */
 async function shotCmd(phone: string, who: Any, text: string, btn: string): Promise<boolean> {
+  if (!btn && /^(נסה שוב|תנסה שוב|שוב|עוד פעם|לנסות שוב)[.!]*$/.test(text.trim())) { try { const L = JSON.parse(await cfgStr("shot_last_" + phone, "null")); if (L && Date.now() - L.at < 30 * 6e4) { await say(phone, "📷 מצלם…"); await shotSend(phone, L.ids, false); return true; } } catch { /* */ } }
   if (btn.startsWith("shot:pg:")) { return await shotAsk(phone, await shotMine(who), Number(btn.slice(8)) || 0); }
   if (btn.startsWith("shot:")) { const id = btn.slice(5); const mine = await shotMine(who); const ids = id === "all" ? mine.map((m) => m.id) : mine.some((m) => m.id === id) ? [id] : []; if (!ids.length) return false; await say(phone, "📷 מצלם…"); await shotSend(phone, ids, false); return true; }
   const mine = await shotMine(who); if (!mine.length) return false;
   /* 3.119: טריגר רחב — "תצלם את 23", "צילום של תורה מציון 19", "איך נראה המסך" */
   const named = anPickScreens(text, mine.map((m) => ({ id: m.id, name: m.name }))).length > 0 && !/^\d+$/.test(text.trim());
   if (!(/(תראה לי (את )?(ה)?מס(ך|כים)|איך (ה)?מס(ך|כים) נרא|איך נרא(ה|ים) (ה)?מס|תמונה של (ה)?מס(ך|כים)|screenshot)/i.test(text) || (/(צילום|צלם|לצלם|תצלם|צילומים)/.test(text) && (/מס(ך|כים)/.test(text) || named)))) return false;
-  if (/^בדיקת צילום/.test(text) && who.isSuper) { const S = await fsShotSetup(); await say(phone, `🔧 צילום מסך דרך HA:\nסקריפט: ${S.script || "— לא נמצא"}\nישויות: ${S.ents.join(", ") || "— לא נמצאו"}${S.why ? "\n" + S.why : ""}`); return true; }
+  if (/^בדיקת צילום/.test(text) && who.isSuper) {
+    const S = await fsShotSetup();
+    let cfg = "", cam = "", svc = "";
+    try { const r = await haFetch(`/api/config/script/config/${S.script}`); cfg = r.ok ? clip(JSON.stringify(await r.json()), 900) : "HTTP " + r.status; } catch (e) { cfg = String(e); }
+    try { const sv = await (await haFetch("/api/services")).json(); svc = clip(JSON.stringify((sv as Any[]).find((d) => d.domain === "script")?.services?.[S.script]?.fields ?? {}), 400); } catch { /* */ }
+    const c1 = S.ents.find((e) => e.startsWith("camera.")); if (c1) { try { const e = await (await haFetch(`/api/states/${c1}`)).json(); cam = clip(JSON.stringify({ state: e.state, last_updated: e.last_updated, attributes: e.attributes }), 600); } catch { /* */ } }
+    const map = await fsMap();
+    await say(phone, `🔧 צילום מסך דרך HA:\nסקריפט: ${S.script || "— לא נמצא"}\nשדות: ${svc}\nהגדרה: ${cfg}\n\nישויות: ${S.ents.join(", ") || "— לא נמצאו"}\n${c1}: ${cam}\n\nקישור מסכים → FocSign: ${clip(JSON.stringify(map), 500)}${S.why ? "\n" + S.why : ""}`);
+    return true;
+  }
   let ids = anPickScreens(text, mine.map((m) => ({ id: m.id, name: m.name })));
   if (/כל|כולם/.test(text)) ids = mine.map((m) => m.id);
   if (!ids.length && mine.length === 1) ids = [mine[0].id];
