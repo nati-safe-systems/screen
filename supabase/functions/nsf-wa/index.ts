@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.120 · 28.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.121 · 28.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.121: נתי שולח הודעה/קובץ ללקוח לפי שם — המספר נשלף מה-CRM (notify בלי phone)
 //   • 3.120: "בדיקת צילום מסך" מפורטת (שדות והגדרת הסקריפט, מצב המצלמה, קישור המסכים); "נסה שוב" אחרי צילום; תיקון דליפת choices
 //   • 3.119: טריגר צילום רחב ("תצלם את 23"); תיקון דליפת "act / answer:" בתשובות
 //   • 3.118: צילום דרך camera.focsign_<מספר> (משווה לפני/אחרי — לא תמונה ישנה); רשימת מסכים לצילום עם "עוד מסכים" ורק מסכים מקושרים
@@ -229,7 +230,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.120", VER_DATE = "28.12.26";
+const VER = "3.121", VER_DATE = "28.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -1313,7 +1314,7 @@ ${who.isSuper ? `- חשוב: wa_add *רק* כשנתי אמר במפורש באי
 
 הודעה יזומה לאדם אחר:
 - "תשלח/תכתוב/תודיע למלכי ש..." → notify (phone, name, text = ההודעה המנוסחת, יפה וקצרה, בשם השולח).
-- "תשלח את הקובץ/התמונה ל..." (כשיש קובץ בהודעה או קובץ שנשלח קודם) → notify עם use_file: true — הקובץ עצמו יישלח יחד עם ההודעה.
+- "תשלח את הקובץ/התמונה ל..." (כשיש קובץ בהודעה או קובץ שנשלח קודם) → notify עם use_file: true — הקובץ עצמו יישלח יחד עם ההודעה.${who.isSuper ? "\n- נתי: \"שלח את ה-PDF ללקוח כהן\" → notify עם name = שם הלקוח (phone ריק — המספר נשלף מה-CRM), use_file: true, text קצר ומנומס. אל תגיד שאין לך את המספר — המערכת מוצאת אותו." : ""}
 - מותר רק למורשה של יעד שהשולח מנהל בו (או מנהל-על). מספר זר — הסבר שאי אפשר.
 - אל תכתוב שאין לך אפשרות לשלוח הודעות — יש לך notify.
 
@@ -1525,7 +1526,7 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
     if (HA_OPS.includes(o.op)) return who.haUser && !!HA_URL && (who.ha ?? []).some((x: Any) => x.id === o.entity_id) && !!o.service;
     /* 3.109: מורשה לא שולח "דיווח פנייה" לנתי דרך הודעה לאישור (זה רק הציף את השיחה ונכשל). בקשה אמיתית לנתי — to_nati */
     if (MSG_OPS.includes(o.op) && !who.isSuper && [...SUPER, ...ALERT].includes(normPhone(String(o.phone ?? "").replace(/\D/g, "")))) { res._silent = (res._silent ?? 0) + 1; return false; }
-    if (MSG_OPS.includes(o.op)) return !!o.phone && !!String(o.text ?? "").trim();
+    if (MSG_OPS.includes(o.op)) return (!!o.phone || (who.isSuper && !!String(o.name ?? "").trim())) && !!String(o.text ?? "").trim();   /* 3.121: נתי — אפשר לפי שם לקוח מה-CRM */
     if (o.op === "reminder_remove") return (who.rems ?? []).some((x: Any) => String(x.id) === String(o.id));
     if (o.op === "reminder_add") {
       if (!String(o.text ?? "").trim() || !HM.test(o.time ?? "")) return false;
@@ -1595,7 +1596,7 @@ function describeAdmin(o: Any, who: Any) {
   if (o.op === "brain_remove") return `🧠 לשכוח ידע מס׳ ${o.id}`;
   if (o.op === "reminder_add") return `⏰ תזכורת ל*${o.name || o.phone}*: «${clip(String(o.text), 200)}»\n${remWhen({ days: o.days, at_time: o.time, once_date: o.once ? o.date : null, end_date: o.end_date })}`;
   if (o.op === "reminder_remove") { const x = (who.rems ?? []).find((r: Any) => String(r.id) === String(o.id)); return `⏰ מחיקת תזכורת: «${clip(String(x?.text ?? o.id), 120)}» (${x ? remWhen(x) : ""})`; }
-  if (o.op === "notify") return `📨 לשלוח ל*${o.name || o.phone}* (${o.phone}):\n«${clip(String(o.text ?? ""), 600)}»${o.use_file || /מצורף|קובץ/.test(String(o.text ?? "")) ? "\n📎 + הקובץ" : ""}`;
+  if (o.op === "notify") return `📨 לשלוח ל*${o.name || o.phone}* (${o.phone || "מספר מה-CRM"}):\n«${clip(String(o.text ?? ""), 600)}»${o.use_file || /מצורף|קובץ/.test(String(o.text ?? "")) ? "\n📎 + הקובץ" : ""}`;
   return o.op;
 }
 
@@ -1632,7 +1633,17 @@ async function adminDone(adm: Any[], who: Any) {
 }
 // הודעה יזומה למורשה — רק למי שמורשה ביעד שהשולח מנהל בו (או מנהל-על)
 async function notify(o: Any, who: Any, file?: Any) {
-  const p = normPhone(o.phone), nm = o.name || p;
+  /* 3.121: נתי שולח ללקוח לפי שם — מספר הוואטסאפ/טלפון נשלף מה-CRM */
+  if (who.isSuper && !/^972\d{8,9}$/.test(normPhone(String(o.phone ?? "").replace(/\D/g, ""))) && String(o.name ?? "").trim()) {
+    const rows = await searchClients(String(o.name)).catch(() => []);
+    const top = rows.filter((r: Any) => r.sc === rows[0]?.sc);
+    if (!rows.length) return `❌ לא מצאתי ב-CRM לקוח בשם "${o.name}". כתוב את המספר שלו.`;
+    if (top.length > 1) return `❓ יש כמה לקוחות בשם הזה: ${top.slice(0, 5).map((r: Any) => `${r.full_name}${r.city ? " (" + r.city + ")" : ""} ${r.whatsapp_number || r.phone || ""}`).join(" · ")}\nכתוב את השם המלא או את המספר.`;
+    const ph = String(top[0].whatsapp_number || top[0].phone || "").replace(/\D/g, "");
+    if (!ph) return `❌ ללקוח ${top[0].full_name} אין מספר טלפון ב-CRM.`;
+    o = { ...o, phone: ph, name: top[0].full_name };
+  }
+  const p = normPhone(String(o.phone ?? "").replace(/\D/g, "")), nm = o.name || p;
   if (!/^972\d{8,9}$/.test(p)) return `❌ מספר לא תקין: ${o.phone}`;
   if (!who.isSuper) {
     const us = await db(`wa_users?phone=eq.${p}&active=eq.true&select=site_id,screen_id`).catch(() => []);
