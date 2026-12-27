@@ -4066,7 +4066,9 @@ function pollMsg() {
     if(!PREVIEW && new Date(s.license_expiry)<=new Date()){ok=false;document.getElementById("lock").style.display="flex";return;}
     s.company_logo=curData?curData.company_logo:"";
     // רענון חי של הגדרות התצוגה (רקע, בהירות, פרופיל, הרשאות) בכל poll
-    applyDisplayConfig(parseDisplayConfig(s.display_config));
+    /* 12.50: בדיקה כל 10 שניות — ההגדרות מוחלות רק כשהן באמת השתנו (בלי הבהוב ובלי עבודה מיותרת) */
+    var _dk=typeof s.display_config==="string"?s.display_config:JSON.stringify(s.display_config||null);
+    if(_dk!==window.__nsfDcK){ window.__nsfDcK=_dk; applyDisplayConfig(parseDisplayConfig(s.display_config)); }
     var newKey=effectiveAd(s)._key;
     curData=s;
     if(newKey!==window._curAdKey){
@@ -5248,7 +5250,7 @@ function start(){
       setInterval(upd,1000);
         setInterval(function(){var t=tdy();if(t!==lad){fhcal(t,null);fparasha(t,function(){loadNextSat(null);});}},60000);
         setInterval(function(){if(Date.now()-llc>LCI)chkLic(null);},LCI);
-        setInterval(pollMsg,15000);
+        setInterval(pollMsg,10000);   /* 12.50: כל 10 שניות (קודם 15) */
         /* מודעות בתשלום — נמשכות כל שתי דקות, כך שמודעה ששולמה
            עולה תוך דקות בלי להמתין לרענון מלא של המסך.
            nsf_ad_tick מעלה קמפיין ששולם כשתקופתו מגיעה ומסיים כזה
@@ -5663,7 +5665,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.49 · 25.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.50 · 28.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו

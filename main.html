@@ -2652,18 +2652,23 @@ function setBg(list,sec){
 if(Q.get("bg")) setBg(Q.get("bg").split(","), Q.get("bgsec"));
 function resolveSite(cb){
   var q;
-  if(SITE_ID) q=Promise.resolve(SITE_ID);
-  else if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=site_id,display_config,purpose")
+  /* 4.88: הגדרות המסך נבדקות בכל מחזור (כל 10 שניות) — קודם נקראו רק בעליית המסך,
+     ושינוי באדמין/בבוט (שעון, מסך שבת, זמנים, רקע) הופיע רק אחרי טעינה מחדש */
+  if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=site_id,display_config,purpose")
       .then(function(r){ if(!r||!r[0])return null;
         /* 4.35: הגענו לכאן מהזיכרון של index.html — אם סוג המסך שונה באדמין, חוזרים לניתוב */
         try{ if(/[?&]nsfr=1/.test(location.search) && r[0].purpose && r[0].purpose!=="lobby"){
           localStorage.removeItem("nsf_purpose_"+SCREEN_ID);
           location.replace("index.html"+location.search.replace(/[?&]nsfr=1/,"").replace(/^&/,"?")); return null; } }catch(_e){}
+        var _dk=typeof r[0].display_config==="string"?r[0].display_config:JSON.stringify(r[0].display_config||null);
+        if(_dk!==window.__nsfDcK){ window.__nsfDcK=_dk; window.__nsfDcChg=true;
         try{var dc=r[0].display_config; if(typeof dc==="string")dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; window.NSF_ALERTS_OFF=!!dc.alerts_off; }
              NatiZmSel.setFrom(dc); try{ NatiLuachSel.setFrom(dc); }catch(_e){} try{ NatiFont.apply(dc.font||{}); }catch(_e){} try{ NatiShabbatMode.setFrom(dc); }catch(_e){} window.NSF_CLOCK=Object.assign({mode:"digital",face:"royal"},dc.clock||{},window.NSF_CLOCK_URL||{}); window.NSF_SH_NOTE=dc.sh_note||""; window.NSF_SEAL=!!dc.safe_seal; var _zl0=document.getElementById("zlist"); if(_zl0) _zl0.__lastHtml="";
             if(dc){var im=Array.isArray(dc.bg_images)?dc.bg_images:(dc.bg_url?[dc.bg_url]:[]);
                    if(im.length) setBg(im,dc.bg_sec);}}catch(e){}
+        }
         return r[0].site_id; });
+  else if(SITE_ID) q=Promise.resolve(SITE_ID);
   else q=sf("sites?select=id&order=name&limit=1").then(function(r){return r&&r[0]?r[0].id:null;});
   q.then(cb).catch(function(e){console.error(e);});
 }
@@ -2687,10 +2692,14 @@ function load(){
       sf("prayer_times?site_id=eq."+sid+"&select=*&active=eq.true"),
       sf("announcements?site_id=eq."+sid+"&select=*&active=eq.true&date_from=lte."+iso+"&date_to=gte."+iso+"&order=priority")
     ]).then(function(r){
-      SITE=r[0][0]; ROOMS=r[1]||[]; MINS=r[2]||[]; ANN=r[3]||[];
       /* 4.70: הגדרות לוח המודעות (נשמרות מהבוט) — כמה קבצים בכל פעם */
-      fetch(SB+"/storage/v1/object/public/screen-media/cfg/site-"+sid+".json?t="+Math.floor(Date.now()/120000)).then(function(x){ return x.ok?x.json():{}; })
+      fetch(SB+"/storage/v1/object/public/screen-media/cfg/site-"+sid+".json?t="+Math.floor(Date.now()/10000)).then(function(x){ return x.ok?x.json():{}; })
         .then(function(c){ var k=JSON.stringify(c||{}); if(k!==window.__sitecfgK){ window.SITECFG=c||{}; window.__sitecfgK=k; ANNPG.i=0; drawAnn(); } }).catch(function(){});
+      /* 4.88: מציירים מחדש רק אם משהו השתנה (נתונים או הגדרות המסך) — בלי הבהוב */
+      var _lk=JSON.stringify(r);
+      if(_lk===window.__nsfLdK && !window.__nsfDcChg) return;
+      window.__nsfLdK=_lk; window.__nsfDcChg=false;
+      SITE=r[0][0]; ROOMS=r[1]||[]; MINS=r[2]||[]; ANN=r[3]||[];
       var _sn=document.getElementById("siteName"); if(_sn) _sn.textContent=SITE?SITE.name:"";
       try{ NatiAlerts.init({supa:SB,key:SK,areas:(SITE&&SITE.alert_areas)||[],seconds:(SITE&&SITE.alert_seconds)||60,
         /* רק התראות באזור בית הכנסת — לפי קו הרוחב/אורך של האתר */
@@ -3055,7 +3064,7 @@ function tick(){
   }
 }
 setInterval(tick,1000);
-setInterval(function(){ZDAY="";load();},60*1000);   /* 4.36: כל דקה (קודם 5 דקות) — שינוי בניהול מופיע מהר */
+setInterval(load,10*1000);   /* 4.88: כל 10 שניות; מצייר מחדש רק כשמשהו השתנה (ZDAY מתאפס שם) */
 /* פרשת השבוע — נמשכת פעם בשעה, ומיד עם עליית המסך */
 setInterval(fetchParasha, 60*60*1000);
 setTimeout(fetchParasha, 3000);
@@ -5259,7 +5268,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.87 · 27.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.88 · 28.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
