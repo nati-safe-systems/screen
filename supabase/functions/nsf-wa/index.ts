@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.118 · 28.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.119 · 28.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.119: טריגר צילום רחב ("תצלם את 23"); תיקון דליפת "act / answer:" בתשובות
 //   • 3.118: צילום דרך camera.focsign_<מספר> (משווה לפני/אחרי — לא תמונה ישנה); רשימת מסכים לצילום עם "עוד מסכים" ורק מסכים מקושרים
 //   • 3.117: צילום אחרי שינוי אחרי ~22ש' (המסכים בודקים כל 10ש'), רק במסכי בניין/לובי; קפה/מקווה/פרנסים/דלת — בלי צילום אוטומטי
 //   • 3.116: צילום מסך מ-FocSign (HA) — אוטומטית ~75ש' אחרי שינוי של לקוח, ובפקודה "תראה לי את המסך"; ?shot=1 לממשק הלקוח
@@ -227,7 +228,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.118", VER_DATE = "28.12.26";
+const VER = "3.119", VER_DATE = "28.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -1427,7 +1428,13 @@ ${who.isSuper ? `יתרת Twilio מחוברת: אם נתי שואל על יתר�
       if (!res) { const r2 = await call([tool]); const j2 = await r2.json(); if (r2.ok) { j = j2; res = (j2.content ?? []).find((c: Any) => c.type === "tool_use")?.input; } }
       if (!res) res = { ops: [], answer: "", question: "לא הצלחתי לבצע את הבקשה הזאת. אפשר לנסח אותה שוב?" };
     }
-    if (!res) { const t = txtOf(j); res = { ops: [], answer: t }; }
+    /* 3.119: גם פורמט "act\nanswer: ..." (שורות במקום קריאה) — לא שולחים את המילים act/answer למשתמש */
+    if (!res) {
+      const t = txtOf(j);
+      const m2 = t.match(/^\s*(?:act\s*\n)?\s*answer\s*[:=]\s*([\s\S]*?)(?:\n\s*(?:question|ops|switch_to)\s*[:=][\s\S]*)?$/i);
+      const q2 = t.match(/\n\s*question\s*[:=]\s*([\s\S]*?)(?:\n\s*(?:ops|switch_to)\s*[:=][\s\S]*)?$/i);
+      res = m2 ? { ops: [], answer: m2[1].trim(), question: q2 ? q2[1].trim() : "" } : { ops: [], answer: t.replace(/^\s*act\s*\n/i, "") };
+    }
 
     if (res.switch_to && res.switch_to !== cur?.key) {
       const nxt = who.targets.find((t: Any) => t.key === res.switch_to);
@@ -2361,8 +2368,10 @@ async function shotAsk(phone: string, mine: { id: string; name: string }[], page
 async function shotCmd(phone: string, who: Any, text: string, btn: string): Promise<boolean> {
   if (btn.startsWith("shot:pg:")) { return await shotAsk(phone, await shotMine(who), Number(btn.slice(8)) || 0); }
   if (btn.startsWith("shot:")) { const id = btn.slice(5); const mine = await shotMine(who); const ids = id === "all" ? mine.map((m) => m.id) : mine.some((m) => m.id === id) ? [id] : []; if (!ids.length) return false; await say(phone, "📷 מצלם…"); await shotSend(phone, ids, false); return true; }
-  if (!/(צילום מסך|צלם (את )?המסך|תצלם|תראה לי (את )?(ה)?מסך|איך (ה)?מסך נראה|איך נראה (ה)?מסך|תמונה של (ה)?מסך|screenshot)/i.test(text)) return false;
   const mine = await shotMine(who); if (!mine.length) return false;
+  /* 3.119: טריגר רחב — "תצלם את 23", "צילום של תורה מציון 19", "איך נראה המסך" */
+  const named = anPickScreens(text, mine.map((m) => ({ id: m.id, name: m.name }))).length > 0 && !/^\d+$/.test(text.trim());
+  if (!(/(תראה לי (את )?(ה)?מס(ך|כים)|איך (ה)?מס(ך|כים) נרא|איך נרא(ה|ים) (ה)?מס|תמונה של (ה)?מס(ך|כים)|screenshot)/i.test(text) || (/(צילום|צלם|לצלם|תצלם|צילומים)/.test(text) && (/מס(ך|כים)/.test(text) || named)))) return false;
   if (/^בדיקת צילום/.test(text) && who.isSuper) { const S = await fsShotSetup(); await say(phone, `🔧 צילום מסך דרך HA:\nסקריפט: ${S.script || "— לא נמצא"}\nישויות: ${S.ents.join(", ") || "— לא נמצאו"}${S.why ? "\n" + S.why : ""}`); return true; }
   let ids = anPickScreens(text, mine.map((m) => ({ id: m.id, name: m.name })));
   if (/כל|כולם/.test(text)) ids = mine.map((m) => m.id);
