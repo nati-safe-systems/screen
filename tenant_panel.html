@@ -2567,8 +2567,61 @@ function renderGrid(){
       '</div><div class="sc-foot"><div class="sc-foot-row">' +
       '<button class="btn-edit" data-id="'+safeId+'" data-name="'+safeName+'" onclick="openEdit(this)">ערוך מודעה</button>' +
       '<button class="btn-show" data-id="'+safeId+'" data-token="'+(s.screen_token||"")+'" onclick="showScreen(this)">👁 הצג מסך</button>' +
-      '</div></div></div>';
+      '</div>'+
+      /* 3.27: צילום אמיתי של המסך עכשיו (דרך נתבוט) */
+      '<button type="button" data-id="'+safeId+'" data-name="'+safeName+'" onclick="tShot(this)" style="width:100%;margin-top:8px;min-height:46px;border-radius:10px;border:1px solid #2ea04399;background:rgba(46,160,67,.12);color:inherit;font:inherit;font-size:15px;font-weight:700;cursor:pointer;">📷 איך המסך נראה עכשיו</button>'+
+      '</div></div>';
   }).join("");
+}
+
+/* ===== 3.27: צילום מסך אמיתי — נתבוט מצלם דרך FocSign/HA. בלי שמירה, בלי תמונה ישנה ===== */
+var _tShotSeq=0;
+function tShotBox(){
+  var b=document.getElementById("t-shot");
+  if(b) return b;
+  b=document.createElement("div"); b.id="t-shot";
+  b.style.cssText="position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;padding:14px;direction:rtl";
+  b.innerHTML='<div style="background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:14px;width:100%;max-width:720px;max-height:94vh;overflow:auto;padding:14px;box-sizing:border-box">'+
+    '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><b id="t-shot-name" style="font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b>'+
+    '<button type="button" onclick="tShotClose()" style="min-width:44px;min-height:44px;border-radius:10px;border:1px solid #30363d;background:#21262d;color:#e6edf3;font-size:20px;cursor:pointer">✕</button></div>'+
+    '<div id="t-shot-body"></div></div>';
+  b.addEventListener("click",function(e){ if(e.target===b) tShotClose(); });
+  document.body.appendChild(b); return b;
+}
+function tShotClose(){ _tShotSeq++; var b=document.getElementById("t-shot"); if(b){ b.style.display="none"; document.getElementById("t-shot-body").innerHTML=""; } }
+function tShot(el){
+  var id=el.getAttribute("data-id"), name=el.getAttribute("data-name")||id, my=++_tShotSeq;
+  var b=tShotBox(); b.style.display="flex";
+  document.getElementById("t-shot-name").textContent="📷 "+name;
+  var body=document.getElementById("t-shot-body");
+  body.innerHTML='<div style="text-align:center;padding:46px 10px;font-size:17px">📷 מצלם את המסך…<div style="font-size:13px;color:#8b949e;margin-top:8px">זה לוקח בדרך כלל 5–25 שניות</div></div>';
+  var ctl=window.AbortController?new AbortController():null, to=setTimeout(function(){ if(ctl) ctl.abort(); },45000);
+  fetch("https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa?shot=1",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({token:NSF_TOKEN,screen_id:id}),signal:ctl?ctl.signal:undefined})
+  .then(function(r){ return r.json().catch(function(){ return {ok:false,err:"תשובה לא תקינה מהשרת"}; }); })
+  .then(function(j){
+    clearTimeout(to); if(my!==_tShotSeq) return;
+    if(!j || !j.ok || !j.url){ tShotErr(body,(j&&j.err)||"הצילום נכשל",el); return; }
+    var at=j.at?new Date(j.at):new Date(), hm=("0"+at.getHours()).slice(-2)+":"+("0"+at.getMinutes()).slice(-2);
+    if(j.name) document.getElementById("t-shot-name").textContent="📷 "+j.name;
+    var img=new Image(); img.alt="צילום המסך"; img.style.cssText="display:block;width:100%;height:auto;border-radius:8px;background:#000";
+    img.onload=function(){ if(my!==_tShotSeq) return; body.innerHTML="";
+      body.appendChild(img);
+      var f=document.createElement("div"); f.style.cssText="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px;color:#8b949e";
+      f.innerHTML='<span style="flex:1">צולם ב־'+hm+'</span>';
+      var again=document.createElement("button"); again.type="button"; again.textContent="🔄 צלם שוב";
+      again.style.cssText="min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #2ea04399;background:rgba(46,160,67,.15);color:#e6edf3;font:inherit;font-weight:700;cursor:pointer";
+      again.onclick=function(){ tShot(el); }; f.appendChild(again); body.appendChild(f); };
+    img.onerror=function(){ if(my!==_tShotSeq) return; tShotErr(body,"לא הצלחתי לטעון את התמונה",el); };
+    img.src=j.url;
+  })
+  .catch(function(e){ clearTimeout(to); if(my!==_tShotSeq) return; tShotErr(body,(e&&e.name==="AbortError")?"הצילום לקח יותר מדי זמן — נסו שוב":"אין חיבור לשרת",el); });
+}
+function tShotErr(body,msg,el){
+  body.innerHTML='<div style="text-align:center;padding:36px 10px"><div style="font-size:30px">⚠️</div><div style="font-size:16px;margin:8px 0 16px">'+escTP(msg)+'</div></div>';
+  var again=document.createElement("button"); again.type="button"; again.textContent="🔄 נסו שוב";
+  again.style.cssText="display:block;margin:0 auto 8px;min-height:44px;padding:0 20px;border-radius:10px;border:1px solid #30363d;background:#21262d;color:#e6edf3;font:inherit;font-weight:700;cursor:pointer";
+  again.onclick=function(){ tShot(el); }; body.firstChild.appendChild(again);
 }
 
 function showScreen(el){
@@ -4139,7 +4192,7 @@ window.addEventListener("load",function(){
   }
 });
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול לקוח · גרסה 3.26 · 26.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול לקוח · גרסה 3.27 · 28.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון/טופס פתוח במקום לצאת מהאפליקציה */
 (function(){
