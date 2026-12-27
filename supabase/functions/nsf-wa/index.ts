@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.117 · 28.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.118 · 28.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.118: צילום דרך camera.focsign_<מספר> (משווה לפני/אחרי — לא תמונה ישנה); רשימת מסכים לצילום עם "עוד מסכים" ורק מסכים מקושרים
 //   • 3.117: צילום אחרי שינוי אחרי ~22ש' (המסכים בודקים כל 10ש'), רק במסכי בניין/לובי; קפה/מקווה/פרנסים/דלת — בלי צילום אוטומטי
 //   • 3.116: צילום מסך מ-FocSign (HA) — אוטומטית ~75ש' אחרי שינוי של לקוח, ובפקודה "תראה לי את המסך"; ?shot=1 לממשק הלקוח
 //   • 3.115: הרשאות לקוח shm_edit / clock_style (companies.perms) — לקוח משנה מסך שבת / שעון רק עם הרשאה; נתי נותן/מסיר (co_perm); op clock_set
@@ -226,7 +227,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.117", VER_DATE = "28.12.26";
+const VER = "3.118", VER_DATE = "28.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -2253,6 +2254,10 @@ async function fsShot(tid: number): Promise<{ img?: Uint8Array; mime?: string; e
     const r = await haFetch(path); const mime = String(r.headers.get("content-type") ?? "").split(";")[0];
     if (!r.ok || !/^image\//.test(mime)) return null; const b = new Uint8Array(await r.arrayBuffer()); return b.length > 3000 ? { img: b, mime } : null;
   };
+  /* 3.118: מצלמת FocSign של המסך (camera.focsign_<מספר>) — טביעת אצבע לפני הצילום, ואז מחכים שהתמונה תשתנה (כך לא נשלחת תמונה ישנה) */
+  const cam = S.ents.find((e) => e.startsWith("camera.") && new RegExp(`_${tid}$`).test(e));
+  const sig = (b: Uint8Array) => { let h = 0; for (let i = 0; i < b.length; i += 97) h = (h * 31 + b[i]) | 0; return h + ":" + b.length; };
+  const before = cam ? await grab(`/api/camera_proxy/${cam}`).catch(() => null) : null;
   if (S.script) {
     let resp: Any = null;
     let r = await haFetch(`/api/services/script/${S.script}?return_response`, { method: "POST", body: JSON.stringify({ id: tid, terminal_id: tid }) }).catch(() => null);
@@ -2266,11 +2271,20 @@ async function fsShot(tid: number): Promise<{ img?: Uint8Array; mime?: string; e
     const url = flat.match(/"(?:url|picture|path|entity_picture|image_url)"\s*:\s*"([^"]+)"/)?.[1];
     if (url) { const g = /^https?:/.test(url) ? await fetch(url).then(async (x) => x.ok ? { img: new Uint8Array(await x.arrayBuffer()), mime: String(x.headers.get("content-type") ?? "image/jpeg") } : null).catch(() => null) : await grab(url.startsWith("/") ? url : "/" + url).catch(() => null); if (g && g.img.length > 3000) return g; }
   }
+  if (cam) {
+    for (let k = 0; k < 12; k++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const g = await grab(`/api/camera_proxy/${cam}`).catch(() => null);
+      if (g && (!before || sig(g.img) !== sig(before.img))) return g;
+    }
+    return { err: "המסך לא החזיר צילום חדש" };
+  }
+  if (S.ents.some((e) => e.startsWith("camera.focsign_"))) return { err: `אין ב-HA מצלמה למסך FocSign מספר ${tid}` };
   /* ישות תמונה/מצלמה של FocSign שהתעדכנה אחרי הבקשה */
   for (let k = 0; k < 10; k++) {
     for (const eid of S.ents) {
       const e = await (await haFetch(`/api/states/${eid}`)).json().catch(() => null); if (!e) continue;
-      const a = e.attributes ?? {}; const own = S.ents.length === 1 || eid.includes(`_${tid}`) || [a.id, a.terminal_id, a.terminal].map(String).includes(String(tid));
+      const a = e.attributes ?? {}; const own = S.ents.length === 1 || new RegExp(`_${tid}$`).test(eid) || [a.id, a.terminal_id, a.terminal].map(String).includes(String(tid));
       if (!own) continue;
       const upd = Math.max(new Date(e.last_updated ?? 0).getTime(), /^\d{4}-/.test(String(e.state)) ? new Date(e.state).getTime() : 0);
       if (upd < t0) continue;
@@ -2294,7 +2308,7 @@ async function shotSend(phone: string, ids: string[], warn: boolean) {
     if (x.tid == null) { bad.push(`${x.name} (לא מקושר ל-FocSign)`); continue; }
     if (x.t && x.t.online === false) { bad.push(`${x.name} (לא מחובר)`); continue; }
     const s = await fsShot(x.tid).catch((e) => ({ err: String(e) } as Any));
-    if (!s.img) { bad.push(`${x.name} (${s.err})`); continue; }
+    if (!s.img) { bad.push(`${x.name}${SUPER.includes(phone) ? " · FocSign " + x.tid : ""} (${s.err})`); continue; }
     const url = await upload("shot", s.img, /png/.test(s.mime ?? "") ? "image/png" : "image/jpeg");
     await sendMedia(phone, url, `📺 *${x.name}* — כך נראה המסך עכשיו`); sent.push(x.name);
   }
@@ -2332,8 +2346,20 @@ async function shotMine(who: Any): Promise<{ id: string; name: string }[]> {
   if (sites.length) { const ss = await db(`screens?site_id=in.(${sites.join(",")})&select=screen_id,building_name,purpose`).catch(() => []); for (const x of ss as Any[]) out.push({ id: String(x.screen_id), name: x.building_name || x.purpose || x.screen_id }); }
   return out;
 }
+/* רשימת מסכים לבחירה — רק מסכים שמקושרים לצילום, 9 בעמוד + "עוד מסכים" */
+async function shotAsk(phone: string, mine: { id: string; name: string }[], page: number) {
+  const map = await fsMap(); const L = mine.filter((m) => map[m.id] != null).sort((a, b) => a.name.localeCompare(b.name, "he"));
+  if (!L.length) { await say(phone, "אין כרגע מסכים שמקושרים לצילום."); return true; }
+  const per = 9, pages = Math.ceil(L.length / per); page = Math.max(0, Math.min(pages - 1, page));
+  const items = L.slice(page * per, page * per + per).map((m) => ({ id: "shot:" + m.id, title: clip(m.name, 24) }));
+  if (page < pages - 1) items.push({ id: "shot:pg:" + (page + 1), title: `עוד מסכים (${page + 2}/${pages})` });
+  else if (pages > 1) items.push({ id: "shot:pg:0", title: "חזרה להתחלה" });
+  await sendChoices(phone, `📷 איזה מסך לצלם?${pages > 1 ? ` (${L.length} מסכים)` : ""}\nאפשר גם לכתוב את שם המסך.`, items);
+  return true;
+}
 /* "תראה לי את המסך" / "צילום מסך" */
 async function shotCmd(phone: string, who: Any, text: string, btn: string): Promise<boolean> {
+  if (btn.startsWith("shot:pg:")) { return await shotAsk(phone, await shotMine(who), Number(btn.slice(8)) || 0); }
   if (btn.startsWith("shot:")) { const id = btn.slice(5); const mine = await shotMine(who); const ids = id === "all" ? mine.map((m) => m.id) : mine.some((m) => m.id === id) ? [id] : []; if (!ids.length) return false; await say(phone, "📷 מצלם…"); await shotSend(phone, ids, false); return true; }
   if (!/(צילום מסך|צלם (את )?המסך|תצלם|תראה לי (את )?(ה)?מסך|איך (ה)?מסך נראה|איך נראה (ה)?מסך|תמונה של (ה)?מסך|screenshot)/i.test(text)) return false;
   const mine = await shotMine(who); if (!mine.length) return false;
@@ -2341,7 +2367,7 @@ async function shotCmd(phone: string, who: Any, text: string, btn: string): Prom
   let ids = anPickScreens(text, mine.map((m) => ({ id: m.id, name: m.name })));
   if (/כל|כולם/.test(text)) ids = mine.map((m) => m.id);
   if (!ids.length && mine.length === 1) ids = [mine[0].id];
-  if (!ids.length) { await sendChoices(phone, "📷 איזה מסך לצלם?", [...(mine.length <= 3 ? [] : [{ id: "shot:all", title: "שלושת הראשונים" }]), ...mine.slice(0, 9).map((m) => ({ id: "shot:" + m.id, title: clip(m.name, 24) }))]); return true; }
+  if (!ids.length) return await shotAsk(phone, mine, 0);
   await say(phone, "📷 מצלם…"); await shotSend(phone, ids, false); return true;
 }
 /* המסכים שהשולח רשאי לשלוט בהם (עם מספר FocSign והרשאות) */
