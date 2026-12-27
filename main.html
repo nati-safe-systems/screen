@@ -2,7 +2,7 @@
 <script>
 /* 4.35: עד שהעיצוב של בית הכנסת נטען — מסך כהה נקי, בלי הבזק של העיצוב הרגיל */
 if(/[?&](id|site)=/.test(location.search)){ document.documentElement.className+=" nsf-boot";
-  setTimeout(function(){ document.documentElement.classList.remove("nsf-boot"); },15000); }
+  setTimeout(function(){ document.documentElement.classList.remove("nsf-boot"); },45000); }   /* 4.89: רק אם אין רשת בכלל */
 </script>
 <style>html.nsf-boot,html.nsf-boot body{background:#140c06!important}html.nsf-boot body>*{visibility:hidden!important}html.nsf-boot body:after{content:"טוען…";position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#e8c478;font:700 4vw Arial,sans-serif;letter-spacing:.1em;opacity:.85}</style>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2657,8 +2657,9 @@ function resolveSite(cb){
   if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=site_id,display_config,purpose")
       .then(function(r){ if(!r||!r[0])return null;
         /* 4.35: הגענו לכאן מהזיכרון של index.html — אם סוג המסך שונה באדמין, חוזרים לניתוב */
+        try{ if(r[0].purpose==="lobby"){ document.cookie="nsf_purpose_"+SCREEN_ID+"=lobby;max-age=31536000;path=/;SameSite=Lax"; try{ localStorage.setItem("nsf_purpose_"+SCREEN_ID,"lobby"); }catch(_e){} } }catch(_e){}
         try{ if(/[?&]nsfr=1/.test(location.search) && r[0].purpose && r[0].purpose!=="lobby"){
-          localStorage.removeItem("nsf_purpose_"+SCREEN_ID);
+          try{ localStorage.removeItem("nsf_purpose_"+SCREEN_ID); }catch(_e){} document.cookie="nsf_purpose_"+SCREEN_ID+"=;max-age=0;path=/";
           location.replace("index.html"+location.search.replace(/[?&]nsfr=1/,"").replace(/^&/,"?")); return null; } }catch(_e){}
         var _dk=typeof r[0].display_config==="string"?r[0].display_config:JSON.stringify(r[0].display_config||null);
         if(_dk!==window.__nsfDcK){ window.__nsfDcK=_dk; window.__nsfDcChg=true;
@@ -3153,7 +3154,13 @@ setInterval(function(){ if(!PARASHA) fetchParasha(); }, 20000);   /* 4.66: אם 
   /* 4.84: העיצוב של הלקוח נשמר במכשיר — במסך שנטען מחדש הוא מוחל מהרגע הראשון,
      עוד לפני שהנתונים מגיעים מהשרת. לא מוצג עיצוב ברירת מחדל באמצע. */
   var THK="nsf_theme_"+((typeof SITE_ID!=="undefined"&&SITE_ID)||(typeof SCREEN_ID!=="undefined"&&SCREEN_ID)||"x");
-  function thCache(v){ try{ if(v===undefined) return localStorage.getItem(THK)||""; localStorage.setItem(THK,v); }catch(e){ return ""; } }
+  /* 4.89: נשמר גם בעוגייה — בנגנים שמוחקים localStorage באתחול העיצוב עדיין עולה מהרגע הראשון */
+  function _ck(k){ var m=document.cookie.match(new RegExp("(?:^|; )"+k+"=([^;]*)")); return m?decodeURIComponent(m[1]):""; }
+  function thCache(v){
+    if(v===undefined){ var r=""; try{ r=localStorage.getItem(THK)||""; }catch(e){} return r||_ck(THK); }
+    try{ localStorage.setItem(THK,v); }catch(e){}
+    try{ document.cookie=THK+"="+encodeURIComponent(v)+";max-age=31536000;path=/;SameSite=Lax"; }catch(e){}
+  }
   function applyTheme(){
     var real=(window.__nsfTH)||(Q.get("theme"))||(SITE&&SITE.theme)||"";
     if(window.SITE && !real) real="marble";              /* לאתר אין עיצוב שמור — ברירת המחדל */
@@ -5268,7 +5275,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.88 · 28.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.89 · 28.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים
