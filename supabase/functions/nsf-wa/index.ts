@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.121 · 28.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.122 · 28.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.122: "בדיקת צילום מסך [מספר]" מפעילה את הסקריפט ומראה מה השתנה ב-HA ואילו קבצי צילום קיימים
 //   • 3.121: נתי שולח הודעה/קובץ ללקוח לפי שם — המספר נשלף מה-CRM (notify בלי phone)
 //   • 3.120: "בדיקת צילום מסך" מפורטת (שדות והגדרת הסקריפט, מצב המצלמה, קישור המסכים); "נסה שוב" אחרי צילום; תיקון דליפת choices
 //   • 3.119: טריגר צילום רחב ("תצלם את 23"); תיקון דליפת "act / answer:" בתשובות
@@ -230,7 +231,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.121", VER_DATE = "28.12.26";
+const VER = "3.122", VER_DATE = "28.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -2394,7 +2395,24 @@ async function shotCmd(phone: string, who: Any, text: string, btn: string): Prom
     try { const sv = await (await haFetch("/api/services")).json(); svc = clip(JSON.stringify((sv as Any[]).find((d) => d.domain === "script")?.services?.[S.script]?.fields ?? {}), 400); } catch { /* */ }
     const c1 = S.ents.find((e) => e.startsWith("camera.")); if (c1) { try { const e = await (await haFetch(`/api/states/${c1}`)).json(); cam = clip(JSON.stringify({ state: e.state, last_updated: e.last_updated, attributes: e.attributes }), 600); } catch { /* */ } }
     const map = await fsMap();
-    await say(phone, `🔧 צילום מסך דרך HA:\nסקריפט: ${S.script || "— לא נמצא"}\nשדות: ${svc}\nהגדרה: ${cfg}\n\nישויות: ${S.ents.join(", ") || "— לא נמצאו"}\n${c1}: ${cam}\n\nקישור מסכים → FocSign: ${clip(JSON.stringify(map), 500)}${S.why ? "\n" + S.why : ""}`);
+    /* 3.122: מפעילים את הסקריפט על מסך אחד ובודקים מה השתנה ב-HA (כדי לדעת לאן הצילום נשמר) */
+    let diff = "";
+    try {
+      const tid = Number(text.match(/(\d+)\s*$/)?.[1] ?? Object.values(map)[0] ?? 2);
+      const before = new Map<string, string>(((await (await haFetch("/api/states")).json()) as Any[]).map((e) => [e.entity_id, e.last_updated]));
+      const t0 = Date.now();
+      const rr = await haFetch(`/api/services/script/${S.script}?return_response`, { method: "POST", body: JSON.stringify({ id: tid }) }).catch(() => null);
+      let rtxt = rr ? `${rr.status} ${clip(await rr.text().catch(() => ""), 300)}` : "אין תשובה";
+      if (rr && rr.status === 400) { const r2 = await haFetch(`/api/services/script/${S.script}`, { method: "POST", body: JSON.stringify({ id: tid }) }).catch(() => null); rtxt += ` | בלי תשובה: ${r2?.status}`; }
+      await new Promise((r) => setTimeout(r, 15000));
+      const after = (await (await haFetch("/api/states")).json()) as Any[];
+      const ch = after.filter((e) => before.get(e.entity_id) !== e.last_updated && !/^(sensor\.(time|date|uptime)|sun\.|weather\.)/.test(e.entity_id)).slice(0, 12)
+        .map((e) => `• ${e.entity_id} = ${clip(String(e.state), 60)} ${clip(JSON.stringify(Object.fromEntries(Object.entries(e.attributes ?? {}).filter(([k]) => /pic|url|path|image|file|shot|id|terminal/i.test(k)))), 200)}`);
+      const probes: string[] = [];
+      for (const pth of [`/local/focsign/${tid}.jpg`, `/local/focsign/shot_${tid}.jpg`, `/local/focsign_${tid}.jpg`, `/local/focsign/screen_${tid}.jpg`, `/local/focsign/${tid}.png`]) { const r = await haFetch(pth).catch(() => null); if (r?.ok) probes.push(`${pth} (${r.headers.get("content-type")})`); }
+      diff = `\n\n🧪 הפעלתי ${S.script} על מסך ${tid}: ${rtxt}\nהשתנו ב-15 שניות (${Math.round((Date.now() - t0) / 1000)}ש'):\n${ch.join("\n") || "— שום ישות"}\nקבצים ב-/local: ${probes.join(", ") || "— לא נמצאו"}`;
+    } catch (e) { diff = "\n\n🧪 " + String((e as Error).message ?? e); }
+    await say(phone, `🔧 צילום מסך דרך HA:\nסקריפט: ${S.script || "— לא נמצא"}\nשדות: ${svc}\nהגדרה: ${cfg}\n\nישויות: ${S.ents.join(", ") || "— לא נמצאו"}\n${c1}: ${cam}\n\nקישור מסכים → FocSign: ${clip(JSON.stringify(map), 500)}${S.why ? "\n" + S.why : ""}${diff}`);
     return true;
   }
   let ids = anPickScreens(text, mine.map((m) => ({ id: m.id, name: m.name })));
