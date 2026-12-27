@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.115 · 26.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.116 · 28.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.116: צילום מסך מ-FocSign (HA) — אוטומטית ~75ש' אחרי שינוי של לקוח, ובפקודה "תראה לי את המסך"; ?shot=1 לממשק הלקוח
 //   • 3.115: הרשאות לקוח shm_edit / clock_style (companies.perms) — לקוח משנה מסך שבת / שעון רק עם הרשאה; נתי נותן/מסיר (co_perm); op clock_set
 //   • 3.114: op shm — מסך שבת למסכי בניין (רקע / זמני היום / שעון / תמונות משלך), מסך בודד או כל מסכי הלקוח, מיזוג display_config; נתי בלבד
 //   • 3.113: image_search — "תביא לי תמונה של..." → חיפוש ברשת ושליחת התמונה בוואטסאפ, לנתי בלבד
@@ -224,7 +225,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.115", VER_DATE = "26.12.26";
+const VER = "3.116", VER_DATE = "28.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -2221,6 +2222,124 @@ async function fsManualLink(who: Any, tid: number, name: string) {
   const map = await fsMap(); map[sc.id] = tid; await cfgSet("focsign_map", JSON.stringify(map));
   return `✅ *${sc.name}* חובר למסך FocSign ${tid} (${t.name}).\nהעורכים של המסך יכולים עכשיו לשלוט בעוצמה.`;
 }
+/* =====================================================================
+   3.116: צילום מסך מ-FocSign (דרך HA) — אחרי כל שינוי של לקוח במסך, ובפקודה "תראה לי את המסך".
+   המנגנון ב-HA מזוהה לבד: סקריפט focsign שמצלם (shot/snap/capture/צילום) + ישות image/camera של focsign.
+   אפשר לקבע ידנית ב-nsf_config: fs_shot_script / fs_shot_entity. לא שולחים תמונה ישנה — רק כזו שהתעדכנה אחרי הבקשה.
+   ===================================================================== */
+async function fsShotSetup(): Promise<{ script: string; ents: string[]; why: string }> {
+  let script = (await cfgStr("fs_shot_script", "")).trim(); const fixed = (await cfgStr("fs_shot_entity", "")).trim();
+  let ents: string[] = fixed ? [fixed] : []; let why = "";
+  try {
+    if (!script) {
+      const sv = await (await haFetch("/api/services")).json().catch(() => []);
+      const sc = (sv as Any[]).find((d) => d.domain === "script")?.services ?? {};
+      script = Object.keys(sc).find((n) => /focsign/i.test(n) && /(shot|snap|capt|image|צילום|picture)/i.test(n + " " + (sc[n]?.name ?? ""))) ?? "";
+      if (!script) why = "לא נמצא ב-HA סקריפט צילום של FocSign";
+    }
+    if (!ents.length) {
+      const st = await (await haFetch("/api/states")).json().catch(() => []);
+      ents = (st as Any[]).filter((e) => /^(image|camera)\./.test(e.entity_id) && /focsign/i.test(e.entity_id + " " + (e.attributes?.friendly_name ?? ""))).map((e) => e.entity_id);
+    }
+  } catch (e) { why = "HA לא עונה: " + String((e as Error).message ?? e); }
+  return { script: script ? script.replace(/^script\./, "") : "", ents, why };
+}
+async function fsShot(tid: number): Promise<{ img?: Uint8Array; mime?: string; err?: string }> {
+  if (!HA_URL || !HA_TOKEN) return { err: "אין חיבור ל-HA" };
+  const S = await fsShotSetup(); if (!S.script && !S.ents.length) return { err: S.why || "לא נמצא מנגנון צילום ב-HA" };
+  const t0 = Date.now() - 3000;
+  const grab = async (path: string) => {
+    const r = await haFetch(path); const mime = String(r.headers.get("content-type") ?? "").split(";")[0];
+    if (!r.ok || !/^image\//.test(mime)) return null; const b = new Uint8Array(await r.arrayBuffer()); return b.length > 3000 ? { img: b, mime } : null;
+  };
+  if (S.script) {
+    let resp: Any = null;
+    let r = await haFetch(`/api/services/script/${S.script}?return_response`, { method: "POST", body: JSON.stringify({ id: tid, terminal_id: tid }) }).catch(() => null);
+    if (r && !r.ok) r = await haFetch(`/api/services/script/${S.script}`, { method: "POST", body: JSON.stringify({ id: tid, terminal_id: tid }) }).catch(() => null);
+    if (!r || !r.ok) return { err: `הסקריפט ${S.script} נכשל (${r?.status ?? "ללא תשובה"})` };
+    resp = await r.json().catch(() => null);
+    /* תשובה ישירה מהסקריפט: base64 / קישור */
+    const flat = JSON.stringify(resp ?? {});
+    const b64 = flat.match(/"(?:image|b64|base64|data)"\s*:\s*"(?:data:image\/\w+;base64,)?([A-Za-z0-9+/=]{4000,})"/)?.[1];
+    if (b64) { const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); return { img: bin, mime: "image/jpeg" }; }
+    const url = flat.match(/"(?:url|picture|path|entity_picture|image_url)"\s*:\s*"([^"]+)"/)?.[1];
+    if (url) { const g = /^https?:/.test(url) ? await fetch(url).then(async (x) => x.ok ? { img: new Uint8Array(await x.arrayBuffer()), mime: String(x.headers.get("content-type") ?? "image/jpeg") } : null).catch(() => null) : await grab(url.startsWith("/") ? url : "/" + url).catch(() => null); if (g && g.img.length > 3000) return g; }
+  }
+  /* ישות תמונה/מצלמה של FocSign שהתעדכנה אחרי הבקשה */
+  for (let k = 0; k < 10; k++) {
+    for (const eid of S.ents) {
+      const e = await (await haFetch(`/api/states/${eid}`)).json().catch(() => null); if (!e) continue;
+      const a = e.attributes ?? {}; const own = S.ents.length === 1 || eid.includes(`_${tid}`) || [a.id, a.terminal_id, a.terminal].map(String).includes(String(tid));
+      if (!own) continue;
+      const upd = Math.max(new Date(e.last_updated ?? 0).getTime(), /^\d{4}-/.test(String(e.state)) ? new Date(e.state).getTime() : 0);
+      if (upd < t0) continue;
+      const g = await grab(eid.startsWith("camera.") ? `/api/camera_proxy/${eid}` : (a.entity_picture || `/api/image_proxy/${eid}`)).catch(() => null);
+      if (g) return g;
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return { err: "הצילום לא התקבל מהמסך (לא התעדכן)" };
+}
+/* המסכים (מזהי שילוט) → מספר FocSign + שם */
+async function shotTargets(ids: string[]) {
+  const map = await fsMap(); let T: Any[] = []; try { T = await fsTerminals(); } catch { /* */ }
+  const rows = ids.length ? await db(`screens?screen_id=in.(${ids.map(enc).join(",")})&select=screen_id,building_name,purpose`).catch(() => []) : [];
+  return (rows as Any[]).map((r) => ({ id: String(r.screen_id), name: r.building_name || r.purpose || r.screen_id, tid: map[String(r.screen_id)], t: T.find((t: Any) => t.id === map[String(r.screen_id)]) }));
+}
+/* צילום ושליחה. warn = להתריע לנתי כשמסך לא מחובר */
+async function shotSend(phone: string, ids: string[], warn: boolean) {
+  const L = await shotTargets(ids); const sent: string[] = []; const bad: string[] = [];
+  for (const x of L.slice(0, 3)) {
+    if (x.tid == null) { bad.push(`${x.name} (לא מקושר ל-FocSign)`); continue; }
+    if (x.t && x.t.online === false) { bad.push(`${x.name} (לא מחובר)`); continue; }
+    const s = await fsShot(x.tid).catch((e) => ({ err: String(e) } as Any));
+    if (!s.img) { bad.push(`${x.name} (${s.err})`); continue; }
+    const url = await upload("shot", s.img, /png/.test(s.mime ?? "") ? "image/png" : "image/jpeg");
+    await sendMedia(phone, url, `📺 *${x.name}* — כך נראה המסך עכשיו`); sent.push(x.name);
+  }
+  const more = L.length - 3;
+  const lines: string[] = [];
+  if (more > 0) lines.push(`ועוד ${more} מסכים עודכנו.`);
+  if (bad.length) lines.push(`⚠️ ${warn ? "השינוי נשמר, אבל לא הצלחתי לצלם" : "לא הצלחתי לצלם"}: ${bad.join(" · ")}${warn ? "\nאם המסך לא מחובר — הוא יתעדכן כשיחזור." : ""}`);
+  if (lines.length) await say(phone, lines.join("\n"));
+  if (bad.length && warn && !SUPER.includes(phone)) await send(ALERT[0] || SUPER[0], `📷 צילום אחרי שינוי נכשל (${phone}): ${bad.join(" · ")}`).catch(() => {});
+  return sent.length;
+}
+/* תור: צילום ~75 שניות אחרי שינוי (main.html טוען כל 60ש', index.html כל 15ש') — מבוצע בקרון של כל דקה */
+async function shotEnqueue(phone: string, ids: string[], note = "") {
+  ids = [...new Set(ids.filter(Boolean))]; if (!ids.length || SUPER.includes(phone) && !(await cfgStr("shot_super", ""))) return;
+  const map = await fsMap(); if (!ids.some((i) => map[i] != null)) return;   /* אין מסכים מקושרים — אין מה לצלם */
+  let q: Any[] = []; try { q = JSON.parse(await cfgStr("shot_q", "[]")) || []; } catch { /* */ }
+  q = q.filter((x) => x.phone !== phone); q.push({ phone, ids, due: Date.now() + 75e3 });
+  await cfgSet("shot_q", JSON.stringify(q));
+  await say(phone, `✓ עודכן. שולח לך צילום של המסך בעוד כדקה…${note ? "\n" + note : ""}`);
+}
+async function runShots() {
+  let q: Any[] = []; try { q = JSON.parse(await cfgStr("shot_q", "[]")) || []; } catch { return; }
+  if (!q.length) return;
+  const due = q.filter((x) => x.due <= Date.now() + 20e3); if (!due.length) return;
+  await cfgSet("shot_q", JSON.stringify(q.filter((x) => !due.includes(x))));
+  for (const x of due) { const w = x.due - Date.now(); if (w > 0) await new Promise((r) => setTimeout(r, w)); await shotSend(x.phone, x.ids, true).catch((e) => console.error("shot", e)); }
+}
+/* המסכים שמשתמש מורשה אליהם (מסכי בניין + מסכי בתי הכנסת שלו) */
+async function shotMine(who: Any): Promise<{ id: string; name: string }[]> {
+  const out: { id: string; name: string }[] = who.targets.filter((t: Any) => t.kind === "screen").map((t: Any) => ({ id: String(t.id), name: t.name }));
+  const sites = who.targets.filter((t: Any) => t.kind === "site").map((t: Any) => enc(String(t.id)));
+  if (sites.length) { const ss = await db(`screens?site_id=in.(${sites.join(",")})&select=screen_id,building_name,purpose`).catch(() => []); for (const x of ss as Any[]) out.push({ id: String(x.screen_id), name: x.building_name || x.purpose || x.screen_id }); }
+  return out;
+}
+/* "תראה לי את המסך" / "צילום מסך" */
+async function shotCmd(phone: string, who: Any, text: string, btn: string): Promise<boolean> {
+  if (btn.startsWith("shot:")) { const id = btn.slice(5); const mine = await shotMine(who); const ids = id === "all" ? mine.map((m) => m.id) : mine.some((m) => m.id === id) ? [id] : []; if (!ids.length) return false; await say(phone, "📷 מצלם…"); await shotSend(phone, ids, false); return true; }
+  if (!/(צילום מסך|צלם (את )?המסך|תצלם|תראה לי (את )?(ה)?מסך|איך (ה)?מסך נראה|איך נראה (ה)?מסך|תמונה של (ה)?מסך|screenshot)/i.test(text)) return false;
+  const mine = await shotMine(who); if (!mine.length) return false;
+  if (/^בדיקת צילום/.test(text) && who.isSuper) { const S = await fsShotSetup(); await say(phone, `🔧 צילום מסך דרך HA:\nסקריפט: ${S.script || "— לא נמצא"}\nישויות: ${S.ents.join(", ") || "— לא נמצאו"}${S.why ? "\n" + S.why : ""}`); return true; }
+  let ids = anPickScreens(text, mine.map((m) => ({ id: m.id, name: m.name })));
+  if (/כל|כולם/.test(text)) ids = mine.map((m) => m.id);
+  if (!ids.length && mine.length === 1) ids = [mine[0].id];
+  if (!ids.length) { await sendChoices(phone, "📷 איזה מסך לצלם?", [...(mine.length <= 3 ? [] : [{ id: "shot:all", title: "שלושת הראשונים" }]), ...mine.slice(0, 9).map((m) => ({ id: "shot:" + m.id, title: clip(m.name, 24) }))]); return true; }
+  await say(phone, "📷 מצלם…"); await shotSend(phone, ids, false); return true;
+}
 /* המסכים שהשולח רשאי לשלוט בהם (עם מספר FocSign והרשאות) */
 async function fsFor(who: Any) {
   const map = await fsMap(); if (!Object.keys(map).length) return [];
@@ -3269,6 +3388,8 @@ async function handle(m: Any, profile: string) {
     } catch (e) { await say(phone, "❌ " + String((e as Error).message ?? e)); return; }
   }
 
+  /* 3.116: "תראה לי את המסך" / "צילום מסך" */
+  if (!pick && (text || m.btn) && (!m.btn || String(m.btn).startsWith("shot:")) && await shotCmd(phone, who, text || "", String(m.btn ?? "")).catch((e) => { console.error("shotcmd", e); return false; })) return;
   /* 3.109: העלאת מודעה למסכי בניינים — תהליך מסודר (לפני הסוכן) */
   if (!pick && (text || file || m.btn) && (!m.btn || String(m.btn).startsWith("an:")) && await annFlow(phone, who, text || "", file, String(m.btn ?? "")).catch(async (e) => { console.error("ann", e); await say(phone, "❌ " + String((e as Error).message ?? e)); return true; })) { await saveState({ pending: null }).catch(() => {}); return; }
   if (pick?.k === "luach") text = "מה זמני היום והלוח העברי להיום?";
@@ -3286,6 +3407,7 @@ async function handle(m: Any, profile: string) {
     if (file) { /* שלח קובץ חדש עם "כן" — מטפלים בו כבקשה חדשה */ }
     if (Date.now() - new Date(st.pending_at).getTime() > 30 * 60e3) { await saveState({ pending: null }); await say(phone, "פג תוקף האישור (30 דקות). שלח שוב את הבקשה."); return; }
     const P = st.pending; await saveState({ pending: null });
+    let shotLater: { ids: string[]; note: string } | null = null;
     try {
       const adm = P.ops.filter((o: Any) => ADM_OPS.includes(o.op));
       const msgs = P.ops.filter((o: Any) => MSG_OPS.includes(o.op));
@@ -3299,6 +3421,10 @@ async function handle(m: Any, profile: string) {
         if (kind === "site") { const r = await rpc("nsf_ops_apply", { p_site: id, p_ops: rest, p_role: tgt.role }); if (!r?.ok) throw new Error(r?.err ?? "שגיאה"); }
         else await applyScreen(id, rest);
         done.push(`📺 *${tgt.name}* — ${rest.length === 1 ? "השינוי נשמר" : rest.length + " שינויים נשמרו"}. המסך יתעדכן תוך דקה.`);
+        /* 3.116: צילום המסך אחרי השינוי */
+        { const fut = rest.map((o: Any) => o.start ? ilToUtc(o.start) : "").filter((x: string) => x && new Date(x).getTime() > Date.now() + 90e3).sort()[0];
+          const ids = kind === "site" ? (await db(`screens?site_id=eq.${enc(id)}&select=screen_id`).catch(() => [])).map((x: Any) => String(x.screen_id)) : [id];
+          shotLater = { ids, note: fut ? `ℹ️ המודעה תופיע מ-${ilFmt(new Date(fut).getTime())} — בצילום עדיין לא יראו אותה.` : "" }; }
         /* 3.26: לוג — מי עדכן */
         await db("nsf_audit", "POST", { source: "נתבוט", who: who.isSuper ? "נתי" : (who.name || "מורשה"), phone, target_kind: kind, target_id: id, target_name: tgt.name,
           action: `${rest.length} ${rest.length === 1 ? "שינוי" : "שינויים"} דרך נתבוט`, details: clip(String(P.lines ?? rest.map((o: Any) => o.op).join(", ")), 1500) }, { Prefer: "return=minimal" }).catch((e) => console.error("audit", e));
@@ -3309,6 +3435,7 @@ async function handle(m: Any, profile: string) {
       for (const o of rems) done.push(await applyReminder(o, who));
       for (const o of has) { if (o.op !== "ha_unsched" && !who.haUser && !(who.scrHa ?? []).some((x: Any) => x.entity_id === o.entity_id)) continue; try { await haStates(); done.push(await haRun(o, who, phone)); } catch (e) { done.push("❌ " + String((e as Error).message ?? e)); } }
       await say(phone, "✅ *בוצע*\n\n" + done.join("\n\n"));
+      if (shotLater) await shotEnqueue(phone, shotLater.ids, shotLater.note).catch(() => {});
       sess.acts = (sess.acts || 0) + done.length; await putSess();
     } catch (e) { await say(phone, "❌ לא בוצע: " + String((e as Error).message ?? e)); }
     return;
@@ -3349,8 +3476,9 @@ async function handle(m: Any, profile: string) {
       r.ops = r.ops.filter((o: Any) => !SHM_OPS.includes(o.op));
       const res: string[] = []; for (const o of shNow) { try { res.push(...(o.op === "co_perm" ? await applyCoPerm(r.cur, o) : o.op === "clock_set" ? await applyClock(r.cur, o, who) : await applyShm(r.cur, o, file?.url ?? "", who))); } catch (e) { res.push("❌ " + String((e as Error).message ?? e)); } }
       await db("nsf_audit", "POST", { source: "נתבוט", who: who.isSuper ? "נתי" : (who.name || "מורשה"), phone, target_kind: "screen", target_id: r.cur?.id, target_name: r.cur?.name, action: shNow.map((o: Any) => o.op === "co_perm" ? "הרשאת לקוח" : o.op === "clock_set" ? "סוג שעון" : "מסך שבת").join(", "), details: clip(res.join("\n"), 1500) }, { Prefer: "return=minimal" }).catch(() => {});
-      if (!r.ops.length) { await say(phone, [r.answer, res.join("\n"), r.question ? "❓ " + r.question : ""].filter(Boolean).join("\n\n")); return; }
-      await say(phone, res.join("\n"));
+      const okShot = res.some((x) => /^🕯️|^🕰️/.test(x)) && r.cur?.kind === "screen" ? [String(r.cur.id)] : [];
+      if (!r.ops.length) { await say(phone, [r.answer, res.join("\n"), r.question ? "❓ " + r.question : ""].filter(Boolean).join("\n\n")); await shotEnqueue(phone, okShot).catch(() => {}); return; }
+      await say(phone, res.join("\n")); await shotEnqueue(phone, okShot).catch(() => {});
     }
     /* 3.85: תצוגת קבצים בלוח — מיד */
     const bdNow = r.ops.filter((o: Any) => BOARD_OPS.includes(o.op));
@@ -4433,6 +4561,7 @@ async function anApply(phone: string, who: Any, s: AnnSt, list: Any[]) {
   await anSave(phone, null);
   await db("nsf_audit", "POST", { source: "נתבוט", who: who.isSuper ? "נתי" : (who.name || "מורשה"), phone, target_kind: "screen", target_name: rows.map((r: Any) => r.building_name || r.screen_id).join(", ").slice(0, 120), action: "העלאת מודעה (" + (s.mode === "perm" ? "קבועה" : s.mode === "only" ? "רק החדשה" : "הוספה לסבב") + ")", details: clip(s.text ?? "(קובץ)", 200) }, { Prefer: "return=minimal" }).catch(() => {});
   await say(phone, `${res.join("\n")}\n\nהמסכים יתעדכנו תוך דקה. 📺`);
+  await shotEnqueue(phone, rows.filter((r: Any, i: number) => res[i]?.startsWith("✅")).map((r: Any) => String(r.screen_id))).catch(() => {});
   return true;
 }
 async function isNewRequest(text: string, open: string): Promise<boolean> {
@@ -5043,6 +5172,26 @@ Deno.serve(async (req) => {
   }
   /* 3.79: שליחה מה-CRM דרך הבוט (058) — הצעות מחיר, אישורי אזעקה, מסמכים. הרשאה: משתמש מחובר ל-CRM (JWT נבדק מול ה-CRM) */
   /* 3.103: Home Assistant → וואטסאפ לנתי. POST ?ha=1 (או /functions/v1/ha-notify) · כותרת x-ha-key · {"to","text"} · רק למספרי מנהל-על */
+  /* 3.116: צילום מסך לממשק הלקוח — POST ?shot=1 {token, screen_id} (token = NSF_TOKEN של tenant_panel; נבדק מול nsf_me) */
+  if (new URL(req.url).searchParams.get("shot") === "1") {
+    const H = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Content-Type": "application/json" };
+    if (req.method === "OPTIONS") return new Response("ok", { headers: H });
+    try {
+      let b: Any = {}; try { b = JSON.parse(await req.text()); } catch { /* */ }
+      const sid = String(b.screen_id ?? "").trim(); if (!b.token || !sid) return new Response(JSON.stringify({ ok: false, err: "חסר token / screen_id" }), { headers: H });
+      const me = await rpc("nsf_me", { p_token: String(b.token) }).catch(() => null);
+      if (!me?.ok) return new Response(JSON.stringify({ ok: false, err: "לא מחובר" }), { status: 401, headers: H });
+      const sc = (await db(`screens?screen_id=eq.${enc(sid)}&select=screen_id,building_name,company_id`).catch(() => []))?.[0];
+      if (!sc || (!me.is_admin && String(sc.company_id ?? "") !== String(me.company?.company_id ?? "~"))) return new Response(JSON.stringify({ ok: false, err: "אין הרשאה למסך הזה" }), { status: 403, headers: H });
+      const [x] = await shotTargets([sid]);
+      if (!x || x.tid == null) return new Response(JSON.stringify({ ok: false, err: "המסך לא מקושר לצילום" }), { headers: H });
+      if (x.t && x.t.online === false) return new Response(JSON.stringify({ ok: false, err: "המסך לא מחובר כרגע" }), { headers: H });
+      const r = await fsShot(x.tid);
+      if (!r.img) return new Response(JSON.stringify({ ok: false, err: r.err ?? "הצילום נכשל" }), { headers: H });
+      const url = await upload("shot", r.img, /png/.test(r.mime ?? "") ? "image/png" : "image/jpeg");
+      return new Response(JSON.stringify({ ok: true, url, name: x.name, at: new Date().toISOString() }), { headers: H });
+    } catch (e) { return new Response(JSON.stringify({ ok: false, err: String((e as Error).message ?? e) }), { status: 500, headers: H }); }
+  }
   if (new URL(req.url).searchParams.get("ha") === "1") {
     const J = (o: Any, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { ...CORS, "Content-Type": "application/json" } });
     try {
@@ -5154,6 +5303,7 @@ Deno.serve(async (req) => {
     await runCrmCalls().catch((e) => console.error("crmcalls", e));
     await runCrmScheduled().catch((e) => console.error("crmsched", e));   /* 3.107 */
     await runMonitor().catch((e) => console.error("monitor", e));   /* 3.110 */
+    await runShots().catch((e) => console.error("shots", e));   /* 3.116 */
     if (new Date().getMinutes() % 5 === 0) await runTutSeed().catch((e) => console.error("tutseed", e));
     if (new Date().getMinutes() % 20 === 0) await runTplWatch().catch((e) => console.error("tplwatch", e));
     if (ilNow().getMinutes() < 10) await balanceWatch().catch((e) => console.error("balwatch", e));
