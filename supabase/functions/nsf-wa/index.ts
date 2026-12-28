@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.127 · 28.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.128 · 28.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.128: צילום אוטומטי אחרי שינוי בכל סוגי המסכים (קפה/מקווה/פרנסים/דלת עברו ל-10ש' + זרקור)
 //   • 3.127: הודעת עדכון חד-פעמית לכל מורשי המסכים (bc_20261228) + דוח לנתי
 //   • 3.126: הערה בצילום אחרי שינוי פרנסים/לעילוי נשמה (אין להם זרקור במסך)
 //   • 3.125: צילום אחרי שינוי אחרי 12ש' — מתואם עם "זרקור" התוכן החדש במסך (~20ש')
@@ -236,7 +237,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.127", VER_DATE = "28.12.26";
+const VER = "3.128", VER_DATE = "28.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -2377,7 +2378,8 @@ async function shotEnqueue(phone: string, ids: string[], note = "") {
   const map = await fsMap();
   /* 3.117: רק מסכים שמתעדכנים כל 10 שניות — בניין (index.html) ולובי בית כנסת (main.html). קפה/מקווה/פרנסים/דלת עדיין כל 5 דק' — בלי צילום אוטומטי */
   const rows = await db(`screens?screen_id=in.(${ids.map(enc).join(",")})&select=screen_id,purpose`).catch(() => []);
-  const fast = (rows as Any[]).filter((r) => !r.purpose || ["main", "lobby"].includes(String(r.purpose))).map((r) => String(r.screen_id)).filter((i) => map[i] != null);
+  /* 3.128: כל סוגי המסכים בודקים כל 10ש' עם זרקור 20ש' — צילום לכולם */
+  const fast = (rows as Any[]).map((r) => String(r.screen_id)).filter((i) => map[i] != null);
   if (!fast.length) return;
   await say(phone, `✓ עודכן. שולח לך צילום של המסך עוד רגע…${note ? "\n" + note : ""}`);
   /* 3.125: המסך בודק כל 10ש' ומציג "זרקור" על התוכן החדש ~20ש' → מצלמים אחרי 12ש' (נופל בתוך הזרקור גם במקרה הגרוע) */
@@ -3541,8 +3543,8 @@ async function handle(m: Any, profile: string) {
         /* 3.116: צילום המסך אחרי השינוי */
         { const fut = rest.map((o: Any) => o.start ? ilToUtc(o.start) : "").filter((x: string) => x && new Date(x).getTime() > Date.now() + 90e3).sort()[0];
           const ids = kind === "site" ? (await db(`screens?site_id=eq.${enc(id)}&select=screen_id`).catch(() => [])).map((x: Any) => String(x.screen_id)) : [id];
-          const spOnly = rest.length > 0 && rest.every((o: Any) => /sponsor|yahr/.test(String(o.op)));   /* 3.126: פרנסים/לעילוי נשמה — בלי זרקור במסך */
-          shotLater = { ids, note: fut ? `ℹ️ המודעה תופיע מ-${ilFmt(new Date(fut).getTime())} — בצילום עדיין לא יראו אותה.` : spOnly ? "ℹ️ פרנסים ולעילוי נשמה מתחלפים בסבב — ייתכן שבצילום יופיע שם אחר." : "" }; }
+          const spOnly = rest.length > 0 && rest.every((o: Any) => /yahr/.test(String(o.op)));   /* 3.126: פרנסים/לעילוי נשמה — בלי זרקור במסך */
+          shotLater = { ids, note: fut ? `ℹ️ המודעה תופיע מ-${ilFmt(new Date(fut).getTime())} — בצילום עדיין לא יראו אותה.` : spOnly ? "ℹ️ לעילוי נשמה מתחלף בסבב — ייתכן שבצילום יופיע שם אחר." : "" }; }
         /* 3.26: לוג — מי עדכן */
         await db("nsf_audit", "POST", { source: "נתבוט", who: who.isSuper ? "נתי" : (who.name || "מורשה"), phone, target_kind: kind, target_id: id, target_name: tgt.name,
           action: `${rest.length} ${rest.length === 1 ? "שינוי" : "שינויים"} דרך נתבוט`, details: clip(String(P.lines ?? rest.map((o: Any) => o.op).join(", ")), 1500) }, { Prefer: "return=minimal" }).catch((e) => console.error("audit", e));
