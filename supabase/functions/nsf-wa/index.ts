@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.122 · 28.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.123 · 28.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.123: צילום מסך מ-/local/focsign/screen_<מספר>.jpg שהסקריפט focsign_shot שומר (בדיקת טריות לפני/אחרי)
 //   • 3.122: "בדיקת צילום מסך [מספר]" מפעילה את הסקריפט ומראה מה השתנה ב-HA ואילו קבצי צילום קיימים
 //   • 3.121: נתי שולח הודעה/קובץ ללקוח לפי שם — המספר נשלף מה-CRM (notify בלי phone)
 //   • 3.120: "בדיקת צילום מסך" מפורטת (שדות והגדרת הסקריפט, מצב המצלמה, קישור המסכים); "נסה שוב" אחרי צילום; תיקון דליפת choices
@@ -231,7 +232,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.122", VER_DATE = "28.12.26";
+const VER = "3.123", VER_DATE = "28.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -2275,11 +2276,27 @@ async function fsShot(tid: number): Promise<{ img?: Uint8Array; mime?: string; e
     const r = await haFetch(path); const mime = String(r.headers.get("content-type") ?? "").split(";")[0];
     if (!r.ok || !/^image\//.test(mime)) return null; const b = new Uint8Array(await r.arrayBuffer()); return b.length > 3000 ? { img: b, mime } : null;
   };
+  /* 3.123: הסקריפט focsign_shot שומר את הצילום ב-/local/focsign/screen_<מספר>.jpg — משווים לפני/אחרי (או Last-Modified), כך שלא נשלחת תמונה ישנה */
+  const lp = ((await cfgStr("fs_shot_path", "")).trim() || "/local/focsign/screen_{id}.jpg").replace("{id}", String(tid));
+  const sigL = (b: Uint8Array) => { let h = 0; for (let i = 0; i < b.length; i += 53) h = (h * 31 + b[i]) | 0; return h + ":" + b.length; };
+  const getL = async () => { const r = await haFetch(lp + "?t=" + Date.now()).catch(() => null); if (!r?.ok || !/^image\//.test(String(r.headers.get("content-type") ?? ""))) return null; const lm = new Date(r.headers.get("last-modified") ?? 0).getTime(); const b = new Uint8Array(await r.arrayBuffer()); return b.length > 3000 ? { img: b, mime: String(r.headers.get("content-type")).split(";")[0], lm } : null; };
+  const preL = await getL();
+  if (S.script) {
+    const r0 = await haFetch(`/api/services/script/${S.script}`, { method: "POST", body: JSON.stringify({ id: tid }) }).catch(() => null);
+    if (r0?.ok) {
+      for (let k = 0; k < 14; k++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        const g = await getL();
+        if (g && ((g.lm && g.lm > t0) || !preL || sigL(g.img) !== sigL(preL.img))) return { img: g.img, mime: g.mime };
+      }
+      if (preL || (await getL())) return { err: "המסך לא החזיר צילום חדש (אולי הוא כבוי או לא מחובר)" };
+    }
+  }
   /* 3.118: מצלמת FocSign של המסך (camera.focsign_<מספר>) — טביעת אצבע לפני הצילום, ואז מחכים שהתמונה תשתנה (כך לא נשלחת תמונה ישנה) */
   const cam = S.ents.find((e) => e.startsWith("camera.") && new RegExp(`_${tid}$`).test(e));
   const sig = (b: Uint8Array) => { let h = 0; for (let i = 0; i < b.length; i += 97) h = (h * 31 + b[i]) | 0; return h + ":" + b.length; };
   const before = cam ? await grab(`/api/camera_proxy/${cam}`).catch(() => null) : null;
-  if (S.script) {
+  if (S.script && false) {
     let resp: Any = null;
     let r = await haFetch(`/api/services/script/${S.script}?return_response`, { method: "POST", body: JSON.stringify({ id: tid, terminal_id: tid }) }).catch(() => null);
     if (r && !r.ok) r = await haFetch(`/api/services/script/${S.script}`, { method: "POST", body: JSON.stringify({ id: tid, terminal_id: tid }) }).catch(() => null);
