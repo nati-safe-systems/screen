@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.126 · 28.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.127 · 28.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.127: הודעת עדכון חד-פעמית לכל מורשי המסכים (bc_20261228) + דוח לנתי
 //   • 3.126: הערה בצילום אחרי שינוי פרנסים/לעילוי נשמה (אין להם זרקור במסך)
 //   • 3.125: צילום אחרי שינוי אחרי 12ש' — מתואם עם "זרקור" התוכן החדש במסך (~20ש')
 //   • 3.124: רשימת מסכים לצילום בלי כפילויות (וואטסאפ דחה אותה); תשובה בשם מסך אחרי "איזה מסך לצלם?" הולכת לצילום
@@ -235,7 +236,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.126", VER_DATE = "28.12.26";
+const VER = "3.127", VER_DATE = "28.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -3902,6 +3903,46 @@ async function monReport(ph: string, fromId: number, us: Any[]) {
     else { const nt = await noticeTpl(); if (nt) await sendTpl(a, nt, await noticeVars(`מעקב שיחה: ${name || ph} · ${clip(sum.replace(/\n/g, " · "), 500)}`)).catch(() => {}); }
   }
 }
+/* 3.127: הודעת עדכון חד-פעמית לכל מורשי המסכים (אושרה ע"י נתי 28.12.26) — רצה פעם אחת בקרון, דוח לנתי */
+const BC_ID = "bc_20261228";
+const BC_TEXT = (n: string) => `שלום ${n} 👋
+חדש בנתבוט — עדכון מסכים קל ומהיר יותר:
+
+📝 *העלאת מודעה מסודרת* — כותבים "אני רוצה להעלות מודעה", שולחים טקסט/תמונה/PDF, והבוט מראה מה מוצג עכשיו ושואל: להוסיף לסבב, להציג רק אותה, או להחליף. אחר כך בוחרים בניינים ועד מתי.
+
+📷 *צילום אחרי כל שינוי* — תוך כמה שניות תקבלו תמונה של המסך, ותראו בדיוק איך זה נראה.
+
+⭐ *מודעה חדשה מוצגת ראשונה* — 20 שניות במרכז המסך, ואז חוזרת לסבב.
+
+👁️ *"תראה לי את המסך"* — צילום עדכני בכל רגע, גם בלי שינוי.
+
+רוצים לנסות? פשוט כתבו לי "תראה לי את המסך" 🙂
+נתבוט · העוזר החכם של נתי Safe מערכות`;
+async function runBroadcast() {
+  if (await cfgStr(BC_ID, "")) return;
+  await cfgSet(BC_ID, "running " + new Date().toISOString());
+  const us = await db("wa_users?active=eq.true&select=*").catch(() => []);
+  const now = Date.now(); const by = new Map<string, string>();
+  for (const u of us as Any[]) {
+    const ph = String(u.phone ?? ""); if (!/^972\d{8,9}$/.test(ph) || SUPER.includes(ph) || ALERT.includes(ph)) continue;
+    if (u.expires_at && new Date(u.expires_at).getTime() < now) continue;
+    if (u.starts_at && new Date(u.starts_at).getTime() > now) continue;
+    if (!by.has(ph) || (!by.get(ph) && u.name)) by.set(ph, String(u.name ?? "").trim());
+  }
+  const ok: string[] = [], tpl: string[] = [], bad: string[] = [];
+  const nt = await noticeTpl();
+  for (const [ph, nm] of by) {
+    const first = nm.split(/\s+/)[0] || "";
+    const lbl = `${nm || "ללא שם"} (0${ph.replace(/^972/, "")})`;
+    try {
+      const r = await reach(ph, BC_TEXT(first), nt, await noticeVars(BC_TEXT(first)));
+      if (r === "free") ok.push(lbl); else if (r === "tpl") tpl.push(lbl); else bad.push(lbl);
+    } catch (e) { bad.push(lbl + " — " + String((e as Error).message ?? e).slice(0, 60)); }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  await cfgSet(BC_ID, "done " + new Date().toISOString() + ` ok=${ok.length} tpl=${tpl.length} bad=${bad.length}`);
+  await send(SUPER[0], `📣 הודעת העדכון נשלחה ל-${ok.length + tpl.length} מתוך ${by.size} מורשים:\n${ok.length ? `\n✅ הודעה מלאה (${ok.length}):\n• ${ok.join("\n• ")}` : ""}${tpl.length ? `\n\n📋 בתבנית — לא כתבו לבוט ב-24 שעות (${tpl.length}):\n• ${tpl.join("\n• ")}` : ""}${bad.length ? `\n\n❌ לא נשלח (${bad.length}):\n• ${bad.join("\n• ")}` : ""}\n\nסטטוס מסירה לכל אחד — בממשק, בלשונית שיחות.`).catch(() => {});
+}
 async function runCrmScheduled() {
   if (!(await crmKey())) return 0;
   /* תקועים ב-sending יותר מ-10 דקות → חוזרים ל-pending */
@@ -5421,6 +5462,7 @@ Deno.serve(async (req) => {
     await runCrmScheduled().catch((e) => console.error("crmsched", e));   /* 3.107 */
     await runMonitor().catch((e) => console.error("monitor", e));   /* 3.110 */
     await runShots().catch((e) => console.error("shots", e));   /* 3.116 */
+    await runBroadcast().catch((e) => console.error("bcast", e));   /* 3.127 */
     if (new Date().getMinutes() % 5 === 0) await runTutSeed().catch((e) => console.error("tutseed", e));
     if (new Date().getMinutes() % 20 === 0) await runTplWatch().catch((e) => console.error("tplwatch", e));
     if (ilNow().getMinutes() < 10) await balanceWatch().catch((e) => console.error("balwatch", e));
