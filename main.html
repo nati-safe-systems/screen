@@ -2735,7 +2735,7 @@ function nsfTR(h){
    '.nsf-tr b{font-weight:800;font-variant-numeric:tabular-nums}'+
    '.nsf-tr i{font-style:normal;font-size:.8em;opacity:.8}';
   (document.head||document.documentElement).appendChild(st); })();
-/* 4.90: "זרקור" — מודעה חדשה או שעודכנה (מהבוט או מהממשק) מוצגת ראשונה ונעצרת 30 שניות,
+/* 4.90: "זרקור" — מודעה חדשה או שעודכנה (מהבוט או מהממשק) מוצגת ראשונה ונעצרת 20 שניות (תיאום עם צילום הבוט),
    ואז הסבב חוזר כרגיל. "חדש" = שונה ממה שהמסך כבר ראה (לא בעלייה הראשונה של המסך). */
 function nsfAnnH(a){ var t=[a.title||"",a.body||"",a.image_url||""].join("\u0001"), h=0;
   for(var i=0;i<t.length;i++){ h=((h<<5)-h+t.charCodeAt(i))|0; } return (a.id!=null?a.id:"")+":"+h; }
@@ -2746,8 +2746,8 @@ function nsfSpotCheck(list){
   (list||[]).forEach(function(a,i){ var k=nsfAnnH(a); now[k]=1;
     if(prev && !prev[k]){ var t=Date.parse(a.updated_at||a.created_at||"")||i; if(t>=freshT){ freshT=t; fresh=k; } } });
   window.__nsfAnnSeen=now;
-  if(fresh){ NSF_SPOT={key:fresh,until:Date.now()+30000};
-    setTimeout(function(){ try{ drawAnn(); }catch(e){} }, 30300); }
+  if(fresh){ NSF_SPOT={key:fresh,until:Date.now()+20000};
+    setTimeout(function(){ try{ drawAnn(); }catch(e){} }, 20300); }
 }
 var ANNPG={i:0,t:null,n:0};
 function drawAnn(){

@@ -4094,7 +4094,7 @@ function pollMsg() {
     curData=s;
     if(newKey!==window._curAdKey){
       var _first=!window._curAdKey;
-      if(!_first) window.__nsfSpotUntil=Date.now()+30000;   /* 12.52: זרקור — הודעה חדשה נעצרת 30 שניות בראש המסגרת */
+      if(!_first) window.__nsfSpotUntil=Date.now()+20000;   /* 12.52: זרקור — הודעה חדשה נעצרת 20 שניות בראש המסגרת */
       msgShown=false;
       showMessage(s);
       msgShown=true;
