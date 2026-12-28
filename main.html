@@ -2701,6 +2701,7 @@ function load(){
       if(_lk===window.__nsfLdK && !window.__nsfDcChg) return;
       window.__nsfLdK=_lk; window.__nsfDcChg=false;
       SITE=r[0][0]; ROOMS=r[1]||[]; MINS=r[2]||[]; ANN=r[3]||[];
+      try{ nsfSpotCheck(ANN); }catch(e){}
       var _sn=document.getElementById("siteName"); if(_sn) _sn.textContent=SITE?SITE.name:"";
       try{ NatiAlerts.init({supa:SB,key:SK,areas:(SITE&&SITE.alert_areas)||[],seconds:(SITE&&SITE.alert_seconds)||60,
         /* רק התראות באזור בית הכנסת — לפי קו הרוחב/אורך של האתר */
@@ -2734,6 +2735,20 @@ function nsfTR(h){
    '.nsf-tr b{font-weight:800;font-variant-numeric:tabular-nums}'+
    '.nsf-tr i{font-style:normal;font-size:.8em;opacity:.8}';
   (document.head||document.documentElement).appendChild(st); })();
+/* 4.90: "זרקור" — מודעה חדשה או שעודכנה (מהבוט או מהממשק) מוצגת ראשונה ונעצרת 30 שניות,
+   ואז הסבב חוזר כרגיל. "חדש" = שונה ממה שהמסך כבר ראה (לא בעלייה הראשונה של המסך). */
+function nsfAnnH(a){ var t=[a.title||"",a.body||"",a.image_url||""].join("\u0001"), h=0;
+  for(var i=0;i<t.length;i++){ h=((h<<5)-h+t.charCodeAt(i))|0; } return (a.id!=null?a.id:"")+":"+h; }
+window.NSF_SPOT={key:"",until:0};
+function nsfSpotOn(){ return window.NSF_SPOT && NSF_SPOT.key && Date.now()<NSF_SPOT.until; }
+function nsfSpotCheck(list){
+  var prev=window.__nsfAnnSeen, now={}, fresh=null, freshT=-1;
+  (list||[]).forEach(function(a,i){ var k=nsfAnnH(a); now[k]=1;
+    if(prev && !prev[k]){ var t=Date.parse(a.updated_at||a.created_at||"")||i; if(t>=freshT){ freshT=t; fresh=k; } } });
+  window.__nsfAnnSeen=now;
+  if(fresh){ NSF_SPOT={key:fresh,until:Date.now()+30000};
+    setTimeout(function(){ try{ drawAnn(); }catch(e){} }, 30300); }
+}
 var ANNPG={i:0,t:null,n:0};
 function drawAnn(){
   var e=document.getElementById("ann");
@@ -2741,8 +2756,10 @@ function drawAnn(){
   /* עמודה בטבלת sites (אם נוספה) קודמת לקובץ ההגדרות */
   var C=window.SITECFG||{}, hasCol=SITE&&SITE.ann_per_page!=null;
   var per=hasCol?(+SITE.ann_per_page||0):(+C.ann_per_page||0), psec=Math.max(5,+(hasCol&&SITE.ann_page_sec?SITE.ann_page_sec:C.ann_page_sec)||15);
+  var _sp=nsfSpotOn()?NSF_SPOT.key:"", _spF=-1, _spT=false;
+  if(_sp){ files.forEach(function(a,i){ if(nsfAnnH(a)===_sp) _spF=i; }); ANN.forEach(function(a){ if(!a.image_url && nsfAnnH(a)===_sp) _spT=true; }); }
   if(per>0 && files.length>per){
-    var pages=Math.ceil(files.length/per); if(ANNPG.i>=pages) ANNPG.i=0;
+    var pages=Math.ceil(files.length/per); if(_spF>-1) ANNPG.i=Math.floor(_spF/per); if(ANNPG.i>=pages) ANNPG.i=0;
     files=files.slice(ANNPG.i*per, ANNPG.i*per+per);
     if(!ANNPG.t || ANNPG.n!==psec){ clearInterval(ANNPG.t); ANNPG.n=psec; ANNPG.t=setInterval(function(){ ANNPG.i++; drawAnn(); }, psec*1000); }
   } else if(ANNPG.t){ clearInterval(ANNPG.t); ANNPG.t=null; ANNPG.i=0; }
@@ -2758,7 +2775,9 @@ function drawAnn(){
   if(t.__h!==th){ t.__h=th; t.innerHTML=th; }
   if(window.NatiFiles){
     NatiFiles.render(f, files.map(function(a){ return normImg(a.image_url); }), {max:8});
-    if(files.length && texts.length) NatiFiles.alternate("ann", f, t, 20);
+    if(_spF>-1 && texts.length) NatiFiles.single("ann", f, t);        /* 4.90: זרקור על קובץ */
+    else if(_spT && files.length) NatiFiles.single("ann", t, f);      /* 4.90: זרקור על הודעת טקסט */
+    else if(files.length && texts.length) NatiFiles.alternate("ann", f, t, 20);
     else if(files.length) NatiFiles.single("ann", f, t);
     else NatiFiles.single("ann", t, f);
   }
@@ -3639,8 +3658,8 @@ setInterval(mkNextMinyan, 20000);
     nn.forEach(function(n){ if(n.big && n.glow) a.push({b:n.k,h:n.h,t:n.t,g:1,sm:n.sm}); });
     nn.forEach(function(n){ if(n.big && !n.glow) a.push({b:n.k,h:n.h,t:n.t,sm:n.sm}); });
     (ANN||[]).forEach(function(x){
-      if(x.image_url) a.push({b:"הודעות",img:normImg(x.image_url)});
-      else a.push({b:"הודעות",h:x.title||"",t:x.body||""});
+      if(x.image_url) a.push({b:"הודעות",img:normImg(x.image_url),sk:nsfAnnH(x)});
+      else a.push({b:"הודעות",h:x.title||"",t:x.body||"",sk:nsfAnnH(x)});
     });
     SPONS.forEach(function(s){
       if(s.image_url) a.push({b:s.category||"פרנס היום",img:normImg(s.image_url)});
@@ -3657,6 +3676,7 @@ setInterval(mkNextMinyan, 20000);
       set("rl-ann",'<div class="h">ברוכים הבאים</div><div class="b">'+E(SITE?SITE.name:"")+'</div>');
       set("rl-dots",""); return;
     }
+    if(nsfSpotOn()){ for(var _q=0;_q<a.length;_q++){ if(a[_q].sk===NSF_SPOT.key){ slideI=_q; slideAt=Date.now(); break; } } }   /* 4.90: זרקור */
     var dur=(a[slideI] && a[slideI].img)?15000:12000;
     if(a.length>1 && Date.now()-slideAt>dur){ slideI=(slideI+1)%a.length; slideAt=Date.now(); }
     if(slideI>=a.length) slideI=0;
@@ -5070,7 +5090,7 @@ function hc_mevMolad(info){
   function slidesCom(){
     var a=[];
     for(var yi=0;yi<YHW.length;yi+=5) a.push({b:"לעילוי נשמת",yahr:YHW.slice(yi,yi+5)});
-    (ANN||[]).forEach(function(x){ if(x.image_url) a.push({b:"לוח מודעות",img:normImg(x.image_url)}); else a.push({b:"לוח מודעות",h:x.title||"",t:x.body||""}); });
+    (ANN||[]).forEach(function(x){ if(x.image_url) a.push({b:"לוח מודעות",img:normImg(x.image_url),sk:nsfAnnH(x)}); else a.push({b:"לוח מודעות",h:x.title||"",t:x.body||"",sk:nsfAnnH(x)}); });
     SPONS.forEach(function(s){ if(s.image_url) a.push({b:s.category||"פרנס היום",img:normImg(s.image_url)}); else a.push({b:"פרנס היום",k:s.category||"",h:s.name||"",t:s.dedication||""}); });
     return a;
   }
@@ -5084,6 +5104,7 @@ function hc_mevMolad(info){
     var key=a.map(function(s){ return (s.b||"")+"|"+(s.img||""); }).join("~");
     if(key!==st.key){ st.key=key; st.i=0; st.at=Date.now(); }
     if(!a.length) return false;
+    if(nsfSpotOn()){ for(var _q=0;_q<a.length;_q++){ if(a[_q].sk===NSF_SPOT.key){ st.i=_q; st.at=Date.now(); break; } } }   /* 4.90: זרקור */
     var dur=(a[st.i]&&a[st.i].img)?15000:12000;
     if(a.length>1 && Date.now()-st.at>dur){ st.i=(st.i+1)%a.length; st.at=Date.now(); }
     if(st.i>=a.length) st.i=0;
@@ -5275,7 +5296,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.89 · 28.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.90 · 28.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים

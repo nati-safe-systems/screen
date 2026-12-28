@@ -4060,8 +4060,20 @@ if(mtype==="scrollpdf") {
       st.id=styleId;
       st.textContent="@keyframes mqRoll{0%{transform:translateY("+wH+"px);}100%{transform:translateY(-"+mH+"px);}}";
       document.head.appendChild(st);
-      mqMover.style.transform="translateY("+wH+"px)";
-      mqMover.style.animation="mqRoll "+dur.toFixed(1)+"s linear infinite";
+      var hold=(window.__nsfSpotUntil||0)-Date.now();
+      if(hold>500){
+        /* 12.52: זרקור — הטקסט נעצר בראש המסגרת, ואז ממשיך לגלול מאותה נקודה בדיוק (בלי קפיצה) */
+        mqMover.style.animation="none"; mqMover.style.transform="translateY(0px)";
+        var myKey=window._curAdKey;
+        setTimeout(function(){
+          if(window._curAdKey!==myKey || !mqMover.isConnected) return;
+          var off=(wH/(wH+mH))*dur;
+          mqMover.style.animation="mqRoll "+dur.toFixed(1)+"s linear -"+off.toFixed(2)+"s infinite";
+        }, hold);
+      } else {
+        mqMover.style.transform="translateY("+wH+"px)";
+        mqMover.style.animation="mqRoll "+dur.toFixed(1)+"s linear infinite";
+      }
     });
   }
 }
@@ -4082,6 +4094,7 @@ function pollMsg() {
     curData=s;
     if(newKey!==window._curAdKey){
       var _first=!window._curAdKey;
+      if(!_first) window.__nsfSpotUntil=Date.now()+30000;   /* 12.52: זרקור — הודעה חדשה נעצרת 30 שניות בראש המסגרת */
       msgShown=false;
       showMessage(s);
       msgShown=true;
@@ -5674,7 +5687,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.51 · 28.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.52 · 28.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו
