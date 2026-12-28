@@ -11,7 +11,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      # GitHub מגביל לפעמים את בדיקת הגרסה (rate limit) — עד 3 ניסיונות עם המתנה
+      - id: cli1
+        uses: supabase/setup-cli@v1
+        continue-on-error: true
+        with:
+          version: latest
+      - if: steps.cli1.outcome == 'failure'
+        run: sleep 40
+      - id: cli2
+        if: steps.cli1.outcome == 'failure'
+        uses: supabase/setup-cli@v1
+        continue-on-error: true
+        with:
+          version: latest
+      - if: steps.cli1.outcome == 'failure' && steps.cli2.outcome == 'failure'
+        run: sleep 90
+      - if: steps.cli1.outcome == 'failure' && steps.cli2.outcome == 'failure'
+        uses: supabase/setup-cli@v1
         with:
           version: latest
       - name: Deploy nsf-tts
