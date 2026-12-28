@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.128 · 28.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.129 · 28.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.129: תבנית "מסמך מצורף" (twilio/media) — PDF/תמונה נשלחים מיד גם ללקוח שלא כתב ב-24 שעות (notify, crm_send, תזמונים)
 //   • 3.128: צילום אוטומטי אחרי שינוי בכל סוגי המסכים (קפה/מקווה/פרנסים/דלת עברו ל-10ש' + זרקור)
 //   • 3.127: הודעת עדכון חד-פעמית לכל מורשי המסכים (bc_20261228) + דוח לנתי
 //   • 3.126: הערה בצילום אחרי שינוי פרנסים/לעילוי נשמה (אין להם זרקור במסך)
@@ -237,7 +238,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.128", VER_DATE = "28.12.26";
+const VER = "3.129", VER_DATE = "28.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -1670,6 +1671,11 @@ async function notify(o: Any, who: Any, file?: Any) {
   try { return await notifyInner(o, p, nm, text, file); } finally { WATCH = null; }
 }
 async function notifyInner(o: Any, p: string, nm: string, text: string, file?: Any) {
+  /* 3.129: קובץ למי שלא כתב ב-24 שעות — ישר בתבנית "מסמך מצורף" */
+  if (file?.url && (o.use_file === true || /מצורף|קובץ|תמונה|pdf|מסמך/i.test(String(o.text ?? ""))) && !(await inWindow(p))) {
+    TPL_LAST = "";
+    if (await sendDocTpl(p, String(o.name ?? "").split(/\s+/)[0] || nm, String(o.text ?? ""), file.url)) { await logMsg(null, p, null, "out", TPL_LAST || String(o.text ?? "")); return `📨 ההודעה *והקובץ* נשלחו ל${nm}.`; }
+  }
   const how = await reach(p, text, await noticeTpl(), await noticeVars(String(o.text)));
   /* 3.81: שליחת הקובץ עצמו (קודם נשלח רק הטקסט "מצורף הקובץ" — בלי הקובץ) */
   const wantFile = file?.url && (o.use_file === true || /מצורף|קובץ|תמונה|pdf|מסמך/i.test(String(o.text ?? "")));
@@ -3727,9 +3733,41 @@ async function createCallTpl2() {
   const aj = await a.json().catch(() => ({})); if (!a.ok) throw new Error("שליחה לאישור נכשלה: " + clip(JSON.stringify(aj), 200));
   await cfgSet("tpl_call2", j.sid); await cfgSet("tpl_call2_v", CALL_TPL_V); await cfgSet("tpl_call2_st", ""); return j.sid;
 }
+/* 3.129: תבנית "מסמך מצורף" (twilio/media) — שליחת PDF/תמונה גם למי שלא כתב לבוט ב-24 שעות, בלי לחכות שיענה.
+   הקובץ חייב להיות בדלי screen-media של הבוט (וואטסאפ דורש כתובת קבועה בתבנית) — קבצים ממקום אחר מועתקים לשם. */
+const DOC_PREFIX = `${SB_URL}/storage/v1/object/public/screen-media/`;
+function miniPdf(): Uint8Array {
+  const body = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 52>>stream\nBT /F1 18 Tf 40 100 Td (Nati Safe - Document) Tj ET\nendstream\nendobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF";
+  return new TextEncoder().encode(body);
+}
+async function createDocTpl() {
+  await fetch(`${SB_URL}/storage/v1/object/screen-media/wa/sample/nati-safe-doc.pdf`, { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/pdf", "x-upsert": "true" }, body: miniPdf() as unknown as BodyInit }).catch(() => null);
+  const body = "שלום {{1}} 👋\nמצורף מסמך מ*נתי Safe מערכות*:\n{{2}}\n\nלשאלות או לאישור — אפשר להשיב כאן בצ'אט.";
+  const nm = "nsf_doc_" + Date.now().toString(36);
+  const r = await fetch("https://content.twilio.com/v1/Content", { method: "POST", headers: { Authorization: TW_AUTH, "Content-Type": "application/json" },
+    body: JSON.stringify({ friendly_name: nm, language: "he", variables: { "1": "דוד", "2": "הצעת המחיר שביקשת", "3": "wa/sample/nati-safe-doc.pdf" }, types: { "twilio/media": { body, media: [DOC_PREFIX + "{{3}}"] } } }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok || !j?.sid) throw new Error("יצירת תבנית מסמך נכשלה: " + clip(JSON.stringify(j), 200));
+  const a = await fetch(`https://content.twilio.com/v1/Content/${j.sid}/ApprovalRequests/whatsapp`, { method: "POST", headers: { Authorization: TW_AUTH, "Content-Type": "application/json" }, body: JSON.stringify({ name: nm, category: "UTILITY" }) });
+  const aj = await a.json().catch(() => ({})); if (!a.ok) throw new Error("שליחת תבנית מסמך לאישור נכשלה: " + clip(JSON.stringify(aj), 200));
+  await cfgSet("tpl_doc", j.sid); await cfgSet("tpl_doc_st", ""); return j.sid;
+}
+/* שליחת קובץ בתבנית. מחזיר true אם נשלח */
+async function sendDocTpl(to: string, name: string, text: string, fileUrl: string): Promise<boolean> {
+  const sid = await tplApproved("tpl_doc"); if (!sid || !fileUrl) return false;
+  let url = fileUrl;
+  if (!url.startsWith(DOC_PREFIX)) {
+    const r = await fetch(url).catch(() => null); if (!r?.ok) return false;
+    const mime = String(r.headers.get("content-type") ?? "application/pdf").split(";")[0];
+    url = await upload("doc", new Uint8Array(await r.arrayBuffer()), /pdf|image/.test(mime) ? mime : "application/pdf");
+  }
+  const path = url.slice(DOC_PREFIX.length).split("?")[0];
+  const t = clip(String(text || "המסמך").replace(/\s*\n\s*/g, " · ").trim(), 900) || "המסמך";
+  return await sendTpl(to, sid, { "1": clip(name || "לקוח יקר", 60), "2": t, "3": path });
+}
 async function runTplWatch() {
+  if (!(await cfgStr("tpl_doc", "")).trim()) await createDocTpl().catch((e) => console.error("tpl_doc", e));
   if (!(await cfgStr("tpl_call2", "")).trim() || (await cfgStr("tpl_call2_v", "")).trim() !== CALL_TPL_V) await createCallTpl2().catch((e) => console.error("tpl_call2", e));
-  const NM: Record<string, string> = { tpl_call2: "הודעה למי שמתקשר (עברית + English)", tpl_call: "הודעה למי שמתקשר", tpl_quote: "הצעת מחיר מוכנה", tpl_notice: "הודעה כללית" };
+  const NM: Record<string, string> = { tpl_doc: "מסמך מצורף (PDF/תמונה ללקוח שלא כתב לבוט)", tpl_call2: "הודעה למי שמתקשר (עברית + English)", tpl_call: "הודעה למי שמתקשר", tpl_quote: "הצעת מחיר מוכנה", tpl_notice: "הודעה כללית" };
   for (const k of Object.keys(NM)) {
     const sid = (await cfgStr(k, "")).trim(); if (!sid) continue;
     const r = await fetch(`https://content.twilio.com/v1/Content/${sid}/ApprovalRequests`, { headers: { Authorization: TW_AUTH } }).catch(() => null);
@@ -3844,6 +3882,7 @@ async function ssWhatsapp(it: Any): Promise<string> {
       if (fileUrl) await sendMedia(to, fileUrl, "📄 " + cap).catch(() => {});
       return "free";
     }
+    if (fileUrl && (await sendDocTpl(to, nm.split(/\s+/)[0], text, fileUrl))) { await logMsg(null, to, null, "out", TPL_LAST || text); return "tpl"; }   /* 3.129 */
     let ok = false;
     const qt = it.kind === "quote" && it.ref_id ? await tplApproved("tpl_quote") : "";
     if (qt) ok = await sendTpl(to, qt, { "1": nm || "לקוח יקר", "2": `${CRM_APP}/?sign=${it.ref_id}` });
@@ -5425,9 +5464,10 @@ Deno.serve(async (req) => {
       } else {
         const nm = String(b.name ?? "").trim();
         const qt = b.quote_id ? await tplApproved("tpl_quote") : "";
-        if (qt && (await sendTpl(to, qt, { "1": nm || "לקוח יקר", "2": `${CRM_APP}/?sign=${b.quote_id}` }))) mode = "tpl";
+        if (fileUrl && (await sendDocTpl(to, nm.split(/\s+/)[0], text || cap, fileUrl))) { mode = "tpl"; await logMsg(null, to, null, "out", TPL_LAST || text || cap); }   /* 3.129 */
+        else if (qt && (await sendTpl(to, qt, { "1": nm || "לקוח יקר", "2": `${CRM_APP}/?sign=${b.quote_id}` }))) mode = "tpl";
         else { const nt = await noticeTpl(); if (nt && (await sendTpl(to, nt, await noticeVars(text || cap)))) mode = "tpl"; }
-        if (mode) { await logMsg(null, to, null, "out", TPL_LAST || text || cap); if (fileUrl) await cfgSet("pendoc_" + to, JSON.stringify({ url: fileUrl, cap, at: Date.now() })); }
+        if (mode && !TPL_LAST.includes("מצורף מסמך")) { await logMsg(null, to, null, "out", TPL_LAST || text || cap); if (fileUrl) await cfgSet("pendoc_" + to, JSON.stringify({ url: fileUrl, cap, at: Date.now() })); }
       }
       } finally { WATCH = null; CAPD = SID_CAP ?? []; SID_CAP = null; }
       const capd = CAPD;
