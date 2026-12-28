@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.123 · 28.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.124 · 28.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.124: רשימת מסכים לצילום בלי כפילויות (וואטסאפ דחה אותה); תשובה בשם מסך אחרי "איזה מסך לצלם?" הולכת לצילום
 //   • 3.123: צילום מסך מ-/local/focsign/screen_<מספר>.jpg שהסקריפט focsign_shot שומר (בדיקת טריות לפני/אחרי)
 //   • 3.122: "בדיקת צילום מסך [מספר]" מפעילה את הסקריפט ומראה מה השתנה ב-HA ואילו קבצי צילום קיימים
 //   • 3.121: נתי שולח הודעה/קובץ ללקוח לפי שם — המספר נשלף מה-CRM (notify בלי phone)
@@ -232,7 +233,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.123", VER_DATE = "28.12.26";
+const VER = "3.124", VER_DATE = "28.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -1090,6 +1091,13 @@ async function haRun(o: Any, who: Any, phone: string): Promise<string> {
     await cfgSet("wa_sched", JSON.stringify(l.filter((y: Any) => y.id !== x.id))); return `🗑️ בוטל התזמון: ${x.label}`;
   }
   if (Number(o.delay_min) > 0 || String(o.at ?? "").trim()) return await haSchedule(o, who, phone);
+  /* 3.124: הסוכן לא מפעיל את סקריפט הצילום ישירות — עובר למסלול הצילום (שמושך את התמונה ושולח) */
+  if (/focsign_shot/.test(String(o.entity_id ?? "") + String(o.service ?? ""))) {
+    const tid = Number(o.data?.id ?? o.data?.variables?.id); const map = await fsMap();
+    const sid = Object.entries(map).find(([, v]) => Number(v) === tid)?.[0];
+    if (!sid) return "📷 כדי לצלם מסך כתוב: תראה לי את המסך";
+    await shotSend(phone, [sid], false); return "📷 צילום המסך נשלח (אם הצליח).";
+  }
   return await haCall(o);
 }
 function haLabel(o: Any, who: Any) {
@@ -2388,7 +2396,11 @@ async function shotMine(who: Any): Promise<{ id: string; name: string }[]> {
 }
 /* רשימת מסכים לבחירה — רק מסכים שמקושרים לצילום, 9 בעמוד + "עוד מסכים" */
 async function shotAsk(phone: string, mine: { id: string; name: string }[], page: number) {
-  const map = await fsMap(); const L = mine.filter((m) => map[m.id] != null).sort((a, b) => a.name.localeCompare(b.name, "he"));
+  /* 3.124: בלי כפילויות (מסך שמופיע גם דרך בית הכנסת) ובלי שמות זהים — וואטסאפ דוחה רשימה כזאת (שגיאה 63013) */
+  const map = await fsMap(); const seen = new Set<string>(); const names = new Map<string, number>();
+  const L = mine.filter((m) => map[m.id] != null && !seen.has(m.id) && (seen.add(m.id), true)).sort((a, b) => a.name.localeCompare(b.name, "he"))
+    .map((m) => { const n = clip(m.name, 20); const k = (names.get(n) ?? 0) + 1; names.set(n, k); return { ...m, name: k > 1 ? `${n} ${k}` : m.name }; });
+  await cfgSet("shot_ask_" + phone, JSON.stringify({ at: Date.now() })).catch(() => {});
   if (!L.length) { await say(phone, "אין כרגע מסכים שמקושרים לצילום."); return true; }
   const per = 9, pages = Math.ceil(L.length / per); page = Math.max(0, Math.min(pages - 1, page));
   const items = L.slice(page * per, page * per + per).map((m) => ({ id: "shot:" + m.id, title: clip(m.name, 24) }));
@@ -2401,8 +2413,10 @@ async function shotAsk(phone: string, mine: { id: string; name: string }[], page
 async function shotCmd(phone: string, who: Any, text: string, btn: string): Promise<boolean> {
   if (!btn && /^(נסה שוב|תנסה שוב|שוב|עוד פעם|לנסות שוב)[.!]*$/.test(text.trim())) { try { const L = JSON.parse(await cfgStr("shot_last_" + phone, "null")); if (L && Date.now() - L.at < 30 * 6e4) { await say(phone, "📷 מצלם…"); await shotSend(phone, L.ids, false); return true; } } catch { /* */ } }
   if (btn.startsWith("shot:pg:")) { return await shotAsk(phone, await shotMine(who), Number(btn.slice(8)) || 0); }
-  if (btn.startsWith("shot:")) { const id = btn.slice(5); const mine = await shotMine(who); const ids = id === "all" ? mine.map((m) => m.id) : mine.some((m) => m.id === id) ? [id] : []; if (!ids.length) return false; await say(phone, "📷 מצלם…"); await shotSend(phone, ids, false); return true; }
+  if (btn.startsWith("shot:")) { await cfgSet("shot_ask_" + phone, "").catch(() => {}); const id = btn.slice(5); const mine = await shotMine(who); const ids = id === "all" ? mine.map((m) => m.id) : mine.some((m) => m.id === id) ? [id] : []; if (!ids.length) return false; await say(phone, "📷 מצלם…"); await shotSend(phone, ids, false); return true; }
   const mine = await shotMine(who); if (!mine.length) return false;
+  /* 3.124: תשובה בשם מסך אחרי "איזה מסך לצלם?" */
+  try { const A = JSON.parse(await cfgStr("shot_ask_" + phone, "null")); if (A && Date.now() - A.at < 10 * 6e4 && !btn) { const ids0 = anPickScreens(text, mine.map((m) => ({ id: m.id, name: m.name }))); if (ids0.length && Array.from(text).length < 40) { await cfgSet("shot_ask_" + phone, ""); await say(phone, "📷 מצלם…"); await shotSend(phone, [...new Set(ids0)].slice(0, 3), false); return true; } } } catch { /* */ }
   /* 3.119: טריגר רחב — "תצלם את 23", "צילום של תורה מציון 19", "איך נראה המסך" */
   const named = anPickScreens(text, mine.map((m) => ({ id: m.id, name: m.name }))).length > 0 && !/^\d+$/.test(text.trim());
   if (!(/(תראה לי (את )?(ה)?מס(ך|כים)|איך (ה)?מס(ך|כים) נרא|איך נרא(ה|ים) (ה)?מס|תמונה של (ה)?מס(ך|כים)|screenshot)/i.test(text) || (/(צילום|צלם|לצלם|תצלם|צילומים)/.test(text) && (/מס(ך|כים)/.test(text) || named)))) return false;
