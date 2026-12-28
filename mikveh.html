@@ -2751,17 +2751,20 @@ var PR={selichot:"סליחות",shacharit:"שחרית",mussaf:"מוסף",mincha:
 
 function load(){
   var q;
-  if(SITE_ID)        q=Promise.resolve(SITE_ID);
-  else if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=site_id,display_config")
+  /* 28.12.26: שורת המסך נקראת בכל מחזור (כל 10 שניות) — שינויי הגדרות מגיעים בלי טעינה מחדש */
+  if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=site_id,display_config")
                        .then(function(r){
                          if(!r||!r[0])return null;
-                         try{ var dc=r[0].display_config; if(typeof dc==="string") dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; window.NSF_ALERTS_OFF=!!dc.alerts_off; window.NSF_SHOW_HAFT=dc.show_haft||""; try{ NatiFont.apply(dc.font||{}); }catch(_f){} }
+                         var _dk=typeof r[0].display_config==="string"?r[0].display_config:JSON.stringify(r[0].display_config||null);
+          if(_dk!==window.__nsfDcK){ window.__nsfDcK=_dk; window.__nsfDcChg=true;
+          try{ var dc=r[0].display_config; if(typeof dc==="string") dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; window.NSF_ALERTS_OFF=!!dc.alerts_off; window.NSF_SHOW_HAFT=dc.show_haft||""; try{ NatiFont.apply(dc.font||{}); }catch(_f){} }
                               NatiZmSel.setFrom(dc); var _zw0=document.getElementById("zwrap"); if(_zw0) _zw0.__h="";
                               if(dc){ var im=Array.isArray(dc.bg_images)?dc.bg_images:(dc.bg_url?[dc.bg_url]:[]);
-                                      if(im.length) setBg(im, dc.bg_sec); } }catch(e){}
+                                      if(im.length) setBg(im, dc.bg_sec); } }catch(e){} }
                          return r[0].site_id;
                        });
   /* בלי פרמטרים — נטען האתר הראשון. נוח לבדיקה מהטלפון. */
+  else if(SITE_ID) q=Promise.resolve(SITE_ID);
   else               q=sf("sites?select=id&order=name&limit=1")
                        .then(function(r){return (r&&r[0])?r[0].id:null;});
   q.then(function(sid){
@@ -2772,6 +2775,7 @@ function load(){
       sf("rooms?site_id=eq."+sid+"&select=*&active=eq.true&order=sort_order"),
       sf("prayer_times?site_id=eq."+sid+"&select=*&active=eq.true")
     ]).then(function(r){
+      var _lk=JSON.stringify(r); if(_lk===window.__nsfLdK && !window.__nsfDcChg) return; window.__nsfLdK=_lk; window.__nsfDcChg=false;
       SITE=r[0][0]; ROOMS=r[1]||[]; MINS=r[2]||[];
       (function(){
         var d=new Date(), ds=d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());
@@ -3026,7 +3030,7 @@ function tick(){
   drawMinyanim(now,nowMin);
 }
 setInterval(tick,1000);
-setInterval(function(){ ZDAY=""; load(); }, 5*60*1000);   /* רענון נתונים כל 5 דקות */
+setInterval(load,10*1000);   /* 28.12.26: כל 10 שניות; מצייר רק כשמשהו השתנה */
 /* ---- החלת ערכת העיצוב ----
    SITE מגיע אסינכרונית מ-Supabase, ואירוע load עלול להקדים אותו,
    ואז הערכה נקבעת לפני שהנתונים הגיעו. לכן היא נבדקת שוב עד
@@ -3099,7 +3103,7 @@ NatiGuard.check(function(){ load(); tick(); });
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot);
   else boot();
 })();
-</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מקווה · גרסה 3.25 · 23.12.26</div>
+</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מקווה · גרסה 3.26 · 28.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים

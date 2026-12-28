@@ -2749,6 +2749,15 @@ function nsfSpotCheck(list){
   if(fresh){ NSF_SPOT={key:fresh,until:Date.now()+20000};
     setTimeout(function(){ try{ drawAnn(); }catch(e){} }, 20300); }
 }
+/* 4.91: זרקור גם לפרנסים (היכל / ספינקא) */
+function nsfItemH(a){ var t=[a.name||"",a.category||"",a.dedication||"",a.image_url||""].join("\u0001"), h=0;
+  for(var i=0;i<t.length;i++){ h=((h<<5)-h+t.charCodeAt(i))|0; } return "sp"+(a.id!=null?a.id:"")+":"+h; }
+function nsfSpotSp(list){
+  var prev=window.__nsfSpSeen, now={}, fresh=null, freshT=-1;
+  (list||[]).forEach(function(a,i){ var k=nsfItemH(a); now[k]=1;
+    if(prev && !prev[k]){ var t=Date.parse(a.updated_at||a.created_at||"")||i; if(t>=freshT){ freshT=t; fresh=k; } } });
+  window.__nsfSpSeen=now; if(fresh) NSF_SPOT={key:fresh,until:Date.now()+20000};
+}
 var ANNPG={i:0,t:null,n:0};
 function drawAnn(){
   var e=document.getElementById("ann");
@@ -3640,7 +3649,7 @@ setInterval(mkNextMinyan, 20000);
 
   /* ---- הודעות ופרנסים, מתחלפים ---- */
   function loadSpons(){
-    if(!SITE || Date.now()-spAt<60*1000) return; spAt=Date.now();
+    if(!SITE || Date.now()-spAt<10*1000) return; spAt=Date.now();   /* 4.91: כל 10 שניות */
     var t=new Date(), iso=t.getFullYear()+"-"+p2(t.getMonth()+1)+"-"+p2(t.getDate());
     sf("sponsors?site_id=eq."+SITE.id+"&select=*&active=eq.true&order=priority").then(function(r){
       SPONS=(r||[]).filter(function(s){
@@ -3648,7 +3657,7 @@ setInterval(mkNextMinyan, 20000);
         if(s.date_from && iso<s.date_from) return false;
         if(s.date_to && iso>s.date_to) return false;
         return true;
-      });
+      }); try{ nsfSpotSp(SPONS); }catch(e){}
     }).catch(function(){});
   }
   function slides(){
@@ -3662,8 +3671,8 @@ setInterval(mkNextMinyan, 20000);
       else a.push({b:"הודעות",h:x.title||"",t:x.body||"",sk:nsfAnnH(x)});
     });
     SPONS.forEach(function(s){
-      if(s.image_url) a.push({b:s.category||"פרנס היום",img:normImg(s.image_url)});
-      else a.push({b:"פרנס היום",k:s.category||"",h:s.name||"",t:s.dedication||""});
+      if(s.image_url) a.push({b:s.category||"פרנס היום",img:normImg(s.image_url),sk:nsfItemH(s)});
+      else a.push({b:"פרנס היום",k:s.category||"",h:s.name||"",t:s.dedication||"",sk:nsfItemH(s)});
     });
     return a;
   }
@@ -5069,7 +5078,7 @@ function hc_mevMolad(info){
   function yWhen(x){ if(x.i===0) return "היום"; if(x.i===1) return "מחר"; return "יום "+NatiHebDate.DOW[x.d.getDay()]; }
   /* ---- הודעות ופרנסים ---- */
   function loadSpons(){
-    if(!SITE || Date.now()-spAt<60*1000) return; spAt=Date.now();
+    if(!SITE || Date.now()-spAt<10*1000) return; spAt=Date.now();   /* 4.91: כל 10 שניות */
     var t=new Date(), iso=t.getFullYear()+"-"+p2(t.getMonth()+1)+"-"+p2(t.getDate());
     sf("sponsors?site_id=eq."+SITE.id+"&select=*&active=eq.true&order=priority").then(function(r){
       SPONS=(r||[]).filter(function(s){
@@ -5077,7 +5086,7 @@ function hc_mevMolad(info){
         if(s.date_from && iso<s.date_from) return false;
         if(s.date_to && iso>s.date_to) return false;
         return true;
-      });
+      }); try{ nsfSpotSp(SPONS); }catch(e){}
     }).catch(function(){});
   }
   /* 4.33: שני לוחות נפרדים — הלוח היומי (אוטומטי) והלוח של הקהילה (הודעות, אזכרות, פרנסים) */
@@ -5091,7 +5100,7 @@ function hc_mevMolad(info){
     var a=[];
     for(var yi=0;yi<YHW.length;yi+=5) a.push({b:"לעילוי נשמת",yahr:YHW.slice(yi,yi+5)});
     (ANN||[]).forEach(function(x){ if(x.image_url) a.push({b:"לוח מודעות",img:normImg(x.image_url),sk:nsfAnnH(x)}); else a.push({b:"לוח מודעות",h:x.title||"",t:x.body||"",sk:nsfAnnH(x)}); });
-    SPONS.forEach(function(s){ if(s.image_url) a.push({b:s.category||"פרנס היום",img:normImg(s.image_url)}); else a.push({b:"פרנס היום",k:s.category||"",h:s.name||"",t:s.dedication||""}); });
+    SPONS.forEach(function(s){ if(s.image_url) a.push({b:s.category||"פרנס היום",img:normImg(s.image_url),sk:nsfItemH(s)}); else a.push({b:"פרנס היום",k:s.category||"",h:s.name||"",t:s.dedication||"",sk:nsfItemH(s)}); });
     return a;
   }
   function slides(){ return slidesAuto().concat(slidesCom()); }
@@ -5296,7 +5305,7 @@ function hc_mevMolad(info){
   window.NatiHeichal={start:start,stop:stop,render:render,STYLES:STYLES,COLORS:COLORS,VERSION:"1.1"};
 })();
 </script>
-<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.90 · 28.12.26</div>
+<div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך ראשי · גרסה 4.91 · 28.12.26</div>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
 <style id="nsf-wm-css">
 /* הלוגו ברקע כל לוח ממוסגר. סימן המים הישן (.mk-mark) נמחק בחלק מהמסכים

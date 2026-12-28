@@ -2509,18 +2509,21 @@ var PR={selichot:"סליחות",shacharit:"שחרית",mussaf:"מוסף",mincha:
 
 function load(){
   var q;
-  if(ROOM_ID) q=Promise.resolve({room_id:ROOM_ID,view:VIEW});
-  else if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=room_id,minyan_view,display_config")
+  /* 28.12.26: שורת המסך נקראת בכל מחזור (כל 10 שניות) — שינויי הגדרות מגיעים בלי טעינה מחדש */
+  if(SCREEN_ID) q=sf("screens?screen_id=eq."+encodeURIComponent(SCREEN_ID)+"&select=room_id,minyan_view,display_config")
         .then(function(r){
           if(!r||!r[0])return null;
+          var _dk=typeof r[0].display_config==="string"?r[0].display_config:JSON.stringify(r[0].display_config||null);
+          if(_dk!==window.__nsfDcK){ window.__nsfDcK=_dk; window.__nsfDcChg=true;
           try{ var dc=r[0].display_config; if(typeof dc==="string") dc=JSON.parse(dc); if(dc){ window.NSF_ALERT_SEC=(dc.alert_custom && +dc.alert_seconds>=5) ? +dc.alert_seconds : 10; window.NSF_ALERTS_OFF=!!dc.alerts_off; try{ NatiFont.apply(dc.font||{}); }catch(_f){} }
                if(dc){ var imgs=Array.isArray(dc.bg_images)?dc.bg_images:(dc.bg_url?[dc.bg_url]:[]);
                        if(imgs.length) setBg(imgs, dc.bg_sec);
                        if(dc.rotate && dc.rotate.slides && dc.rotate.slides.length)
                          setTimeout(function(){ try{ NatiRotate.start(dc.rotate); }catch(e){} },3000);
-               } }catch(e){}
+               } }catch(e){} }
           return {room_id:r[0].room_id,view:VIEW||r[0].minyan_view};
         });
+  else if(ROOM_ID) q=Promise.resolve({room_id:ROOM_ID,view:VIEW});
   else q=sf("rooms?kind=eq.shul&select=id&order=sort_order&limit=1")
         .then(function(r){return r&&r[0]?{room_id:r[0].id,view:VIEW}:null;});
 
@@ -2536,7 +2539,8 @@ function load(){
         /* כולל מניינים שהוגדרו "כל החדרים" (room_id ריק) */
         sf("prayer_times?site_id=eq."+ROOM.site_id+"&select=*&active=eq.true"+
            "&or=(room_id.eq."+ROOM_ID+",room_id.is.null)")
-      ]).then(function(r2){SITE=r2[0][0];MINS=r2[1]||[];ZDAY="";tick();});
+      ]).then(function(r2){ var _lk=JSON.stringify([r,r2]); if(_lk===window.__nsfLdK && !window.__nsfDcChg) return; window.__nsfLdK=_lk; window.__nsfDcChg=false;
+        SITE=r2[0][0];MINS=r2[1]||[];ZDAY="";tick();});
     });
   }).catch(function(e){console.error(e);});
 }
@@ -2725,7 +2729,7 @@ function tick(){
   render(now,nowMin);
 }
 setInterval(tick,1000);
-setInterval(function(){ZDAY="";load();},5*60*1000);
+setInterval(load,10*1000);   /* 28.12.26: כל 10 שניות; מצייר רק כשמשהו השתנה */
 /* 4.0: רק התראות באזור בית הכנסת — לפי קו הרוחב/אורך של האתר (קודם: כל הארץ) */
 try{ NatiAlerts.init({supa:SB,key:SK,areas:function(){ return (typeof SITE!=='undefined'&&SITE&&SITE.alert_areas)||[]; },
   loc:function(){ return (typeof SITE!=='undefined')?SITE:null; }, radius:function(){ return (typeof SITE!=='undefined'&&SITE&&+SITE.alert_radius)||5; }}); }catch(e){}
@@ -2801,7 +2805,7 @@ NatiGuard.check(function(){ load(); tick(); });
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot);
   else boot();
 })();
-</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך כניסה · גרסה 3.27 · 23.12.26</div>
+</script><div id="nsf-ver" style="position:fixed;left:8px;bottom:34px;z-index:2147482001;">נתי SAFE · מסך כניסה · גרסה 3.28 · 28.12.26</div>
 <!-- "תפילת ___ מתחילה כאן עכשיו" — לחיצת גבאי בשלט / באפליקציה -->
 <script src="room-call.js?v=2.5-161226"></script>
 <!-- ===== נתי SAFE · סימן מים מוזהב + רענון נתונים חכם (משותף לכל מסכי בית הכנסת) ===== -->
