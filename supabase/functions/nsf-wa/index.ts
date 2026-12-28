@@ -2268,6 +2268,7 @@ async function fsShotSetup(): Promise<{ script: string; ents: string[]; why: str
   } catch (e) { why = "HA לא עונה: " + String((e as Error).message ?? e); }
   return { script: script ? script.replace(/^script\./, "") : "", ents, why };
 }
+const OLD_SHOT = (globalThis as Any).__oldShot === true;   /* המסלול הישן (תשובת הסקריפט) — כבוי */
 async function fsShot(tid: number): Promise<{ img?: Uint8Array; mime?: string; err?: string }> {
   if (!HA_URL || !HA_TOKEN) return { err: "אין חיבור ל-HA" };
   const S = await fsShotSetup(); if (!S.script && !S.ents.length) return { err: S.why || "לא נמצא מנגנון צילום ב-HA" };
@@ -2296,7 +2297,7 @@ async function fsShot(tid: number): Promise<{ img?: Uint8Array; mime?: string; e
   const cam = S.ents.find((e) => e.startsWith("camera.") && new RegExp(`_${tid}$`).test(e));
   const sig = (b: Uint8Array) => { let h = 0; for (let i = 0; i < b.length; i += 97) h = (h * 31 + b[i]) | 0; return h + ":" + b.length; };
   const before = cam ? await grab(`/api/camera_proxy/${cam}`).catch(() => null) : null;
-  if (S.script && false) {
+  if (S.script && OLD_SHOT) {
     let resp: Any = null;
     let r = await haFetch(`/api/services/script/${S.script}?return_response`, { method: "POST", body: JSON.stringify({ id: tid, terminal_id: tid }) }).catch(() => null);
     if (r && !r.ok) r = await haFetch(`/api/services/script/${S.script}`, { method: "POST", body: JSON.stringify({ id: tid, terminal_id: tid }) }).catch(() => null);
