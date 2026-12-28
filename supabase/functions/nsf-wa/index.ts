@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.124 · 28.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.125 · 28.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.125: צילום אחרי שינוי אחרי 12ש' — מתואם עם "זרקור" התוכן החדש במסך (~20ש')
 //   • 3.124: רשימת מסכים לצילום בלי כפילויות (וואטסאפ דחה אותה); תשובה בשם מסך אחרי "איזה מסך לצלם?" הולכת לצילום
 //   • 3.123: צילום מסך מ-/local/focsign/screen_<מספר>.jpg שהסקריפט focsign_shot שומר (בדיקת טריות לפני/אחרי)
 //   • 3.122: "בדיקת צילום מסך [מספר]" מפעילה את הסקריפט ומראה מה השתנה ב-HA ואילו קבצי צילום קיימים
@@ -233,7 +234,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.124", VER_DATE = "28.12.26";
+const VER = "3.125", VER_DATE = "28.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -2376,8 +2377,9 @@ async function shotEnqueue(phone: string, ids: string[], note = "") {
   const rows = await db(`screens?screen_id=in.(${ids.map(enc).join(",")})&select=screen_id,purpose`).catch(() => []);
   const fast = (rows as Any[]).filter((r) => !r.purpose || ["main", "lobby"].includes(String(r.purpose))).map((r) => String(r.screen_id)).filter((i) => map[i] != null);
   if (!fast.length) return;
-  await say(phone, `✓ עודכן. שולח לך צילום של המסך בעוד כחצי דקה…${note ? "\n" + note : ""}`);
-  await new Promise((r) => setTimeout(r, 22e3));   /* המסך בודק כל 10 שניות + זמן ציור */
+  await say(phone, `✓ עודכן. שולח לך צילום של המסך עוד רגע…${note ? "\n" + note : ""}`);
+  /* 3.125: המסך בודק כל 10ש' ומציג "זרקור" על התוכן החדש ~20ש' → מצלמים אחרי 12ש' (נופל בתוך הזרקור גם במקרה הגרוע) */
+  await new Promise((r) => setTimeout(r, 12e3));
   await shotSend(phone, fast, true).catch((e) => console.error("shot", e));
 }
 async function runShots() {
