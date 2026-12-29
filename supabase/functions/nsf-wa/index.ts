@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.134 · 29.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.135 · 29.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.135: קבצים שהבוט מוסיף מסומנים #nsfadd (כמו בממשק); הסרה מזהה עם/בלי הסימון
 //   • 3.134: הודעה חד-פעמית לדודי ולמלכי על התוספות
 //   • 3.133: "תוספות" — הודעה נוספת נכנסת לקבועה וגם לכל מתוזמנת שרצה בתקופה; שאלה אחת "לכמה זמן" (שבוע/שבועיים/חודש/עד שאסיר); יורדת לבד בסוף הזמן
 //   • 3.132: גיבוי אוטומטי לפני כל שינוי במסך + "תחזיר את מה שהיה" (וגרסאות קודמות); מורשה כבר לא מחליף/מוחק את המודעה הקבועה — רק מוסיף
@@ -243,7 +244,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.134", VER_DATE = "29.12.26";
+const VER = "3.135", VER_DATE = "29.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -4800,6 +4801,7 @@ async function annFlow(phone: string, who: Any, text: string, file: Any, btn: st
 const ADD_RE = (id: string) => new RegExp(`(?:<br\\s*/?>\\s*<br\\s*/?>)?<span data-add="${id.replace(/[^\w-]/g, "")}"[^>]*>[\\s\\S]*?</span>`, "gi");
 function addTo(base: Any, aid: string, text: string, file: string) {
   const out: Any = { ...(base ?? {}) };
+  if (file && !file.includes("#nsfadd")) file = file + "#nsfadd";   /* 3.135: סימון קובץ שנוסף (כמו בממשק) — המסך מסיר את הסימון לפני ההצגה */
   let msg = String(base?.message ?? "");
   if (text) msg = (strip(msg).trim() ? msg + "<br><br>" : "") + `<span data-add="${aid}">${toHtml(text)}</span>`;
   let urls = anUrls(base?.pdf_url ?? "");
@@ -4811,8 +4813,9 @@ function addTo(base: Any, aid: string, text: string, file: string) {
 }
 function delFrom(base: Any, aid: string, file: string) {
   const out: Any = { ...(base ?? {}) };
+  const same = (u: string) => !!file && u.replace(/#nsfadd$/, "") === file.replace(/#nsfadd$/, "");
   out.message = String(base?.message ?? "").replace(ADD_RE(aid), "").replace(/^(\s*<br\s*\/?>)+/i, "");
-  if (file) { out.pdf_url = anUrls(base?.pdf_url ?? "").filter((u) => u !== file).join(" "); if (Array.isArray(base?.pdf_list)) out.pdf_list = base.pdf_list.filter((x: Any) => x?.url !== file); }
+  if (file) { out.pdf_url = anUrls(base?.pdf_url ?? "").filter((u) => !same(u)).join(" "); if (Array.isArray(base?.pdf_list)) out.pdf_list = base.pdf_list.filter((x: Any) => !same(String(x?.url ?? ""))); }
   const hasFile = !!out.pdf_url || (Array.isArray(out.pdf_list) && out.pdf_list.length > 0);
   if (base?.message_type && base.message_type !== "static") out.message_type = hasFile && strip(out.message).trim() ? "scrollpdf" : hasFile ? "pdf" : "scroll";
   return out;
@@ -4863,7 +4866,7 @@ async function addonRemove(aid: string, ids?: string[]) {
   for (const x of mine) {
     const r = (await anRows([String(x.screen)]))[0]; if (!r) continue;
     const p0 = delFrom({ message: r.message, message_type: r.message_type, pdf_url: r.pdf_url }, aid, x.file ?? "");
-    const sch = (jparse(r.schedules) as Any[]).map((y) => (String(y.message ?? "").includes(`data-add="${aid}"`) || (x.file && (anUrls(y.pdf_url).includes(x.file) || (y.pdf_list ?? []).some((z: Any) => z?.url === x.file)))) ? delFrom(y, aid, x.file ?? "") : y);
+    const sch = (jparse(r.schedules) as Any[]).map((y) => (String(y.message ?? "").includes(`data-add="${aid}"`) || (x.file && (anUrls(y.pdf_url).some((u) => u.replace(/#nsfadd$/, "") === String(x.file).replace(/#nsfadd$/, "")) || (y.pdf_list ?? []).some((z: Any) => String(z?.url ?? "").replace(/#nsfadd$/, "") === String(x.file).replace(/#nsfadd$/, ""))))) ? delFrom(y, aid, x.file ?? "") : y);
     await db(`screens?screen_id=eq.${enc(r.screen_id)}`, "PATCH", { message: p0.message, message_type: p0.message_type, pdf_url: p0.pdf_url, schedules: JSON.stringify(sch) }, { Prefer: "return=minimal" });
     done.push(String(r.building_name || r.screen_id));
   }
