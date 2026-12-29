@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.137: addonSync משותף — גם מתוזמנת שנוצרת בבוט מקבלת את התוספות הפעילות
 //   • 3.135: קבצים שהבוט מוסיף מסומנים #nsfadd (כמו בממשק); הסרה מזהה עם/בלי הסימון
 //   • 3.134: הודעה חד-פעמית לדודי ולמלכי על התוספות
 //   • 3.133: "תוספות" — הודעה נוספת נכנסת לקבועה וגם לכל מתוזמנת שרצה בתקופה; שאלה אחת "לכמה זמן" (שבוע/שבועיים/חודש/עד שאסיר); יורדת לבד בסוף הזמן
@@ -244,7 +245,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.136", VER_DATE = "29.12.26";
+const VER = "3.137", VER_DATE = "29.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -1076,6 +1077,7 @@ async function applyScreen(id: string, ops: Any[]) {
   }
   if (schChanged) patch.schedules = JSON.stringify(sch);
   if (Object.keys(patch).length) await db(`screens?screen_id=eq.${enc(id)}`, "PATCH", patch, { Prefer: "return=minimal" });
+  if (schChanged) await addonSync(id).catch((e) => console.error("addonSync", e));   /* 3.137: מתוזמנת חדשה מהבוט מקבלת את התוספות הפעילות */
 }
 
 /* ---------------- ניהול מורשים ו"מוח" ---------------- */
@@ -4820,6 +4822,29 @@ function delFrom(base: Any, aid: string, file: string) {
   if (base?.message_type && base.message_type !== "static") out.message_type = hasFile && strip(out.message).trim() ? "scrollpdf" : hasFile ? "pdf" : "scroll";
   return out;
 }
+/* 3.137: צירוף התוספות הפעילות לכל מתוזמנת חופפת (משותף לממשק ?ui=1 ולבוט) */
+async function addonSync(sid: string, actor = ""): Promise<number> {
+        const L2 = (await addonsLoad()).filter((x) => String(x.screen) === sid); if (!L2.length) return 0;
+        const r = (await anRows([sid]))[0]; if (!r) return 0;
+        let sch = jparse(r.schedules) as Any[]; let n = 0;
+        const aids = [...new Set(L2.map((x) => String(x.aid)))];
+        for (const aid of aids) {
+          const ents = L2.filter((x) => x.aid === aid); const until = ents[0].until || ""; const endMs = until ? new Date(ilToUtc(until)).getTime() : Infinity;
+          const span = (String(r.message ?? "").match(ADD_RE(aid)) ?? [])[0]?.replace(/^(?:<br\s*\/?>\s*){0,2}/i, "") ?? "";
+          sch = sch.map((y: Any) => {
+            const st = y.start ? new Date(y.start).getTime() : 0, en = y.end ? new Date(y.end).getTime() : Infinity;
+            if (!(en >= Date.now() && st <= endMs) || String(y.message ?? "").includes(`data-add="${aid}"`)) return y;
+            let o: Any = { ...y };
+            if (span) { const m = String(o.message ?? ""); o.message = (strip(m).trim() ? m + "<br><br>" : "") + span; }
+            for (const e of ents) if (e.file && !anUrls(o.pdf_url ?? "").includes(e.file) && !(o.pdf_list ?? []).some((z: Any) => z?.url === e.file)) o = addTo(o, aid, "", e.file);
+            const hasFile = !!String(o.pdf_url ?? "").trim() || (Array.isArray(o.pdf_list) && o.pdf_list.length > 0);
+            if (o.message_type !== "static") o.message_type = hasFile && strip(o.message).trim() ? "scrollpdf" : hasFile ? "pdf" : "scroll";
+            n++; return o;
+          });
+        }
+        if (n) { const prev = ACTOR; ACTOR = { phone: ACTOR.phone, name: actor || ACTOR.name, batch: ACTOR.batch || Date.now() }; try { await db(`screens?screen_id=eq.${enc(sid)}`, "PATCH", { schedules: JSON.stringify(sch) }, { Prefer: "return=minimal" }); } finally { ACTOR = prev; } }
+  return n;
+}
 async function addonsLoad(): Promise<Any[]> { try { return JSON.parse(await cfgStr("addons", "[]")) || []; } catch { return []; } }
 /* מה רץ במסך עכשיו ועד מתי — לתצוגה ללקוח */
 function nowShowing(r: Any): string {
@@ -5676,28 +5701,7 @@ Deno.serve(async (req) => {
         return J({ ok: true, done });
       }
       /* (ג) מודעה מתוזמנת שנוצרה בממשק — מצרפים אליה את התוספות הפעילות שהתקופה שלהן חופפת */
-      if (op === "addon_sync") {
-        const L2 = (await addonsLoad()).filter((x) => String(x.screen) === sid); if (!L2.length) return J({ ok: true, n: 0 });
-        const r = (await anRows([sid]))[0]; if (!r) return J({ ok: false, err: "המסך לא נמצא" }, 404);
-        let sch = jparse(r.schedules) as Any[]; let n = 0;
-        const aids = [...new Set(L2.map((x) => String(x.aid)))];
-        for (const aid of aids) {
-          const ents = L2.filter((x) => x.aid === aid); const until = ents[0].until || ""; const endMs = until ? new Date(ilToUtc(until)).getTime() : Infinity;
-          const span = (String(r.message ?? "").match(ADD_RE(aid)) ?? [])[0]?.replace(/^(?:<br\s*\/?>\s*){0,2}/i, "") ?? "";
-          sch = sch.map((y: Any) => {
-            const st = y.start ? new Date(y.start).getTime() : 0, en = y.end ? new Date(y.end).getTime() : Infinity;
-            if (!(en >= Date.now() && st <= endMs) || String(y.message ?? "").includes(`data-add="${aid}"`)) return y;
-            let o: Any = { ...y };
-            if (span) { const m = String(o.message ?? ""); o.message = (strip(m).trim() ? m + "<br><br>" : "") + span; }
-            for (const e of ents) if (e.file && !anUrls(o.pdf_url ?? "").includes(e.file) && !(o.pdf_list ?? []).some((z: Any) => z?.url === e.file)) o = addTo(o, aid, "", e.file);
-            const hasFile = !!String(o.pdf_url ?? "").trim() || (Array.isArray(o.pdf_list) && o.pdf_list.length > 0);
-            if (o.message_type !== "static") o.message_type = hasFile && strip(o.message).trim() ? "scrollpdf" : hasFile ? "pdf" : "scroll";
-            n++; return o;
-          });
-        }
-        if (n) { ACTOR = { phone: "", name: who, batch: Date.now() }; try { await db(`screens?screen_id=eq.${enc(sid)}`, "PATCH", { schedules: JSON.stringify(sch) }, { Prefer: "return=minimal" }); } finally { ACTOR = { phone: "", name: "", batch: 0 }; } }
-        return J({ ok: true, n });
-      }
+      if (op === "addon_sync") { const n = await addonSync(sid, who); return J({ ok: true, n }); }
       let L: Any[] = []; try { L = JSON.parse(await cfgStr("hist_" + sid, "[]")) || []; } catch { /* */ }
       if (op === "hist") {
         return J({ ok: true, name: sc.building_name || sid, list: L.map((e: Any, i: number) => {
