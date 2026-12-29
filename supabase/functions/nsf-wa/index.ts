@@ -244,7 +244,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.135", VER_DATE = "29.12.26";
+const VER = "3.136", VER_DATE = "29.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -5643,7 +5643,7 @@ Deno.serve(async (req) => {
         await histSnap(sid); ACTOR = { phone: "", name: "", batch: 0 };
         return J({ ok: true });
       }
-      /* 3.135: תוספות מהממשק — אותה שיטה בדיוק כמו בבוט (addTo / addonRemove / addons) */
+      /* 3.136: תוספות מהממשק — אותה שיטה בדיוק כמו בבוט (addTo / addonRemove / addons) */
       if (op === "addon_list") {
         const L2 = (await addonsLoad()).filter((x) => String(x.screen) === sid);
         const by = new Map<string, Any>(); for (const x of L2) { const o = by.get(x.aid); if (o) { if (x.file) o.files.push(x.file); } else by.set(x.aid, { aid: x.aid, label: x.label, until: x.until || "", at: x.at, files: x.file ? [x.file] : [] }); }
