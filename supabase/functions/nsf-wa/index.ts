@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.130 · 29.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.131 · 29.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.131: הודעות שנוספו מסומנות — הסרה רק שלהן, הטקסט הקבוע המקורי מוגן
 //   • 3.130: מודעות למסכי בניין ממוקדות — ברירת מחדל "להוסיף למודעה הקבועה" עם הבניינים מהפעם הקודמת, אישור אחד; גם נוסח קצר מזוהה; "תוריד את ההודעה על..." מסיר
 //   • 3.129: תבנית "מסמך מצורף" (twilio/media) — PDF/תמונה נשלחים מיד גם ללקוח שלא כתב ב-24 שעות (notify, crm_send, תזמונים)
 //   • 3.128: צילום אוטומטי אחרי שינוי בכל סוגי המסכים (קפה/מקווה/פרנסים/דלת עברו ל-10ש' + זרקור)
@@ -239,7 +240,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.130", VER_DATE = "29.12.26";
+const VER = "3.131", VER_DATE = "29.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -4565,7 +4566,8 @@ function anDesc(it: Any) {
 function anMerge(base: Any, text: string, file: string) {
   const out: Any = { ...(base ?? {}) };
   let msg = String(base?.message ?? "");
-  if (text) msg = (strip(msg).trim() ? msg + "<br><br>" : "") + toHtml(text);
+  /* 3.131: הודעה שנוספה מסומנת (data-add) — כך אפשר להסיר אותה בלי לגעת בטקסט הקבוע המקורי */
+  if (text) msg = (strip(msg).trim() ? msg + "<br><br>" : "") + `<span data-add="1">${toHtml(text)}</span>`;
   let urls = anUrls(base?.pdf_url ?? "");
   if (file) { if (Array.isArray(base?.pdf_list) && base.pdf_list.length) out.pdf_list = [...base.pdf_list, { url: file, sec: 20 }]; else urls = [...urls, file]; }
   const hasFile = urls.length > 0 || (Array.isArray(out.pdf_list) && out.pdf_list.length > 0);
@@ -4709,7 +4711,7 @@ async function anQuick(phone: string, s: AnnSt, list: Any[]) {
 function anParts(row: Any): Any[] {
   const out: Any[] = [];
   const blocks = String(row.message ?? "").split(/<br\s*\/?>\s*<br\s*\/?>/i).map((b) => b.trim()).filter((b) => strip(b).trim());
-  blocks.forEach((b) => out.push({ kind: "t", v: b, label: clip(strip(b).replace(/\s+/g, " ").trim(), 60) }));
+  blocks.forEach((b) => { if (/data-add="1"/.test(b)) out.push({ kind: "t", v: b, label: clip(strip(b).replace(/\s+/g, " ").trim(), 60) }); });
   anUrls(row.pdf_url).forEach((u, i) => out.push({ kind: "f", v: u, label: `קובץ/תמונה ${i + 1}` }));
   return out;
 }
@@ -4718,8 +4720,8 @@ async function anRemoveStart(phone: string, t: string, list: Any[]) {
   if (!ids.length) { try { ids = (JSON.parse(await cfgStr("an_last_" + phone, "[]")) as string[]).filter((i) => list.some((x: Any) => String(x.id) === i)); } catch { /* */ } }
   if (!ids.length) ids = list.map((x: Any) => String(x.id));
   const rows = await anRows(ids); if (!rows.length) return false;
-  const parts = anParts(rows[0]); if (parts.length < 2) { await say(phone, "במודעה הקבועה יש רק את הטקסט הבסיסי — אין הודעות נוספות להסיר."); return true; }
-  const rm = parts.slice(1);   /* החלק הראשון = הטקסט הקבוע המקורי — לא מוצע להסרה */
+  const rm = anParts(rows[0]);   /* רק הודעות שנוספו דרך הבוט + קבצים — הטקסט הקבוע המקורי לא מוצע להסרה */
+  if (!rm.length) { await say(phone, "לא מצאתי הודעות שנוספו למודעה הקבועה. (הטקסט הקבוע עצמו משתנה דרך נתי או בממשק.)"); return true; }
   const q = t.replace(/^(תוריד|להוריד|תסיר|להסיר|תמחק|למחוק|תבטל|לבטל|תעיף|להעיף)\s*(את\s*)?(ה)?(הודעה|מודעה)?\s*(על|של)?\s*(ה)?/, "").trim();
   const hit = q.length >= 3 ? rm.filter((x) => x.kind === "t" && strip(x.v).includes(q.slice(0, 10))) : [];
   const s: AnnSt = { step: "rm", screens: ids, at: Date.now(), rm };
@@ -4734,7 +4736,7 @@ async function anRemoveApply(phone: string, who: Any, s: AnnSt, it: Any) {
     const nm = r.building_name || r.screen_id;
     try {
       let msg = String(r.message ?? ""), urls = anUrls(r.pdf_url), hit = false;
-      if (it.kind === "t") { const bl = msg.split(/<br\s*\/?>\s*<br\s*\/?>/i); const k = bl.findIndex((b) => strip(b).replace(/\s+/g, " ").trim() === strip(it.v).replace(/\s+/g, " ").trim()); if (k > 0) { bl.splice(k, 1); msg = bl.join("<br><br>"); hit = true; } }
+      if (it.kind === "t") { const bl = msg.split(/<br\s*\/?>\s*<br\s*\/?>/i); const k = bl.findIndex((b) => /data-add="1"/.test(b) && strip(b).replace(/\s+/g, " ").trim() === strip(it.v).replace(/\s+/g, " ").trim()); if (k >= 0) { bl.splice(k, 1); msg = bl.join("<br><br>"); hit = true; } }
       else if (urls.includes(it.v)) { urls = urls.filter((u) => u !== it.v); hit = true; }
       if (!hit) { res.push(`➖ ${nm}: לא נמצאה שם`); continue; }
       const type = urls.length && strip(msg).trim() ? "scrollpdf" : urls.length ? "pdf" : (r.message_type === "static" ? "static" : "scroll");
