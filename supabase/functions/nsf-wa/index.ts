@@ -242,7 +242,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.133", VER_DATE = "29.12.26";
+const VER = "3.134", VER_DATE = "29.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -5586,7 +5586,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ ok: true, url, name: x.name, at: new Date().toISOString() }), { headers: H });
     } catch (e) { return new Response(JSON.stringify({ ok: false, err: String((e as Error).message ?? e) }), { status: 500, headers: H }); }
   }
-  /* 3.133: ממשק הניהול / ממשק הלקוח — גיבוי לפני שמירה, גרסאות קודמות, שחזור ולוג. POST ?ui=1 {token, op, screen_id, ...}
+  /* 3.134: ממשק הניהול / ממשק הלקוח — גיבוי לפני שמירה, גרסאות קודמות, שחזור ולוג. POST ?ui=1 {token, op, screen_id, ...}
      op: backup {batch,by} · hist → רשימת גרסאות · restore {i} · audit {target_kind,target_id,target_name,action,details}
      הרשאה: token מול nsf_me — אדמין לכל מסך, לקוח רק למסכים של החברה שלו. */
   if (new URL(req.url).searchParams.get("ui") === "1") {
