@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.131 · 29.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.132 · 29.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.132: גיבוי אוטומטי לפני כל שינוי במסך + "תחזיר את מה שהיה" (וגרסאות קודמות); מורשה כבר לא מחליף/מוחק את המודעה הקבועה — רק מוסיף
 //   • 3.131: הודעות שנוספו מסומנות — הסרה רק שלהן, הטקסט הקבוע המקורי מוגן
 //   • 3.130: מודעות למסכי בניין ממוקדות — ברירת מחדל "להוסיף למודעה הקבועה" עם הבניינים מהפעם הקודמת, אישור אחד; גם נוסח קצר מזוהה; "תוריד את ההודעה על..." מסיר
 //   • 3.129: תבנית "מסמך מצורף" (twilio/media) — PDF/תמונה נשלחים מיד גם ללקוח שלא כתב ב-24 שעות (notify, crm_send, תזמונים)
@@ -240,7 +241,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.131", VER_DATE = "29.12.26";
+const VER = "3.132", VER_DATE = "29.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -377,7 +378,22 @@ async function noticeVars(text: string, sender = "נתי Safe מערכות"): Pr
 type Any = any;
 
 /* ---------------- מסד נתונים ---------------- */
+/* 3.132: גיבוי לפני כל שינוי במסך — כל PATCH על screens נשמר קודם בהיסטוריה (hist_<מסך>, 30 אחרונים), כך שתמיד אפשר לחזור אחורה */
+let ACTOR: { phone: string; name: string; batch: number } = { phone: "", name: "", batch: 0 };
+let NO_HIST = false;
+const HIST_FIELDS = "message,message_type,pdf_url,anim_pdf,msg_start,msg_end,message_expiry,schedules,display_config,building_name";
+async function histSnap(id: string) {
+  try {
+    const row = (await db(`screens?screen_id=eq.${encodeURIComponent(id)}&select=${HIST_FIELDS}`))?.[0]; if (!row) return;
+    let L: Any[] = []; try { L = JSON.parse(await cfgStr("hist_" + id, "[]")) || []; } catch { /* */ }
+    const batch = ACTOR.batch || Date.now();
+    if (L[0]?.batch === batch) return;   /* כמה שינויים באותה בקשה — גיבוי אחד (המצב שלפניהם) */
+    L.unshift({ t: Date.now(), by: ACTOR.phone, name: ACTOR.name, batch, row });
+    await cfgSet("hist_" + id, JSON.stringify(L.slice(0, 30)));
+  } catch (e) { console.error("hist", e); }
+}
 async function db(path: string, method = "GET", body?: unknown, extra: Record<string, string> = {}) {
+  if (!NO_HIST && (method === "PATCH" || method === "DELETE")) { const m = path.match(/^screens\?screen_id=eq\.([^&]+)$/); if (m) { NO_HIST = true; try { await histSnap(decodeURIComponent(m[1])); } finally { NO_HIST = false; } } }
   const r = await fetch(SB_URL + "/rest/v1/" + path, {
     method,
     headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json", ...extra },
@@ -1032,7 +1048,7 @@ function describeScreen(o: Any, S: Any) {
   const kind = (o: Any) => o.style === "static" ? "קבועה" : "גוללת";
   const body = (o: Any) => (o.text ? "\n" + clip(o.text, 300) : "") + (o.use_file || o.file_url ? "\n📎 עם התמונה / הקובץ" : "");
   switch (o.op) {
-    case "scr_message": return `📋 הודעה קבועה חדשה (${kind(o)}) — מחליפה את הנוכחית:${body(o)}`;
+    case "scr_message": return o.append ? `➕ נוספת למודעה הקבועה (הקיימת נשארת):${body(o)}` : `📋 הודעה קבועה חדשה (${kind(o)}) — מחליפה את הנוכחית:${body(o)}`;
     case "scr_clear": return `🗑️ מחיקת ההודעה הקבועה${S.row.message ? ": " + clip(strip(S.row.message), 80) : ""}`;
     case "scr_schedule": return `🗓️ הודעה מתוזמנת (${kind(o)}): ${o.start.replace("T", " ")} עד ${o.end.replace("T", " ")}${body(o)}`;
     case "scr_unschedule": { const x = S.sch.find((s: Any) => s.bid === o.bid); return `🗑️ הסרת הודעה מתוזמנת: ${clip(strip(x?.message ?? "") || "(קובץ)", 80)}`; }
@@ -1046,7 +1062,8 @@ async function applyScreen(id: string, ops: Any[]) {
   for (const o of ops) {
     const file = o.file_url || "";
     const type = file ? (o.text ? "scrollpdf" : "pdf") : (o.style === "static" ? "static" : "scroll");
-    if (o.op === "scr_message") Object.assign(patch, { message: file && !o.text ? "" : toHtml(o.text ?? ""), message_type: type, pdf_url: file, anim_pdf: "none", msg_start: null, msg_end: null, message_expiry: null });
+    if (o.op === "scr_message" && o.append) { const cur = (await db(`screens?screen_id=eq.${enc(id)}&select=message,message_type,pdf_url`))[0] ?? {}; const n = anMerge({ ...cur, ...("message" in patch ? { message: patch.message, message_type: patch.message_type, pdf_url: patch.pdf_url } : {}) }, o.text ?? "", file); Object.assign(patch, { message: n.message, message_type: n.message_type, pdf_url: n.pdf_url }); }
+    else if (o.op === "scr_message") Object.assign(patch, { message: file && !o.text ? "" : toHtml(o.text ?? ""), message_type: type, pdf_url: file, anim_pdf: "none", msg_start: null, msg_end: null, message_expiry: null });
     else if (o.op === "scr_clear") Object.assign(patch, { message: "", message_type: "scroll", anim_pdf: "none", pdf_url: "" });
     else if (o.op === "scr_schedule") {
       sch.push({ bid: "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), message: file && !o.text ? "" : toHtml(o.text ?? ""),
@@ -1579,6 +1596,9 @@ function validate(res: Any, who: Any, cur: Any, C: Any, S: Any, file: Any, today
       if (o.op === "scr_schedule" && !(DTT.test(o.start ?? "") && DTT.test(o.end ?? "") && o.end > o.start)) return false;
       if (o.op === "scr_unschedule" && !S.sch.some((s: Any) => s.bid === o.bid)) return false;
       if ((o.op === "scr_message" || o.op === "scr_schedule") && !o.text && !(o.use_file && file)) return false;
+      /* 3.132: מורשה לא מחליף ולא מוחק את המודעה הקבועה דרך הבוט — רק מוסיף לה (את ההחלפה עושה נתי / הממשק) */
+      if (!who.isSuper && o.op === "scr_clear") return false;
+      if (!who.isSuper && o.op === "scr_message") o.append = true;
     } else {
       if (cur?.kind !== "site") return false;
       if (needId.includes(o.op) && (!o.id || !ids.has(String(o.id)))) return false;
@@ -2408,6 +2428,39 @@ async function shotMine(who: Any): Promise<{ id: string; name: string }[]> {
   if (sites.length) { const ss = await db(`screens?site_id=in.(${sites.join(",")})&select=screen_id,building_name,purpose`).catch(() => []); for (const x of ss as Any[]) out.push({ id: String(x.screen_id), name: x.building_name || x.purpose || x.screen_id }); }
   return out;
 }
+/* 3.132: חזרה אחורה — לפי הגיבויים (hist_<מסך>). כל שחזור גם הוא מגובה, אז אפשר "לבטל את הביטול" */
+async function histBatches(who: Any, phone: string) {
+  const mine = await shotMine(who); const out = new Map<number, { batch: number; t: number; name: string; by: string; items: { id: string; nm: string; row: Any }[] }>();
+  for (const m of mine) {
+    let L: Any[] = []; try { L = JSON.parse(await cfgStr("hist_" + m.id, "[]")) || []; } catch { /* */ }
+    for (const e of L) { if (!who.isSuper && e.by && e.by !== phone && Date.now() - e.t > 864e5 * 3) continue; const b = out.get(e.batch) ?? { batch: e.batch, t: e.t, name: e.name, by: e.by, items: [] as { id: string; nm: string; row: Any }[] }; if (!b.items.some((x) => x.id === m.id)) b.items.push({ id: m.id, nm: m.name, row: e.row }); out.set(e.batch, b); }
+  }
+  return [...out.values()].sort((a, b) => b.t - a.t);
+}
+async function undoApply(phone: string, b: Any) {
+  const res: string[] = [];
+  for (const it of b.items) {
+    try { const { building_name: _bn, ...row } = it.row; await db(`screens?screen_id=eq.${enc(it.id)}`, "PATCH", row, { Prefer: "return=minimal" }); res.push(`✅ ${it.nm}`); }
+    catch (e) { res.push(`❌ ${it.nm}: ${String((e as Error).message ?? e).slice(0, 80)}`); }
+  }
+  await db("nsf_audit", "POST", { source: "נתבוט", who: ACTOR.name || "מורשה", phone, target_kind: "screen", target_name: b.items.map((x: Any) => x.nm).join(", ").slice(0, 120), action: "חזרה אחורה", details: "שוחזר המצב מ-" + ilFmt(b.t) }, { Prefer: "return=minimal" }).catch(() => {});
+  await say(phone, `↩️ החזרתי את המסך למצב שהיה ב-${ilFmt(b.t)}:\n${res.join("\n")}\n\nטעיתי? כתוב שוב "תחזיר את מה שהיה" ואחזיר לפני השחזור.`);
+  await shotEnqueue(phone, b.items.filter((_x: Any, i: number) => res[i]?.startsWith("✅")).map((x: Any) => x.id)).catch(() => {});
+  return true;
+}
+async function undoCmd(phone: string, who: Any, text: string, btn: string): Promise<boolean> {
+  if (btn.startsWith("un:")) {
+    const v = btn.slice(3); const L = await histBatches(who, phone);
+    if (v === "list") { if (!L.length) { await say(phone, "אין גיבויים קודמים."); return true; } await sendChoices(phone, "🕘 לאיזה מצב לחזור? (המצב שהיה *לפני* כל שינוי)", L.slice(0, 10).map((b) => ({ id: "un:" + b.batch, title: clip(`לפני ${ilFmt(b.t).replace(/^.*?(\d)/, "$1")}`, 24) }))); return true; }
+    const b = L.find((x) => String(x.batch) === v); if (!b) { await say(phone, "הגיבוי הזה כבר לא קיים."); return true; }
+    return await undoApply(phone, b);
+  }
+  if (!/^(תחזיר|להחזיר|תשחזר|לשחזר|החזר|בטל|תבטל|לבטל|תחזור|לחזור|undo)\b.{0,25}(מה שהיה|כמו שהיה|את השינוי|השינוי האחרון|אחורה|המצב הקודם|לקודם|הקודם|למצב|את ההודעה הקבועה|את המודעה הקבועה)|^(undo|אנדו|תחזיר אחורה|בטל שינוי)$/i.test(text.trim())) return false;
+  const L = await histBatches(who, phone); if (!L.length) return false;
+  const b = L[0];
+  await sendChoices(phone, `↩️ להחזיר ${b.items.length === 1 ? "את " + b.items[0].nm : b.items.length + " מסכים"} למצב שהיה לפני השינוי האחרון (${ilFmt(b.t)}${b.name ? ", " + b.name : ""})?`, [{ id: "un:" + b.batch, title: "כן, להחזיר" }, { id: "un:list", title: "גרסאות קודמות" }]);
+  return true;
+}
 /* רשימת מסכים לבחירה — רק מסכים שמקושרים לצילום, 9 בעמוד + "עוד מסכים" */
 async function shotAsk(phone: string, mine: { id: string; name: string }[], page: number) {
   /* 3.124: בלי כפילויות (מסך שמופיע גם דרך בית הכנסת) ובלי שמות זהים — וואטסאפ דוחה רשימה כזאת (שגיאה 63013) */
@@ -3017,6 +3070,7 @@ async function handle(m: Any, profile: string) {
   const phone = String(m.from);
   if (!(await logMsg(m.id, phone, null, "in", m.text?.body || m.type))) return; // כבר טופל
   const who = await whoIs(phone, profile);
+  ACTOR = { phone, name: who.isSuper ? "נתי" : String(who.name ?? ""), batch: Date.now() };
   const st = (await db(`wa_state?phone=eq.${enc(phone)}&select=*`))[0] ?? { phone };
   const saveState = (o: Any) => db("wa_state", "POST", { phone, ...o, updated_at: new Date().toISOString() }, { Prefer: "resolution=merge-duplicates,return=minimal" });
   /* 3.12: היעד נשמר רק בתוך שיחה פעילה — שיחה חדשה מתחילה נקייה */
@@ -3515,6 +3569,8 @@ async function handle(m: Any, profile: string) {
     } catch (e) { await say(phone, "❌ " + String((e as Error).message ?? e)); return; }
   }
 
+  /* 3.132: "תחזיר את מה שהיה" / "בטל את השינוי" — חזרה אחורה מהגיבוי */
+  if (!pick && (text || m.btn) && (!m.btn || String(m.btn).startsWith("un:")) && await undoCmd(phone, who, text || "", String(m.btn ?? "")).catch((e) => { console.error("undo", e); return false; })) return;
   /* 3.116: "תראה לי את המסך" / "צילום מסך" */
   if (!pick && (text || m.btn) && (!m.btn || String(m.btn).startsWith("shot:")) && await shotCmd(phone, who, text || "", String(m.btn ?? "")).catch((e) => { console.error("shotcmd", e); return false; })) return;
   /* 3.109: העלאת מודעה למסכי בניינים — תהליך מסודר (לפני הסוכן) */
