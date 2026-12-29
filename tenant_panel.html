@@ -659,6 +659,16 @@ html.nsf-dark #nsf-mode.in.top,html.nsf-gold #nsf-mode.in.top{background:rgba(0,
 })();
 </script>
 
+<style>
+/* 3.28: לקוח (לא אדמין) לא מחליף ולא מוחק את המודעה הקבועה — רק מוסיף/מסיר הודעות שנוספו ומתזמן מודעות */
+#edit-modal.nsf-client #type-sec,#edit-modal.nsf-client #txt-sec,#edit-modal.nsf-client #pdf-sec,#edit-modal.nsf-client #pdf-anim-sec,
+#edit-modal.nsf-client #pdf-page-sec,#edit-modal.nsf-client #pdf-show-sec,#edit-modal.nsf-client #btn-del-msg{display:none!important}
+#t-add-sec .tab{flex:1;min-height:46px;border-radius:10px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+#t-add-sec .tab.on{border:2px solid #2ea043!important;background:rgba(46,160,67,.18)!important;color:#1a7f37!important}
+#t-add-sec .it{display:flex;align-items:center;gap:10px;border:1px solid rgba(128,128,128,.35);border-radius:10px;padding:10px;margin-top:8px}
+#t-add-sec .it .tx{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#t-add-sec .rm{flex:none;min-width:46px;min-height:46px;border-radius:10px;border:1px solid #f8514988;background:rgba(248,81,73,.1);color:inherit;font-size:18px;cursor:pointer}
+</style>
 </head>
 <body>
 
@@ -1048,6 +1058,27 @@ html.nsf-dark #nsf-mode.in.top,html.nsf-gold #nsf-mode.in.top{background:rgba(0,
         </div>
         <div class="hint">העלה את התמונה ל-Google Drive, שתף כ"כל מי שיש לו הקישור", והדבק כאן את הקישור.</div>
       </div>
+
+       <!-- 3.28: הוספת הודעות למודעה הקבועה (בלי להחליף אותה) — כמו בנתבוט -->
+       <div class="field" id="t-add-sec" style="display:none;border:1px solid #2ea04366;border-radius:10px;padding:14px;">
+         <div style="font-size:15px;font-weight:700;color:#3fb950;margin-bottom:4px;">➕ הוסף הודעה</div>
+         <div class="hint" style="margin-bottom:10px;">ההודעה מתווספת בסוף המודעה הקבועה ומוצגת ראשונה במסך 20 שניות. המודעה הקבועה עצמה לא משתנה.</div>
+         <div style="font-size:13px;color:#8b949e;margin-bottom:4px;">המודעה הקבועה:</div>
+         <div id="t-add-base" style="border:1px dashed rgba(128,128,128,.45);border-radius:8px;padding:8px 10px;font-size:14px;max-height:90px;overflow:auto;margin-bottom:12px;"></div>
+         <div style="display:flex;gap:8px;margin-bottom:10px;">
+           <button type="button" class="tab on" id="t-add-k-txt" onclick="tAddKind('txt')">✍️ טקסט</button>
+           <button type="button" class="tab" id="t-add-k-file" onclick="tAddKind('file')">🖼️ תמונה / PDF</button>
+         </div>
+         <textarea id="t-add-text" rows="3" placeholder="כתבו כאן את ההודעה…" style="width:100%;box-sizing:border-box;font:inherit;font-size:16px;border-radius:10px;padding:10px;"></textarea>
+         <label id="t-add-file-l" style="display:none;align-items:center;justify-content:center;min-height:54px;border:2px dashed rgba(128,128,128,.5);border-radius:10px;cursor:pointer;font-weight:700;">
+           📎 בחרו תמונה או PDF
+           <input type="file" id="t-add-file" accept="application/pdf,image/jpeg,image/png,image/webp,image/gif,.pdf" style="display:none" onchange="tAddPick(this)">
+         </label>
+         <div id="t-add-file-n" style="font-size:13px;margin-top:6px;"></div>
+         <button type="button" class="btn-save" id="t-add-go" style="width:100%;padding:12px;margin-top:10px;" onclick="tAddSave()">➕ הוסף למסך</button>
+         <div style="font-size:14px;font-weight:700;margin-top:16px;">הודעות שנוספו</div>
+         <div id="t-add-list"></div>
+       </div>
 
       <div class="field" id="type-sec">
         <label>סוג תוכן</label>
@@ -2569,9 +2600,131 @@ function renderGrid(){
       '<button class="btn-show" data-id="'+safeId+'" data-token="'+(s.screen_token||"")+'" onclick="showScreen(this)">👁 הצג מסך</button>' +
       '</div>'+
       /* 3.27: צילום אמיתי של המסך עכשיו (דרך נתבוט) */
+      '<button type="button" onclick="nsfHistOpen(\''+safeId+'\',this.getAttribute(\'data-name\'))" data-name="'+safeName+'" style="width:100%;margin-top:8px;min-height:46px;border-radius:10px;border:1px solid #d2992299;background:rgba(210,153,34,.1);color:inherit;font:inherit;font-size:15px;font-weight:700;cursor:pointer;">↩️ חזרה אחורה / גרסאות קודמות</button>'+
       '<button type="button" data-id="'+safeId+'" data-name="'+safeName+'" onclick="tShot(this)" style="width:100%;margin-top:8px;min-height:46px;border-radius:10px;border:1px solid #2ea04399;background:rgba(46,160,67,.12);color:inherit;font:inherit;font-size:15px;font-weight:700;cursor:pointer;">📷 איך המסך נראה עכשיו</button>'+
       '</div></div>';
   }).join("");
+}
+
+/* ===== 3.28 — הוספת הודעות ===== */
+/* ===== 3.28: הוספת הודעות למודעה הקבועה — אותה שיטה כמו בנתבוט =====
+   טקסט: message += "<br><br><span data-add="1">…</span>" · קבצים: מתווספים ל-pdf_url (רווח), מסומנים #nsfadd
+   סוג ההודעה נקבע לבד (scroll / pdf / scrollpdf). לקוח רואה רק את ההודעות שנוספו, עם 🗑️ לכל אחת. */
+var _tAdd={s:null,kind:"txt",files:null,busy:false};
+function tAddEsc(t){ return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function tAddSplit(msg){
+  var box=document.createElement("div"); box.innerHTML=msg||"";
+  var adds=[].slice.call(box.querySelectorAll('span[data-add="1"]'));
+  var list=adds.map(function(sp){ return sp.outerHTML; });
+  adds.forEach(function(sp){ sp.parentNode.removeChild(sp); });
+  var base=box.innerHTML.replace(/(\s*<br\s*\/?>\s*)+$/i,"");
+  return {base:base, adds:list};
+}
+function tAddFiles(s){
+  var all=String(s.pdf_url||"").split(/\s+/).filter(Boolean);
+  var baseTxt=tAddSplit(s.message).base.replace(/<[^>]*>/g,"").trim();
+  var anyMark=all.some(function(u){ return /#nsfadd$/.test(u); });
+  return all.map(function(u,i){
+    var added = anyMark ? /#nsfadd$/.test(u) : (baseTxt ? true : i>0);   /* קבצים ישנים בלי סימון: הראשון הוא המודעה הקבועה כשאין טקסט */
+    return {u:u, added:added};
+  });
+}
+function tAddApply(s){
+  var m=document.getElementById("edit-modal"), sec=document.getElementById("t-add-sec");
+  if(!m||!sec) return;
+  var client=!IS_ADMIN;
+  m.classList.toggle("nsf-client",client);
+  sec.style.display=client?"":"none";
+  if(!client||!s) return;
+  _tAdd.s=s; _tAdd.files=null;
+  var sp=tAddSplit(s.message), bt=sp.base.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
+  var fixedFiles=tAddFiles(s).filter(function(f){ return !f.added; }).length;
+  document.getElementById("t-add-base").textContent=(bt||"")+(fixedFiles?((bt?" · ":"")+"📄 "+fixedFiles+" קובץ"):"")||"(אין מודעה קבועה)";
+  document.getElementById("t-add-text").value=""; document.getElementById("t-add-file-n").textContent="";
+  tAddKind("txt"); tAddList();
+}
+function tAddKind(k){
+  _tAdd.kind=k;
+  document.getElementById("t-add-k-txt").classList.toggle("on",k==="txt");
+  document.getElementById("t-add-k-file").classList.toggle("on",k==="file");
+  document.getElementById("t-add-text").style.display=k==="txt"?"":"none";
+  document.getElementById("t-add-file-l").style.display=k==="file"?"flex":"none";
+}
+function tAddList(){
+  var s=_tAdd.s, box=document.getElementById("t-add-list"); if(!s||!box) return;
+  var sp=tAddSplit(s.message), fl=tAddFiles(s).filter(function(f){ return f.added; });
+  var h="";
+  sp.adds.forEach(function(x,i){ var t=x.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
+    h+='<div class="it"><div class="tx">✍️ '+tAddEsc(t||"(ריק)")+'</div><button type="button" class="rm" aria-label="הסר" onclick="tAddRm(\'t\','+i+')">🗑️</button></div>'; });
+  fl.forEach(function(f){ var nm=decodeURIComponent(f.u.replace(/#nsfadd$/,"").split("/").pop()||"קובץ");
+    h+='<div class="it"><div class="tx">🖼️ '+tAddEsc(nm)+'</div><button type="button" class="rm" aria-label="הסר" onclick="tAddRm(\'f\',\''+tAddEsc(f.u)+'\')">🗑️</button></div>'; });
+  box.innerHTML=h||'<div class="hint" style="margin-top:6px;">אין הודעות שנוספו.</div>';
+}
+function tAddType(msg,pdf){
+  var hasT=!!String(msg||"").replace(/<[^>]*>/g,"").trim(), hasF=!!String(pdf||"").trim();
+  return hasF?(hasT?"scrollpdf":"pdf"):"scroll";
+}
+function tAddWrite(msg,pdf,okMsg){
+  var s=_tAdd.s; if(!s) return;
+  var body={message:msg,pdf_url:pdf.trim(),message_type:tAddType(msg,pdf)};
+  if(body.message_type==="scroll") body.anim_pdf="none";
+  return sf("screens?screen_id=eq."+encodeURIComponent(s.screen_id),{method:"PATCH",body:JSON.stringify(body)})
+    .then(function(){ s.message=body.message; s.pdf_url=body.pdf_url; s.message_type=body.message_type; tAddList(); toast(okMsg); try{ loadScreens(); }catch(e){} })
+    .catch(function(){ toast("השמירה נכשלה"); });
+}
+function tAddPick(inp){
+  var f=(inp.files||[])[0]; if(!f) return;
+  if(f.size>20*1024*1024){ toast("הקובץ גדול מ-20 מגה"); inp.value=""; return; }
+  _tAdd.files=f; document.getElementById("t-add-file-n").textContent="📎 "+f.name;
+}
+function tAddUpload(f){
+  var isPdf=(f.type==="application/pdf"||/\.pdf$/i.test(f.name));
+  var pages=isPdf?pdfToJpegs(f,function(){}).catch(function(){ return [{blob:f,type:"application/pdf"}]; })
+                 :pdfShrink(f).then(function(x){ return [x&&x.blob?x:{blob:f,type:f.type}]; }).catch(function(){ return [{blob:f,type:f.type}]; });
+  return pages.then(function(list){
+    var urls=[], c=Promise.resolve();
+    list.forEach(function(x){ c=c.then(function(){
+      var ext=x.type==="application/pdf"?"pdf":(/png/.test(x.type)?"png":(/webp/.test(x.type)?"webp":(/gif/.test(x.type)?"gif":"jpg")));
+      var key=(_tAdd.s.screen_id||"screen")+"/add-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7)+"."+ext;
+      return fetch(SUPA_BASE+"/storage/v1/object/screen-media/"+key,{method:"POST",headers:{apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY,"Content-Type":x.type||"application/octet-stream","x-upsert":"false"},body:x.blob})
+        .then(function(r){ if(!r.ok) throw new Error("upload"); urls.push(SUPA_BASE+"/storage/v1/object/public/screen-media/"+key+"#nsfadd"); });
+    }); });
+    return c.then(function(){ return urls; });
+  });
+}
+function tAddSave(){
+  var s=_tAdd.s; if(!s||_tAdd.busy) return;
+  var go=document.getElementById("t-add-go");
+  if(_tAdd.kind==="txt"){
+    var t=document.getElementById("t-add-text").value.trim(); if(!t){ toast("כתבו את ההודעה"); return; }
+    var span='<span data-add="1">'+tAddEsc(t).replace(/\n/g,"<br>")+'</span>';
+    var msg=(s.message||"")+((String(s.message||"").replace(/<[^>]*>/g,"").trim())?"<br><br>":"")+span;
+    _tAdd.busy=true; go.disabled=true;
+    Promise.resolve(tAddWrite(msg,String(s.pdf_url||""),"➕ ההודעה נוספה — תופיע במסך תוך כ-10 שניות")).then(function(){ document.getElementById("t-add-text").value=""; })
+      .finally(function(){ _tAdd.busy=false; go.disabled=false; });
+  } else {
+    var f=_tAdd.files; if(!f){ toast("בחרו קובץ"); return; }
+    _tAdd.busy=true; go.disabled=true; go.textContent="מעלה…";
+    tAddUpload(f).then(function(urls){
+      return tAddWrite(s.message||"",(String(s.pdf_url||"")+" "+urls.join(" ")).trim(),"➕ הקובץ נוסף — יופיע במסך תוך כ-10 שניות");
+    }).catch(function(){ toast("ההעלאה נכשלה"); })
+      .finally(function(){ _tAdd.busy=false; go.disabled=false; go.textContent="➕ הוסף למסך"; _tAdd.files=null; document.getElementById("t-add-file").value=""; document.getElementById("t-add-file-n").textContent=""; });
+  }
+}
+function tAddRm(kind,v){
+  var s=_tAdd.s; if(!s) return;
+  if(!confirm("להסיר את ההודעה הזו מהמסך?")) return;
+  if(kind==="t"){
+    var box=document.createElement("div"); box.innerHTML=s.message||"";
+    var sp=box.querySelectorAll('span[data-add="1"]')[+v]; if(!sp) return;
+    var prev=sp.previousSibling;   /* גם ה-<br><br> שלפניה */
+    for(var k=0;k<2 && prev && prev.nodeName==="BR";k++){ var pp=prev.previousSibling; prev.parentNode.removeChild(prev); prev=pp; }
+    sp.parentNode.removeChild(sp);
+    tAddWrite(box.innerHTML,String(s.pdf_url||""),"🗑️ ההודעה הוסרה");
+  } else {
+    var all=String(s.pdf_url||"").split(/\s+/).filter(Boolean), i=all.indexOf(v); if(i<0) return;
+    all.splice(i,1); tAddWrite(s.message||"",all.join(" "),"🗑️ הקובץ הוסר");
+  }
 }
 
 /* ===== 3.27: צילום מסך אמיתי — נתבוט מצלם דרך FocSign/HA. בלי שמירה, בלי תמונה ישנה ===== */
@@ -2660,6 +2813,7 @@ function openEdit(el){
     }
     applyTenantPerms();
     try{ tApplyPurpose(); }catch(e){}   /* אחרי ההרשאות — ההתאמה לסוג המסך קובעת */
+    try{ tAddApply(d&&d[0]); }catch(e){}   /* 3.28 */
       /* הבורר נפתח נקי בכל עריכה, כדי שלא יישאר סימון מפעם קודמת */
   var _bo=document.getElementById("bcast-on");
   if(_bo){ _bo.checked=false; document.getElementById("bcast-box").style.display="none"; }
@@ -3680,6 +3834,10 @@ function saveMsg(){
     else { html=""; try{ setType("scroll"); }catch(e){ mtype="scroll"; } }
     isPdf=false;
   }
+  if(!IS_ADMIN){   /* 3.28: לקוח — לא מחליף את המודעה הקבועה; שומר רק מודעות מתוזמנות */
+    return sf("screens?screen_id=eq."+encodeURIComponent(sid),{method:"PATCH",body:JSON.stringify({schedules:JSON.stringify(schedules)})})
+      .then(function(){ closeModal(); toast("נשמר ✓"); try{ loadScreens(); }catch(e){} }).catch(function(){ toast("השמירה נכשלה"); });
+  }
   var body={
     message:html,
     message_type:mtype,
@@ -3723,6 +3881,7 @@ function saveMsg(){
 }
 
 function clearMsg(){
+  if(!IS_ADMIN){ toast("מחיקת המודעה הקבועה — אדמין בלבד"); return; }
   if(!confirm("למחוק את המודעה הקבועה? (מודעות מתוזמנות יישמרו)"))return;
   sf("screens?screen_id=eq."+encodeURIComponent(sid),{method:"PATCH",body:JSON.stringify({message:"",message_type:"scroll",anim_pdf:"none",pdf_url:""})})
   .then(function(){document.getElementById("rte-editor").innerHTML="";updatePreview();setType("scroll");document.getElementById("pdf-url").value="";toast("המודעה הקבועה נמחקה");loadScreens();});
@@ -4192,7 +4351,7 @@ window.addEventListener("load",function(){
   }
 });
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול לקוח · גרסה 3.27 · 28.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול לקוח · גרסה 3.28 · 29.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון/טופס פתוח במקום לצאת מהאפליקציה */
 (function(){
@@ -4477,5 +4636,79 @@ function pdfPick(inp,p){
 })();
 </script>
 <script>/* nsf-logo-sharp: לוגו חד — טוען את הגודל המוכן שמתאים בדיוק לגודל התצוגה */(function(){var S=[40,56,80,112,160,240,360];function f(){var d=window.devicePixelRatio||1;document.querySelectorAll('img[src*="natisafe-logo"]').forEach(function(i){var r=i.getBoundingClientRect(),h=Math.max(r.height,r.width*600/759)*d;if(!h)return;var p="natisafe-logo.png";for(var k=0;k<S.length;k++){if(S[k]>=h){p="natisafe-logo-"+S[k]+".png";break;}}if(i.getAttribute("src")!==p)i.setAttribute("src",p);});}addEventListener("load",f);setTimeout(f,1500);setInterval(f,20000);})();</script>
+<script>
+/* ===== 29.12.26: גיבוי לפני כל שמירה, גרסאות קודמות, שחזור ולוג — זהה לנתבוט (nsf-wa ?ui=1) ===== */
+var NSF_UI_URL="https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa?ui=1";
+function nsfUi(op,o){ o=o||{}; o.op=op; o.token=(typeof NSF_TOKEN!=="undefined")?NSF_TOKEN:""; o.by=window.NSF_WHO||"";
+  return fetch(NSF_UI_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)})
+    .then(function(r){ return r.json().catch(function(){ return {ok:false}; }); }).catch(function(){ return {ok:false}; }); }
+var _nsfB=0,_nsfBT=0;
+function nsfBatch(){ var n=Date.now(); if(n-_nsfBT>4000) _nsfB=n; _nsfBT=n; return _nsfB; }
+var NSF_FLD={message:"טקסט המודעה",message_type:"סוג מודעה",pdf_url:"קובץ / PDF",anim_pdf:"אנימציה",schedules:"מודעות מתוזמנות",display_config:"הגדרות מסך",building_name:"שם",msg_start:"תאריך התחלה",msg_end:"תאריך סיום",message_expiry:"תוקף"};
+function nsfAuditDesc(body,meth){
+  if(meth==="DELETE") return {a:"מחיקת מסך",d:""};
+  var b={}; try{ b=typeof body==="string"?JSON.parse(body):(body||{}); }catch(e){}
+  var ks=Object.keys(b), names=ks.map(function(k){ return NSF_FLD[k]||k; });
+  var txt=String(b.message||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
+  return {a:"עדכון "+names.slice(0,4).join(", ")+(names.length>4?"…":""), d:txt?("טקסט: "+txt.slice(0,300)):(b.pdf_url?("קובץ: "+String(b.pdf_url).slice(0,200)):"")};
+}
+(function(){
+  if(typeof sf!=="function" || sf.__nsfH) return;
+  var sf0=sf;
+  sf=function(p,o){
+    var meth=String((o&&o.method)||"GET").toUpperCase(), m=String(p).match(/^screens\?screen_id=eq\.([^&]+)$/);
+    if(!m || (meth!=="PATCH" && meth!=="DELETE")) return sf0(p,o);
+    var sid=decodeURIComponent(m[1]);
+    return nsfUi("backup",{screen_id:sid,batch:nsfBatch()}).then(function(){ return sf0(p,o); }).then(function(res){
+      var D=nsfAuditDesc(o&&o.body,meth);
+      var nm=sid; try{ var L=(window.allScreens||window._tScreens||window.SCREENS||[]); for(var i=0;i<L.length;i++){ if(String(L[i].screen_id)===sid){ nm=L[i].building_name||sid; break; } } }catch(e){}
+      nsfUi("audit",{target_kind:"screen",target_id:sid,target_name:nm,action:D.a,details:D.d});
+      return res;
+    });
+  };
+  sf.__nsfH=1;
+})();
+/* חלון "גרסאות קודמות" — רשימה (זמן + מי) ושחזור. מותאם לטלפון */
+function nsfHistBox(){
+  var b=document.getElementById("nsf-hist"); if(b) return b;
+  b=document.createElement("div"); b.id="nsf-hist";
+  b.style.cssText="position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;padding:12px;direction:rtl";
+  b.innerHTML='<div style="background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:14px;width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:14px;box-sizing:border-box;font-family:inherit">'+
+   '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><b id="nsf-hist-t" style="flex:1;font-size:16px">↩️ גרסאות קודמות</b>'+
+   '<button type="button" onclick="document.getElementById(\'nsf-hist\').style.display=\'none\'" style="min-width:44px;min-height:44px;border-radius:10px;border:1px solid #30363d;background:#21262d;color:#e6edf3;font-size:20px;cursor:pointer">✕</button></div>'+
+   '<div style="font-size:13px;color:#8b949e;margin-bottom:10px">כל שינוי במסך (מהבוט, מהממשק או מהאפליקציה) נשמר כאן — 30 האחרונים. שחזור מגבה קודם את המצב הנוכחי, אז תמיד אפשר לבטל.</div>'+
+   '<div id="nsf-hist-b"></div></div>';
+  b.addEventListener("click",function(e){ if(e.target===b) b.style.display="none"; });
+  document.body.appendChild(b); return b;
+}
+function nsfHistOpen(sid,nm){
+  var b=nsfHistBox(); b.style.display="flex";
+  document.getElementById("nsf-hist-t").textContent="↩️ גרסאות קודמות · "+(nm||sid);
+  var body=document.getElementById("nsf-hist-b"); body.innerHTML='<div style="padding:30px;text-align:center">טוען…</div>';
+  nsfUi("hist",{screen_id:sid}).then(function(j){
+    if(!j||!j.ok){ body.innerHTML='<div style="padding:24px;text-align:center">⚠️ '+String((j&&j.err)||"לא הצלחתי לטעון").replace(/</g,"&lt;")+'</div>'; return; }
+    if(!j.list.length){ body.innerHTML='<div style="padding:24px;text-align:center">אין עדיין גרסאות שמורות למסך הזה.</div>'; return; }
+    body.innerHTML="";
+    j.list.forEach(function(e){
+      var d=new Date(e.t), when=d.toLocaleDateString("he-IL",{day:"2-digit",month:"2-digit"})+" "+("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);
+      var row=document.createElement("div");
+      row.style.cssText="display:flex;align-items:center;gap:10px;border:1px solid #30363d;border-radius:10px;padding:10px;margin-bottom:8px";
+      var tx=document.createElement("div"); tx.style.cssText="flex:1;min-width:0";
+      tx.innerHTML='<div style="font-weight:700;font-size:14px">'+when+(e.name?' · '+String(e.name).replace(/</g,"&lt;"):'')+'</div><div style="font-size:12.5px;color:#8b949e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+String(e.preview||"").replace(/</g,"&lt;")+'</div>';
+      var bt=document.createElement("button"); bt.type="button"; bt.textContent="↩️ שחזר";
+      bt.style.cssText="flex:none;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #d29922;background:rgba(210,153,34,.15);color:#e6edf3;font:inherit;font-weight:700;cursor:pointer";
+      bt.onclick=function(){
+        if(!confirm("להחזיר את המסך למצב שהיה ב-"+when+"?\n(המצב הנוכחי נשמר, אפשר לבטל)")) return;
+        bt.disabled=true; bt.textContent="משחזר…";
+        nsfUi("restore",{screen_id:sid,i:e.i}).then(function(r){
+          if(r&&r.ok){ b.style.display="none"; try{ toast("↩️ שוחזר — המסך יתעדכן תוך כ-10 שניות"); }catch(_e){} try{ (window.loadScreens||window.loadAll||function(){})(); }catch(_e){} }
+          else { bt.disabled=false; bt.textContent="↩️ שחזר"; alert("השחזור נכשל: "+((r&&r.err)||"")); }
+        });
+      };
+      row.appendChild(tx); row.appendChild(bt); body.appendChild(row);
+    });
+  });
+}
+</script>
 </body>
 </html>

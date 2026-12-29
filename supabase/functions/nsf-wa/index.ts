@@ -5586,6 +5586,52 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ ok: true, url, name: x.name, at: new Date().toISOString() }), { headers: H });
     } catch (e) { return new Response(JSON.stringify({ ok: false, err: String((e as Error).message ?? e) }), { status: 500, headers: H }); }
   }
+  /* 3.133: ממשק הניהול / ממשק הלקוח — גיבוי לפני שמירה, גרסאות קודמות, שחזור ולוג. POST ?ui=1 {token, op, screen_id, ...}
+     op: backup {batch,by} · hist → רשימת גרסאות · restore {i} · audit {target_kind,target_id,target_name,action,details}
+     הרשאה: token מול nsf_me — אדמין לכל מסך, לקוח רק למסכים של החברה שלו. */
+  if (new URL(req.url).searchParams.get("ui") === "1") {
+    const H = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Content-Type": "application/json" };
+    if (req.method === "OPTIONS") return new Response("ok", { headers: H });
+    const J = (o: Any, st = 200) => new Response(JSON.stringify(o), { status: st, headers: H });
+    try {
+      let b: Any = {}; try { b = JSON.parse(await req.text()); } catch { /* */ }
+      if (!b.token) return J({ ok: false, err: "חסר token" }, 400);
+      const me = await rpc("nsf_me", { p_token: String(b.token) }).catch(() => null);
+      if (!me?.ok) return J({ ok: false, err: "לא מחובר" }, 401);
+      const who = me.is_admin ? "נתי" : String(b.by || me.username || me.company?.company_name || "לקוח").slice(0, 60);
+      const op = String(b.op ?? "");
+      if (op === "audit") {
+        await db("nsf_audit", "POST", { source: "ממשק", who, phone: null, target_kind: String(b.target_kind ?? "screen"), target_id: b.target_id ?? null,
+          target_name: clip(String(b.target_name ?? ""), 120), action: clip(String(b.action ?? "עדכון"), 120), details: clip(String(b.details ?? ""), 1500) }).catch((e) => console.error(e));
+        return J({ ok: true });
+      }
+      const sid = String(b.screen_id ?? "").trim(); if (!sid) return J({ ok: false, err: "חסר screen_id" }, 400);
+      const sc = (await db(`screens?screen_id=eq.${enc(sid)}&select=screen_id,building_name,company_id`).catch(() => []))?.[0];
+      if (!sc || (!me.is_admin && String(sc.company_id ?? "") !== String(me.company?.company_id ?? "~"))) return J({ ok: false, err: "אין הרשאה למסך הזה" }, 403);
+      if (op === "backup") {
+        ACTOR = { phone: "", name: who, batch: +b.batch || Date.now() };
+        await histSnap(sid); ACTOR = { phone: "", name: "", batch: 0 };
+        return J({ ok: true });
+      }
+      let L: Any[] = []; try { L = JSON.parse(await cfgStr("hist_" + sid, "[]")) || []; } catch { /* */ }
+      if (op === "hist") {
+        return J({ ok: true, name: sc.building_name || sid, list: L.map((e: Any, i: number) => {
+          const r = e.row || {}; const txt = String(r.message ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+          return { i, t: e.t, name: e.name || (e.by ? "0" + String(e.by).replace(/^972/, "") : ""), type: r.message_type || "", preview: txt.slice(0, 90) || (r.pdf_url ? "קובץ / PDF" : "(ריק)") };
+        }) });
+      }
+      if (op === "restore") {
+        const e = L[+b.i]; if (!e?.row) return J({ ok: false, err: "הגרסה לא נמצאה" }, 404);
+        ACTOR = { phone: "", name: who, batch: Date.now() };
+        try { const { building_name: _bn, ...row } = e.row; await db(`screens?screen_id=eq.${enc(sid)}`, "PATCH", row, { Prefer: "return=minimal" }); }
+        finally { ACTOR = { phone: "", name: "", batch: 0 }; }
+        await db("nsf_audit", "POST", { source: "ממשק", who, phone: null, target_kind: "screen", target_id: sid, target_name: sc.building_name || sid,
+          action: "חזרה אחורה", details: "שוחזר המצב מ-" + ilFmt(e.t) }).catch(() => {});
+        return J({ ok: true, at: e.t });
+      }
+      return J({ ok: false, err: "פעולה לא מוכרת" }, 400);
+    } catch (e) { return J({ ok: false, err: String((e as Error).message ?? e) }, 500); }
+  }
   if (new URL(req.url).searchParams.get("ha") === "1") {
     const J = (o: Any, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { ...CORS, "Content-Type": "application/json" } });
     try {

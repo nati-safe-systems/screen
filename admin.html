@@ -2687,6 +2687,7 @@ function makeScRow(s,cm,now){
   var b3=document.createElement('button');b3.className='btn-sm red';b3.textContent='מחק';b3.onclick=function(){delScreen(s.screen_id);};acts.appendChild(b3);
   var b4=document.createElement('button');b4.className='btn-sm blue';b4.textContent='אפס מכשיר';b4.title='מאפשר רישום של מכשיר חדש';b4.onclick=function(){resetDevice(s.screen_id);};acts.appendChild(b4);
   var b5=document.createElement('button');b5.className='btn-sm green';b5.textContent='העתק קישור';b5.title='העתק קישור למסך';b5.onclick=function(){copyScreenUrl(s.screen_id);};acts.appendChild(b5);
+  var b7=document.createElement('button');b7.className='btn-sm warn';b7.textContent='↩️ גרסאות';b7.title='חזרה אחורה / גרסאות קודמות';b7.onclick=function(){nsfHistOpen(s.screen_id,s.building_name||s.screen_id);};acts.appendChild(b7);
   var b6=document.createElement('button');b6.className='btn-sm blue';b6.textContent='תצוגה מקדימה';b6.title='צפה במסך כפי שמוצג כעת — עוקף רישיון ונעילת מכשיר, לא משנה דבר';b6.onclick=function(){previewScreen(s.screen_id);};acts.insertBefore(b6,acts.firstChild);
   return tr;
 }
@@ -4570,7 +4571,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.50 · 26.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.51 · 29.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){
@@ -4993,5 +4994,79 @@ function stopAd(id){
 }
 </script>
 <script>/* nsf-logo-sharp: לוגו חד — טוען את הגודל המוכן שמתאים בדיוק לגודל התצוגה */(function(){var S=[40,56,80,112,160,240,360];function f(){var d=window.devicePixelRatio||1;document.querySelectorAll('img[src*="natisafe-logo"]').forEach(function(i){var r=i.getBoundingClientRect(),h=Math.max(r.height,r.width*600/759)*d;if(!h)return;var p="natisafe-logo.png";for(var k=0;k<S.length;k++){if(S[k]>=h){p="natisafe-logo-"+S[k]+".png";break;}}if(i.getAttribute("src")!==p)i.setAttribute("src",p);});}addEventListener("load",f);setTimeout(f,1500);setInterval(f,20000);})();</script>
+<script>
+/* ===== 29.12.26: גיבוי לפני כל שמירה, גרסאות קודמות, שחזור ולוג — זהה לנתבוט (nsf-wa ?ui=1) ===== */
+var NSF_UI_URL="https://cxtrrejclkhqhkqbicmz.supabase.co/functions/v1/nsf-wa?ui=1";
+function nsfUi(op,o){ o=o||{}; o.op=op; o.token=(typeof NSF_TOKEN!=="undefined")?NSF_TOKEN:""; o.by=window.NSF_WHO||"";
+  return fetch(NSF_UI_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)})
+    .then(function(r){ return r.json().catch(function(){ return {ok:false}; }); }).catch(function(){ return {ok:false}; }); }
+var _nsfB=0,_nsfBT=0;
+function nsfBatch(){ var n=Date.now(); if(n-_nsfBT>4000) _nsfB=n; _nsfBT=n; return _nsfB; }
+var NSF_FLD={message:"טקסט המודעה",message_type:"סוג מודעה",pdf_url:"קובץ / PDF",anim_pdf:"אנימציה",schedules:"מודעות מתוזמנות",display_config:"הגדרות מסך",building_name:"שם",msg_start:"תאריך התחלה",msg_end:"תאריך סיום",message_expiry:"תוקף"};
+function nsfAuditDesc(body,meth){
+  if(meth==="DELETE") return {a:"מחיקת מסך",d:""};
+  var b={}; try{ b=typeof body==="string"?JSON.parse(body):(body||{}); }catch(e){}
+  var ks=Object.keys(b), names=ks.map(function(k){ return NSF_FLD[k]||k; });
+  var txt=String(b.message||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
+  return {a:"עדכון "+names.slice(0,4).join(", ")+(names.length>4?"…":""), d:txt?("טקסט: "+txt.slice(0,300)):(b.pdf_url?("קובץ: "+String(b.pdf_url).slice(0,200)):"")};
+}
+(function(){
+  if(typeof sf!=="function" || sf.__nsfH) return;
+  var sf0=sf;
+  sf=function(p,o){
+    var meth=String((o&&o.method)||"GET").toUpperCase(), m=String(p).match(/^screens\?screen_id=eq\.([^&]+)$/);
+    if(!m || (meth!=="PATCH" && meth!=="DELETE")) return sf0(p,o);
+    var sid=decodeURIComponent(m[1]);
+    return nsfUi("backup",{screen_id:sid,batch:nsfBatch()}).then(function(){ return sf0(p,o); }).then(function(res){
+      var D=nsfAuditDesc(o&&o.body,meth);
+      var nm=sid; try{ var L=(window.allScreens||window._tScreens||window.SCREENS||[]); for(var i=0;i<L.length;i++){ if(String(L[i].screen_id)===sid){ nm=L[i].building_name||sid; break; } } }catch(e){}
+      nsfUi("audit",{target_kind:"screen",target_id:sid,target_name:nm,action:D.a,details:D.d});
+      return res;
+    });
+  };
+  sf.__nsfH=1;
+})();
+/* חלון "גרסאות קודמות" — רשימה (זמן + מי) ושחזור. מותאם לטלפון */
+function nsfHistBox(){
+  var b=document.getElementById("nsf-hist"); if(b) return b;
+  b=document.createElement("div"); b.id="nsf-hist";
+  b.style.cssText="position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;padding:12px;direction:rtl";
+  b.innerHTML='<div style="background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:14px;width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:14px;box-sizing:border-box;font-family:inherit">'+
+   '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><b id="nsf-hist-t" style="flex:1;font-size:16px">↩️ גרסאות קודמות</b>'+
+   '<button type="button" onclick="document.getElementById(\'nsf-hist\').style.display=\'none\'" style="min-width:44px;min-height:44px;border-radius:10px;border:1px solid #30363d;background:#21262d;color:#e6edf3;font-size:20px;cursor:pointer">✕</button></div>'+
+   '<div style="font-size:13px;color:#8b949e;margin-bottom:10px">כל שינוי במסך (מהבוט, מהממשק או מהאפליקציה) נשמר כאן — 30 האחרונים. שחזור מגבה קודם את המצב הנוכחי, אז תמיד אפשר לבטל.</div>'+
+   '<div id="nsf-hist-b"></div></div>';
+  b.addEventListener("click",function(e){ if(e.target===b) b.style.display="none"; });
+  document.body.appendChild(b); return b;
+}
+function nsfHistOpen(sid,nm){
+  var b=nsfHistBox(); b.style.display="flex";
+  document.getElementById("nsf-hist-t").textContent="↩️ גרסאות קודמות · "+(nm||sid);
+  var body=document.getElementById("nsf-hist-b"); body.innerHTML='<div style="padding:30px;text-align:center">טוען…</div>';
+  nsfUi("hist",{screen_id:sid}).then(function(j){
+    if(!j||!j.ok){ body.innerHTML='<div style="padding:24px;text-align:center">⚠️ '+String((j&&j.err)||"לא הצלחתי לטעון").replace(/</g,"&lt;")+'</div>'; return; }
+    if(!j.list.length){ body.innerHTML='<div style="padding:24px;text-align:center">אין עדיין גרסאות שמורות למסך הזה.</div>'; return; }
+    body.innerHTML="";
+    j.list.forEach(function(e){
+      var d=new Date(e.t), when=d.toLocaleDateString("he-IL",{day:"2-digit",month:"2-digit"})+" "+("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);
+      var row=document.createElement("div");
+      row.style.cssText="display:flex;align-items:center;gap:10px;border:1px solid #30363d;border-radius:10px;padding:10px;margin-bottom:8px";
+      var tx=document.createElement("div"); tx.style.cssText="flex:1;min-width:0";
+      tx.innerHTML='<div style="font-weight:700;font-size:14px">'+when+(e.name?' · '+String(e.name).replace(/</g,"&lt;"):'')+'</div><div style="font-size:12.5px;color:#8b949e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+String(e.preview||"").replace(/</g,"&lt;")+'</div>';
+      var bt=document.createElement("button"); bt.type="button"; bt.textContent="↩️ שחזר";
+      bt.style.cssText="flex:none;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #d29922;background:rgba(210,153,34,.15);color:#e6edf3;font:inherit;font-weight:700;cursor:pointer";
+      bt.onclick=function(){
+        if(!confirm("להחזיר את המסך למצב שהיה ב-"+when+"?\n(המצב הנוכחי נשמר, אפשר לבטל)")) return;
+        bt.disabled=true; bt.textContent="משחזר…";
+        nsfUi("restore",{screen_id:sid,i:e.i}).then(function(r){
+          if(r&&r.ok){ b.style.display="none"; try{ toast("↩️ שוחזר — המסך יתעדכן תוך כ-10 שניות"); }catch(_e){} try{ (window.loadScreens||window.loadAll||function(){})(); }catch(_e){} }
+          else { bt.disabled=false; bt.textContent="↩️ שחזר"; alert("השחזור נכשל: "+((r&&r.err)||"")); }
+        });
+      };
+      row.appendChild(tx); row.appendChild(bt); body.appendChild(row);
+    });
+  });
+}
+</script>
 </body>
 </html>
