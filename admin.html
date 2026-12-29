@@ -4571,7 +4571,7 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none';},3500);}
 document.querySelectorAll('.modal-bg').forEach(function(bg){bg.addEventListener('click',function(e){if(e.target===bg)bg.classList.remove('open');});});
 </script>
-<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.51 · 29.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:8px;font-size:11px;color:#8b949e;opacity:0.7;z-index:9997;pointer-events:none;direction:rtl;">נתי SAFE · ניהול · גרסה 4.52 · 29.12.26</div>
 <script>
 /* ניווט מובייל: כפתור "חזור" סוגר חלון פתוח במקום לצאת מהאפליקציה */
 (function(){
@@ -5021,6 +5021,8 @@ function nsfAuditDesc(body,meth){
       var D=nsfAuditDesc(o&&o.body,meth);
       var nm=sid; try{ var L=(window.allScreens||window._tScreens||window.SCREENS||[]); for(var i=0;i<L.length;i++){ if(String(L[i].screen_id)===sid){ nm=L[i].building_name||sid; break; } } }catch(e){}
       nsfUi("audit",{target_kind:"screen",target_id:sid,target_name:nm,action:D.a,details:D.d});
+      /* מודעה מתוזמנת שנשמרה — מצרפים אליה את התוספות הפעילות (כמו בבוט) */
+      if(meth==="PATCH" && /"schedules"/.test(String(o&&o.body||""))) nsfUi("addon_sync",{screen_id:sid});
       return res;
     });
   };

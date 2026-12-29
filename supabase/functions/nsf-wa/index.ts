@@ -5643,6 +5643,61 @@ Deno.serve(async (req) => {
         await histSnap(sid); ACTOR = { phone: "", name: "", batch: 0 };
         return J({ ok: true });
       }
+      /* 3.135: תוספות מהממשק — אותה שיטה בדיוק כמו בבוט (addTo / addonRemove / addons) */
+      if (op === "addon_list") {
+        const L2 = (await addonsLoad()).filter((x) => String(x.screen) === sid);
+        const by = new Map<string, Any>(); for (const x of L2) { const o = by.get(x.aid); if (o) { if (x.file) o.files.push(x.file); } else by.set(x.aid, { aid: x.aid, label: x.label, until: x.until || "", at: x.at, files: x.file ? [x.file] : [] }); }
+        return J({ ok: true, list: [...by.values()] });
+      }
+      if (op === "addon_add") {
+        const text = String(b.text ?? "").trim(), files: string[] = (Array.isArray(b.files) ? b.files : []).map(String).filter(Boolean);
+        if (!text && !files.length) return J({ ok: false, err: "אין מה להוסיף" }, 400);
+        const until = untilFrom(String(+b.days || 0));
+        const r = (await anRows([sid]))[0]; if (!r) return J({ ok: false, err: "המסך לא נמצא" }, 404);
+        const aid = "a" + Date.now().toString(36); const endMs = until ? new Date(ilToUtc(until)).getTime() : Infinity;
+        const apply = (base: Any) => { let n = addTo(base, aid, text, files[0] ?? ""); for (const f of files.slice(1)) n = addTo(n, aid, "", f); return n; };
+        ACTOR = { phone: "", name: who, batch: Date.now() };
+        try {
+          const n = apply({ message: r.message, message_type: r.message_type, pdf_url: r.pdf_url });
+          const sch = (jparse(r.schedules) as Any[]).map((y: Any) => { const st = y.start ? new Date(y.start).getTime() : 0, en = y.end ? new Date(y.end).getTime() : Infinity; return en >= Date.now() && st <= endMs ? apply(y) : y; });
+          await db(`screens?screen_id=eq.${enc(sid)}`, "PATCH", { message: n.message, message_type: n.message_type, pdf_url: n.pdf_url, schedules: JSON.stringify(sch) }, { Prefer: "return=minimal" });
+        } finally { ACTOR = { phone: "", name: "", batch: 0 }; }
+        const label = clip((text || "קובץ/תמונה").replace(/\s+/g, " "), 40);
+        const adds = (files.length ? files : [""]).map((f) => ({ aid, screen: sid, until, label, file: f, phone: "", at: Date.now() }));
+        await cfgSet("addons", JSON.stringify([...(await addonsLoad()), ...adds]));
+        await db("nsf_audit", "POST", { source: "ממשק", who, phone: null, target_kind: "screen", target_id: sid, target_name: sc.building_name || sid, action: "הוספת הודעה", details: clip((text || "קובץ") + (until ? " · עד " + until.replace("T", " ") : " · עד הסרה"), 300) }).catch(() => {});
+        return J({ ok: true, aid, until });
+      }
+      if (op === "addon_rm") {
+        const aid = String(b.aid ?? ""); if (!aid) return J({ ok: false, err: "חסר aid" }, 400);
+        ACTOR = { phone: "", name: who, batch: Date.now() };
+        let done: string[] = []; try { done = await addonRemove(aid, [sid]); } finally { ACTOR = { phone: "", name: "", batch: 0 }; }
+        await db("nsf_audit", "POST", { source: "ממשק", who, phone: null, target_kind: "screen", target_id: sid, target_name: sc.building_name || sid, action: "הסרת הודעה", details: aid }).catch(() => {});
+        return J({ ok: true, done });
+      }
+      /* (ג) מודעה מתוזמנת שנוצרה בממשק — מצרפים אליה את התוספות הפעילות שהתקופה שלהן חופפת */
+      if (op === "addon_sync") {
+        const L2 = (await addonsLoad()).filter((x) => String(x.screen) === sid); if (!L2.length) return J({ ok: true, n: 0 });
+        const r = (await anRows([sid]))[0]; if (!r) return J({ ok: false, err: "המסך לא נמצא" }, 404);
+        let sch = jparse(r.schedules) as Any[]; let n = 0;
+        const aids = [...new Set(L2.map((x) => String(x.aid)))];
+        for (const aid of aids) {
+          const ents = L2.filter((x) => x.aid === aid); const until = ents[0].until || ""; const endMs = until ? new Date(ilToUtc(until)).getTime() : Infinity;
+          const span = (String(r.message ?? "").match(ADD_RE(aid)) ?? [])[0]?.replace(/^(?:<br\s*\/?>\s*){0,2}/i, "") ?? "";
+          sch = sch.map((y: Any) => {
+            const st = y.start ? new Date(y.start).getTime() : 0, en = y.end ? new Date(y.end).getTime() : Infinity;
+            if (!(en >= Date.now() && st <= endMs) || String(y.message ?? "").includes(`data-add="${aid}"`)) return y;
+            let o: Any = { ...y };
+            if (span) { const m = String(o.message ?? ""); o.message = (strip(m).trim() ? m + "<br><br>" : "") + span; }
+            for (const e of ents) if (e.file && !anUrls(o.pdf_url ?? "").includes(e.file) && !(o.pdf_list ?? []).some((z: Any) => z?.url === e.file)) o = addTo(o, aid, "", e.file);
+            const hasFile = !!String(o.pdf_url ?? "").trim() || (Array.isArray(o.pdf_list) && o.pdf_list.length > 0);
+            if (o.message_type !== "static") o.message_type = hasFile && strip(o.message).trim() ? "scrollpdf" : hasFile ? "pdf" : "scroll";
+            n++; return o;
+          });
+        }
+        if (n) { ACTOR = { phone: "", name: who, batch: Date.now() }; try { await db(`screens?screen_id=eq.${enc(sid)}`, "PATCH", { schedules: JSON.stringify(sch) }, { Prefer: "return=minimal" }); } finally { ACTOR = { phone: "", name: "", batch: 0 }; } }
+        return J({ ok: true, n });
+      }
       let L: Any[] = []; try { L = JSON.parse(await cfgStr("hist_" + sid, "[]")) || []; } catch { /* */ }
       if (op === "hist") {
         return J({ ok: true, name: sc.building_name || sid, list: L.map((e: Any, i: number) => {

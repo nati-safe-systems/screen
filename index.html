@@ -4064,7 +4064,7 @@ if(mtype==="scrollpdf") {
       if(hold>500){
         /* 12.52: זרקור — הטקסט נעצר בראש המסגרת, ואז ממשיך לגלול מאותה נקודה בדיוק (בלי קפיצה) */
         /* 12.53: הודעה שנוספה (span[data-add]) — הזרקור עוצר עליה, לא על תחילת הטקסט */
-        var y0=0, adds=mqMover.querySelectorAll('span[data-add="1"]');
+        var y0=0, adds=mqMover.querySelectorAll('span[data-add]');
         if(adds.length){ var la=adds[adds.length-1]; y0=Math.max(0,Math.min(mH-wH*0.6, la.offsetTop-wH*0.15)); if(mH<=wH) y0=0; }
         mqMover.style.animation="none"; mqMover.style.transform="translateY("+(-y0)+"px)";
         var myKey=window._curAdKey;
@@ -5690,7 +5690,7 @@ setInterval(fitTimer, 60000);
 <!-- תווית הגרסה הועלתה מעל חיווי פיקוד העורף (#nsf-conn, bottom:6px)
      ומעל תג התצוגה המקדימה (#preview-badge, bottom:8px), ששניהם
      יושבים באותה פינה והסתירו אותה. -->
-<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.53 · 29.12.26</div>
+<div id="app-version" style="position:fixed;left:8px;bottom:34px;font-size:11px;color:#8b949e;opacity:0.7;z-index:2147482001;pointer-events:none;direction:rtl;">נתי SAFE · גרסה 12.54 · 29.12.26</div>
 <script>
 /* ---- עדכון אוטומטי מ-GitHub · 13.10.26 ----
    כל 3 דקות המסך בודק (בקשת HEAD קטנה, בלי להוריד את הקובץ) אם הקובץ שלו
