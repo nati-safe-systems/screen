@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.129 · 28.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.130 · 29.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.130: מודעות למסכי בניין ממוקדות — ברירת מחדל "להוסיף למודעה הקבועה" עם הבניינים מהפעם הקודמת, אישור אחד; גם נוסח קצר מזוהה; "תוריד את ההודעה על..." מסיר
 //   • 3.129: תבנית "מסמך מצורף" (twilio/media) — PDF/תמונה נשלחים מיד גם ללקוח שלא כתב ב-24 שעות (notify, crm_send, תזמונים)
 //   • 3.128: צילום אוטומטי אחרי שינוי בכל סוגי המסכים (קפה/מקווה/פרנסים/דלת עברו ל-10ש' + זרקור)
 //   • 3.127: הודעת עדכון חד-פעמית לכל מורשי המסכים (bc_20261228) + דוח לנתי
@@ -238,7 +239,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.129", VER_DATE = "28.12.26";
+const VER = "3.130", VER_DATE = "29.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -4530,7 +4531,7 @@ async function rtDispatch(phone: string, text: string, p: Any): Promise<boolean>
    1) התוכן (טקסט / תמונה / PDF)  2) מה מוצג עכשיו + אפשרויות (להוסיף לסבב / רק החדשה / להחליף קבועה)
    3) לאילו בניינים (שומר את הבחירה)  4) עד מתי  5) סיכום → אישור → ביצוע בכל מסך + דיווח
    ===================================================================== */
-type AnnSt = { step: string; text?: string; file?: string; mode?: string; screens?: string[]; end?: string; at: number };
+type AnnSt = { step: string; text?: string; file?: string; mode?: string; screens?: string[]; end?: string; at: number; rm?: Any[] };
 const AN_KEY = "wa_an_";
 async function anLoad(phone: string): Promise<AnnSt | null> {
   try { const s = JSON.parse(await cfgStr(AN_KEY + phone, "") || "null"); if (s && Date.now() - s.at < 2 * 3600e3) return s; } catch { /* */ }
@@ -4602,7 +4603,7 @@ async function anParse(text: string, names: string[]): Promise<{ post: boolean; 
   try {
     const c = new AbortController(); const tm = setTimeout(() => c.abort(), 9000);
     const r = await fetch("https://api.anthropic.com/v1/messages", { signal: c.signal, method: "POST", headers: { "x-api-key": AK, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: PROOF_MODEL, max_tokens: 1500, temperature: 0, system: `מורשה של מסכי בניינים כותב לבוט. רשימת הבניינים שלו:\n${names.join("\n")}\nבקשות להסיר/לבטל מודעה, לשנות עוצמה/מוזיקה, או שאלות — post=false.`, tools: [tool], tool_choice: { type: "tool", name: "parse" }, messages: [{ role: "user", content: text }] }) });
+      body: JSON.stringify({ model: PROOF_MODEL, max_tokens: 1500, temperature: 0, system: `מורשה של מסכי בניינים (ועד בית / חברת ניהול) כותב לבוט. רשימת הבניינים שלו:\n${names.join("\n")}\npost=true כשהוא רוצה להוסיף הודעה לדיירים למסך — גם כשכתב רק את נוסח ההודעה עצמו, אפילו קצר ("נא לא לזרוק מגבונים לאסלה", "להשגיח על הילדים במתקני המשחק", "הותקן מתקן אופניים בחניה"). content = נוסח ההודעה בלבד.\nבקשות להסיר/לבטל מודעה, לשנות עוצמה/מוזיקה, שאלות ("איך...", "מה מוצג..."), תודה/שלום — post=false.`, tools: [tool], tool_choice: { type: "tool", name: "parse" }, messages: [{ role: "user", content: text }] }) });
     clearTimeout(tm); const j = await r.json(); const x = (j?.content ?? []).find((b: Any) => b.type === "tool_use")?.input ?? {};
     return { post: !!x.post, content: String(x.content ?? "").trim(), screens: (x.screens ?? []).map(String).filter((s: string) => names.includes(s)), all: !!x.all };
   } catch { return { post: false, content: "", screens: [], all: false }; }
@@ -4619,13 +4620,20 @@ function anPickScreens(t: string, list: Any[]): string[] {
   }
   return [...hit];
 }
-const AN_MODES: Record<string, string> = { add: "להוסיף לסבב הקיים", only: "רק המודעה החדשה", perm: "להחליף את הקבועה" };
-const AN_HELP = "➕ *להוסיף לסבב הקיים* — החדשה מוצגת יחד עם מה שרץ עכשיו\n🆕 *רק המודעה החדשה* — השאר מוסתרות עד שהיא מסתיימת, ואז חוזרות לבד\n📌 *להחליף את הקבועה* — החדשה הופכת למודעה הקבועה";
+const AN_MODES: Record<string, string> = { addperm: "להוסיף למודעה הקבועה", add: "להוסיף לזמן מוגבל", only: "רק המודעה החדשה", perm: "להחליף את הקבועה" };
+const AN_HELP = "➕ *להוסיף למודעה הקבועה* — נכנסת לסבב אחרי הטקסט הקבוע, עד שתבקשו להסיר (הכי נפוץ)\n⏳ *לזמן מוגבל* — בסבב עד תאריך שתבחרו\n🆕 *רק המודעה החדשה* — השאר מוסתרות עד שהיא מסתיימת\n📌 *להחליף את הקבועה* — החדשה הופכת למודעה הקבועה";
 async function annFlow(phone: string, who: Any, text: string, file: Any, btn: string): Promise<boolean> {
   const list = anScreens(who); if (!list.length || who.offHours) return false;
   let s = await anLoad(phone);
   const t = (text || "").trim();
   if (s && /^(ביטול|בטל|תבטל|עצור|לא משנה|עזוב|די|stop)[.!]*$/i.test(t)) { await anSave(phone, null); await say(phone, "⏹️ בוטל. לא שיניתי כלום במסכים."); return true; }
+  /* 3.130: הסרת הודעה שנוספה ("תוריד את ההודעה על המגבונים") */
+  if (!s && !btn && !who.isSuper && /(תוריד|להוריד|תסיר|להסיר|תמחק|למחוק|תבטל|לבטל|תעיף|להעיף)[^?\n]{0,30}(הודע|מודע|תמונ|קובץ|פוסטר|על ה|את ה)/.test(t) && !/(ווליום|עוצמ|מוזיק)/.test(t)) return await anRemoveStart(phone, t, list);
+  if (s?.step === "rm") {
+    if (btn.startsWith("an:r:")) { const i = Number(btn.slice(5)); const it = (s.rm ?? [])[i]; if (it) return await anRemoveApply(phone, who, s, it); }
+    if (t && !btn) { const it = (s.rm ?? []).find((x: Any) => x.kind === "t" && strip(x.v).includes(t.replace(/^(את|על)\s+/, "").slice(0, 12))); if (it) return await anRemoveApply(phone, who, s, it); await anSave(phone, null); return false; }
+    return true;
+  }
   /* התחלה */
   if (!s) {
     if (btn) return false;
@@ -4633,7 +4641,9 @@ async function annFlow(phone: string, who: Any, text: string, file: Any, btn: st
     if (t && /(הסר|תסיר|להסיר|תוריד|להוריד|תמחק|למחוק|לבטל|תבטל|ווליום|עוצמ|מוזיק|להנמיך|תנמיך|להגביר|תגביר|מנותק|מחובר|תזכיר|תזכורת)/.test(t) && !file) return false;
     const intent = /(להעלות|לעלות|לשים|לפרסם|להציג|להכניס|תעלה|תשים|תפרסם|תציג|תכניס|תוסיף|להוסיף)[^.?!\n]{0,30}(מודע|הודע|פוסטר|תמונ|קובץ|במסכ|למסכ|במסך|למסך)/.test(t) || /^(מודעה|הודעה)( חדשה)?( למסכים| במסכים| למסך)?$/.test(t);
     const notice = Array.from(t).length >= 60 && ((t.match(/\n/g) ?? []).length >= 2 || /(דייר|ועד הבית|הודעה חשובה|לתשומת|הנהלת|שלום רב|לכבוד)/.test(t));
-    if (!file && !intent && !notice) return false;
+    /* 3.130: מורשה (לא נתי) — גם נוסח קצר כמו "נא לא לזרוק מגבונים" הוא הודעה למסך; Haiku מחליט */
+    const maybe = !who.isSuper && Array.from(t).length >= 8 && !/[?？]\s*$/.test(t) && !/^(שלום|היי|הי|תודה|בוקר טוב|ערב טוב|מה נשמע|כן|לא|אוקי|ok)\b/i.test(t);
+    if (!file && !intent && !notice && !maybe) return false;
     s = { step: "content", at: Date.now() };
     if (file) s.file = file.url;
     if (t) {
@@ -4644,20 +4654,20 @@ async function annFlow(phone: string, who: Any, text: string, file: Any, btn: st
       if (ids.length) s.screens = ids;
     }
     if (list.length === 1) s.screens = [String(list[0].id)];
-    if (!s.text && !s.file) { await anSave(phone, s); await say(phone, "📝 בשמחה. שלח לי את המודעה: אפשר לכתוב את הנוסח, או לשלוח תמונה / PDF."); return true; }
-    return await anMode(phone, s, list);
+    if (!s.text && !s.file) { await anSave(phone, s); await say(phone, "📝 בשמחה. שלח לי את ההודעה: אפשר לכתוב את הנוסח, או לשלוח תמונה / PDF."); return true; }
+    return await anQuick(phone, s, list);
   }
   /* שלב התוכן */
   if (s.step === "content") {
     if (file) s.file = file.url;
     if (t && !btn) s.text = s.text ? s.text + "\n" + t : t;
-    if (!s.text && !s.file) { await say(phone, "שלח את נוסח המודעה, או תמונה / PDF. (לביטול: ביטול)"); return true; }
-    return await anMode(phone, s, list);
+    if (!s.text && !s.file) { await say(phone, "שלח את נוסח ההודעה, או תמונה / PDF. (לביטול: ביטול)"); return true; }
+    return await anQuick(phone, s, list);
   }
   if (file && !btn) { s.file = file.url; await say(phone, "📎 הוספתי את הקובץ למודעה."); }
   /* בחירת אופן */
   if (s.step === "mode") {
-    const k = btn.startsWith("an:m:") ? btn.slice(5) : /להוסיף|ביחד|יחד|סבב|במקביל|^1$/.test(t) ? "add" : /רק|לבד|להסתיר|^2$/.test(t) ? "only" : /קבוע|להחליף|^3$/.test(t) ? "perm" : "";
+    const k = btn.startsWith("an:m:") ? btn.slice(5) : /^1$|קבועה$|להוסיף למודעה/.test(t) ? "addperm" : /זמן|עד |^2$/.test(t) ? "add" : /רק|לבד|להסתיר|^3$/.test(t) ? "only" : /להחליף|^4$/.test(t) ? "perm" : "";
     if (!k) { if (t && !btn) { await anSave(phone, null); return false; } return await anMode(phone, s, list); }
     s.mode = k;
     return await anNext(phone, s, list);
@@ -4681,11 +4691,62 @@ async function annFlow(phone: string, who: Any, text: string, file: Any, btn: st
   if (s.step === "confirm") {
     if (btn === "an:ok" || /^(כן|אשר|מאשר|אישור|סגור|יאללה|👍|ok|אוקי)[.!]*$/i.test(t)) return await anApply(phone, who, s, list);
     if (btn === "an:no" || /^(לא|ביטול|בטל)[.!]*$/.test(t)) { await anSave(phone, null); await say(phone, "⏹️ בוטל. לא שיניתי כלום במסכים."); return true; }
-    if (btn === "an:edit") { s.step = "mode"; return await anMode(phone, s, list); }
+    if (btn === "an:edit" || /^(אפשרויות|עוד אפשרויות|לשנות)/.test(t)) { s.step = "mode"; return await anMode(phone, s, list); }
+    if (btn === "an:bld" || /^(בניינים אחרים|מסכים אחרים)/.test(t)) { s.screens = []; return await anAskScreens(phone, s, list); }
     if (t && !btn) { await anSave(phone, null); return false; }
     return await anConfirm(phone, s, list);
   }
   return false;
+}
+/* 3.130: ברירת מחדל — מוסיפים למודעה הקבועה (בסוף הסבב), לבניינים שנבחרו בפעם הקודמת. שאלה אחת בלבד: אישור */
+async function anQuick(phone: string, s: AnnSt, list: Any[]) {
+  s.mode = "addperm";
+  if (!s.screens?.length) { try { const last = JSON.parse(await cfgStr("an_last_" + phone, "[]")); const ok = (last as string[]).filter((i) => list.some((x: Any) => String(x.id) === i)); if (ok.length) s.screens = ok; } catch { /* */ } }
+  if (!s.screens?.length) return await anAskScreens(phone, s, list);
+  return await anConfirm(phone, s, list);
+}
+/* פירוק המודעה הקבועה לחלקים (טקסטים שנוספו + קבצים) */
+function anParts(row: Any): Any[] {
+  const out: Any[] = [];
+  const blocks = String(row.message ?? "").split(/<br\s*\/?>\s*<br\s*\/?>/i).map((b) => b.trim()).filter((b) => strip(b).trim());
+  blocks.forEach((b) => out.push({ kind: "t", v: b, label: clip(strip(b).replace(/\s+/g, " ").trim(), 60) }));
+  anUrls(row.pdf_url).forEach((u, i) => out.push({ kind: "f", v: u, label: `קובץ/תמונה ${i + 1}` }));
+  return out;
+}
+async function anRemoveStart(phone: string, t: string, list: Any[]) {
+  let ids: string[] = anPickScreens(t, list);
+  if (!ids.length) { try { ids = (JSON.parse(await cfgStr("an_last_" + phone, "[]")) as string[]).filter((i) => list.some((x: Any) => String(x.id) === i)); } catch { /* */ } }
+  if (!ids.length) ids = list.map((x: Any) => String(x.id));
+  const rows = await anRows(ids); if (!rows.length) return false;
+  const parts = anParts(rows[0]); if (parts.length < 2) { await say(phone, "במודעה הקבועה יש רק את הטקסט הבסיסי — אין הודעות נוספות להסיר."); return true; }
+  const rm = parts.slice(1);   /* החלק הראשון = הטקסט הקבוע המקורי — לא מוצע להסרה */
+  const q = t.replace(/^(תוריד|להוריד|תסיר|להסיר|תמחק|למחוק|תבטל|לבטל|תעיף|להעיף)\s*(את\s*)?(ה)?(הודעה|מודעה)?\s*(על|של)?\s*(ה)?/, "").trim();
+  const hit = q.length >= 3 ? rm.filter((x) => x.kind === "t" && strip(x.v).includes(q.slice(0, 10))) : [];
+  const s: AnnSt = { step: "rm", screens: ids, at: Date.now(), rm };
+  if (hit.length === 1) { await anSave(phone, s); return await anRemoveApply(phone, { name: "" }, s, hit[0]); }
+  await anSave(phone, s);
+  await sendChoices(phone, `🗑️ איזו הודעה להסיר?${ids.length > 1 ? ` (מ-${ids.length} מסכים)` : ""}`, rm.slice(0, 10).map((x, i) => ({ id: "an:r:" + i, title: clip(x.label, 24) })));
+  return true;
+}
+async function anRemoveApply(phone: string, who: Any, s: AnnSt, it: Any) {
+  const rows = await anRows(s.screens ?? []); const res: string[] = [];
+  for (const r of rows) {
+    const nm = r.building_name || r.screen_id;
+    try {
+      let msg = String(r.message ?? ""), urls = anUrls(r.pdf_url), hit = false;
+      if (it.kind === "t") { const bl = msg.split(/<br\s*\/?>\s*<br\s*\/?>/i); const k = bl.findIndex((b) => strip(b).replace(/\s+/g, " ").trim() === strip(it.v).replace(/\s+/g, " ").trim()); if (k > 0) { bl.splice(k, 1); msg = bl.join("<br><br>"); hit = true; } }
+      else if (urls.includes(it.v)) { urls = urls.filter((u) => u !== it.v); hit = true; }
+      if (!hit) { res.push(`➖ ${nm}: לא נמצאה שם`); continue; }
+      const type = urls.length && strip(msg).trim() ? "scrollpdf" : urls.length ? "pdf" : (r.message_type === "static" ? "static" : "scroll");
+      await db(`screens?screen_id=eq.${enc(r.screen_id)}`, "PATCH", { message: msg, pdf_url: urls.join(" "), message_type: type }, { Prefer: "return=minimal" });
+      res.push(`✅ ${nm}`);
+    } catch (e) { res.push(`❌ ${nm}: ${String((e as Error).message ?? e).slice(0, 80)}`); }
+  }
+  await anSave(phone, null);
+  await db("nsf_audit", "POST", { source: "נתבוט", who: who.name || "מורשה", phone, target_kind: "screen", target_name: rows.map((r: Any) => r.building_name || r.screen_id).join(", ").slice(0, 120), action: "הסרת הודעה", details: clip(it.label, 200) }, { Prefer: "return=minimal" }).catch(() => {});
+  await say(phone, `🗑️ הוסרה: "${it.label}"\n${res.join("\n")}`);
+  await shotEnqueue(phone, rows.filter((_r: Any, i: number) => res[i]?.startsWith("✅")).map((r: Any) => String(r.screen_id))).catch(() => {});
+  return true;
 }
 async function anRows(ids: string[]) {
   if (!ids.length) return [];
@@ -4714,9 +4775,9 @@ async function anAskScreens(phone: string, s: AnnSt, list: Any[]) {
 async function anNext(phone: string, s: AnnSt, list: Any[]) {
   if (!s.screens?.length) return await anAskScreens(phone, s, list);
   /* זמן סיום: לא צריך כשמחליפים קבועה, או כשמוסיפים למתוזמנת שכבר רצה בכל המסכים שנבחרו */
-  if (!s.end && s.mode !== "perm") {
+  if (!s.end && s.mode !== "perm" && s.mode !== "addperm") {
     let need = s.mode === "only";
-    if (s.mode === "add") { const rows = await anRows(s.screens); need = rows.some((r: Any) => anActive(r).kind !== "sch"); }
+    if (s.mode === "add") need = true;
     if (need) {
       s.step = "end"; await anSave(phone, s);
       await sendChoices(phone, "⏰ עד מתי להציג? (מתחיל עכשיו)", [{ id: "an:d:today", title: "עד סוף היום" }, { id: "an:d:3", title: "3 ימים" }, { id: "an:d:7", title: "שבוע" }, { id: "an:d:other", title: "שעה/תאריך אחר" }]);
@@ -4730,6 +4791,7 @@ async function anConfirm(phone: string, s: AnnSt, list: Any[]) {
   const rows = await anRows(s.screens ?? []);
   const lines = rows.map((r: Any) => {
     const nm = r.building_name || r.screen_id, a = anActive(r);
+    if (s.mode === "addperm") return `• ${nm}`;
     if (s.mode === "perm") return `• ${nm}: המודעה הקבועה תוחלף בחדשה`;
     if (s.mode === "only") return `• ${nm}: רק המודעה החדשה עד ${anEndFmt(s.end!)}`;
     if (a.kind === "sch") return `• ${nm}: תתווסף למתוזמנת שרצה (${anDesc(a.item)})${a.item.end ? " עד " + anEndFmt(utcToIl(a.item.end).replace(" ", "T")) : ""}`;
@@ -4737,6 +4799,10 @@ async function anConfirm(phone: string, s: AnnSt, list: Any[]) {
     return `• ${nm}: המודעה החדשה עד ${anEndFmt(s.end!)}`;
   });
   const mine = [s.text ? clip(s.text, 300) : "", s.file ? "📎 עם הקובץ/התמונה" : ""].filter(Boolean).join("\n");
+  if (s.mode === "addperm") {
+    await sendChoices(phone, `📝 *להוסיף למסך:*\n${mine}\n\nתוצג בסבב אחרי ההודעה הקבועה, עד שתבקשו להסיר.\n🏢 ${lines.map((l) => l.replace(/^• /, "")).join(" · ")}`, [{ id: "an:ok", title: "כן, להוסיף" }, { id: "an:bld", title: "בניינים אחרים" }, { id: "an:edit", title: "אפשרויות נוספות" }]);
+    return true;
+  }
   await sendChoices(phone, `✅ *לסיכום:*\n${mine}\n\n${lines.join("\n")}\n\nלבצע?`, [{ id: "an:ok", title: "כן, להעלות" }, { id: "an:edit", title: "לשנות" }, { id: "an:no", title: "ביטול" }]);
   return true;
 }
@@ -4749,16 +4815,17 @@ async function anApply(phone: string, who: Any, s: AnnSt, list: Any[]) {
     try {
       let sch = jparse(r.schedules) as Any[]; const patch: Any = {}; const a = anActive(r);
       const mk = (base: Any) => ({ bid: "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), anim_pdf: "none", pdf_sec: 10, pdf_cols: 1, pdf_show_sec: 20, ...base, pdf_url_raw: base.pdf_url, start: ilToUtc(nowL), end: ilToUtc(s.end!) });
-      if (s.mode === "perm") { const n = anNewItem(s.text ?? "", s.file ?? ""); Object.assign(patch, { message: n.message, message_type: n.message_type, pdf_url: n.pdf_url, anim_pdf: "none", msg_start: null, msg_end: null, message_expiry: null }); }
+      if (s.mode === "addperm") { const n = anMerge({ message: r.message, message_type: r.message_type, pdf_url: r.pdf_url }, s.text ?? "", s.file ?? ""); Object.assign(patch, { message: n.message, message_type: n.message_type, pdf_url: n.pdf_url }); }
+      else if (s.mode === "perm") { const n = anNewItem(s.text ?? "", s.file ?? ""); Object.assign(patch, { message: n.message, message_type: n.message_type, pdf_url: n.pdf_url, anim_pdf: "none", msg_start: null, msg_end: null, message_expiry: null }); }
       else if (s.mode === "only") { sch.push(mk(anNewItem(s.text ?? "", s.file ?? ""))); patch.schedules = JSON.stringify(sch); }
-      else if (a.kind === "sch") { sch = sch.map((x: Any) => x.bid && x.bid === a.item.bid || (!a.item.bid && x === a.item) ? { ...anMerge(x, s.text ?? "", s.file ?? ""), pdf_url_raw: undefined } : x); patch.schedules = JSON.stringify(sch); }
-      else { sch.push(mk(anMerge(a.kind === "perm" ? { message: r.message, message_type: r.message_type, pdf_url: r.pdf_url } : null, s.text ?? "", s.file ?? ""))); patch.schedules = JSON.stringify(sch); }
+      else if (s.mode !== "add" && a.kind === "sch") { sch = sch.map((x: Any) => x.bid && x.bid === a.item.bid || (!a.item.bid && x === a.item) ? { ...anMerge(x, s.text ?? "", s.file ?? ""), pdf_url_raw: undefined } : x); patch.schedules = JSON.stringify(sch); }
+      else { const base = a.kind === "perm" ? { message: r.message, message_type: r.message_type, pdf_url: r.pdf_url } : a.kind === "sch" ? { message: a.item.message, message_type: a.item.message_type, pdf_url: a.item.pdf_url, pdf_list: a.item.pdf_list } : null; sch.push(mk(anMerge(base, s.text ?? "", s.file ?? ""))); patch.schedules = JSON.stringify(sch); }
       await db(`screens?screen_id=eq.${enc(r.screen_id)}`, "PATCH", patch, { Prefer: "return=minimal" });
       res.push(`✅ ${nm}`);
     } catch (e) { res.push(`❌ ${nm}: ${String((e as Error).message ?? e).slice(0, 80)}`); }
   }
-  await anSave(phone, null);
-  await db("nsf_audit", "POST", { source: "נתבוט", who: who.isSuper ? "נתי" : (who.name || "מורשה"), phone, target_kind: "screen", target_name: rows.map((r: Any) => r.building_name || r.screen_id).join(", ").slice(0, 120), action: "העלאת מודעה (" + (s.mode === "perm" ? "קבועה" : s.mode === "only" ? "רק החדשה" : "הוספה לסבב") + ")", details: clip(s.text ?? "(קובץ)", 200) }, { Prefer: "return=minimal" }).catch(() => {});
+  await anSave(phone, null); await cfgSet("an_last_" + phone, JSON.stringify(s.screens ?? [])).catch(() => {});
+  await db("nsf_audit", "POST", { source: "נתבוט", who: who.isSuper ? "נתי" : (who.name || "מורשה"), phone, target_kind: "screen", target_name: rows.map((r: Any) => r.building_name || r.screen_id).join(", ").slice(0, 120), action: "העלאת מודעה (" + (s.mode === "addperm" ? "נוספה לקבועה" : s.mode === "perm" ? "קבועה" : s.mode === "only" ? "רק החדשה" : "לזמן מוגבל") + ")", details: clip(s.text ?? "(קובץ)", 200) }, { Prefer: "return=minimal" }).catch(() => {});
   await say(phone, `${res.join("\n")}\n\nהמסכים יתעדכנו תוך דקה. 📺`);
   await shotEnqueue(phone, rows.filter((r: Any, i: number) => res[i]?.startsWith("✅")).map((r: Any) => String(r.screen_id))).catch(() => {});
   return true;
