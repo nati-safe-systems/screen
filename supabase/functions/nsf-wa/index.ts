@@ -1,7 +1,7 @@
 // בס"ד
 import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 // =====================================================================
-// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.132 · 29.12.26
+// נתי SAFE · nsf-wa · סוכן וואטסאפ חכם · v3.133 · 29.12.26
 // ---------------------------------------------------------------------
 // סוכן אחד לכל המערכת, דרך Twilio:
 //   • בתי כנסת — מניינים, הודעות, פרנסים, לוח נרות, זמני שבת/לוח עברי
@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.133: "תוספות" — הודעה נוספת נכנסת לקבועה וגם לכל מתוזמנת שרצה בתקופה; שאלה אחת "לכמה זמן" (שבוע/שבועיים/חודש/עד שאסיר); יורדת לבד בסוף הזמן
 //   • 3.132: גיבוי אוטומטי לפני כל שינוי במסך + "תחזיר את מה שהיה" (וגרסאות קודמות); מורשה כבר לא מחליף/מוחק את המודעה הקבועה — רק מוסיף
 //   • 3.131: הודעות שנוספו מסומנות — הסרה רק שלהן, הטקסט הקבוע המקורי מוגן
 //   • 3.130: מודעות למסכי בניין ממוקדות — ברירת מחדל "להוסיף למודעה הקבועה" עם הבניינים מהפעם הקודמת, אישור אחד; גם נוסח קצר מזוהה; "תוריד את ההודעה על..." מסיר
@@ -241,7 +242,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.132", VER_DATE = "29.12.26";
+const VER = "3.133", VER_DATE = "29.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -4689,7 +4690,7 @@ async function annFlow(phone: string, who: Any, text: string, file: Any, btn: st
   if (!s && !btn && !who.isSuper && /(תוריד|להוריד|תסיר|להסיר|תמחק|למחוק|תבטל|לבטל|תעיף|להעיף)[^?\n]{0,30}(הודע|מודע|תמונ|קובץ|פוסטר|על ה|את ה)/.test(t) && !/(ווליום|עוצמ|מוזיק)/.test(t)) return await anRemoveStart(phone, t, list);
   if (s?.step === "rm") {
     if (btn.startsWith("an:r:")) { const i = Number(btn.slice(5)); const it = (s.rm ?? [])[i]; if (it) return await anRemoveApply(phone, who, s, it); }
-    if (t && !btn) { const it = (s.rm ?? []).find((x: Any) => x.kind === "t" && strip(x.v).includes(t.replace(/^(את|על)\s+/, "").slice(0, 12))); if (it) return await anRemoveApply(phone, who, s, it); await anSave(phone, null); return false; }
+    if (t && !btn) { const it = (s.rm ?? []).find((x: Any) => String(x.label).includes(t.replace(/^(את|על)\s+/, "").slice(0, 10))); if (it) return await anRemoveApply(phone, who, s, it); await anSave(phone, null); return false; }
     return true;
   }
   /* התחלה */
@@ -4747,7 +4748,15 @@ async function annFlow(phone: string, who: Any, text: string, file: Any, btn: st
     return await anNext(phone, s, list);
   }
   if (s.step === "confirm") {
-    if (btn === "an:ok" || /^(כן|אשר|מאשר|אישור|סגור|יאללה|👍|ok|אוקי)[.!]*$/i.test(t)) return await anApply(phone, who, s, list);
+    if (s.mode === "addperm") {
+      let u: string | null = null;
+      if (btn.startsWith("an:u:")) u = untilFrom(btn.slice(5));
+      else if (/עד שאסיר|עד הודעה חדשה|תמיד|קבוע/.test(t)) u = "";
+      else if (/שבועיים/.test(t)) u = untilFrom("14"); else if (/חודש/.test(t)) u = untilFrom("30"); else if (/שבוע/.test(t)) u = untilFrom("7");
+      else if (t && anParseEnd(t)) u = anParseEnd(t);
+      if (u !== null) { s.end = u; return await anApply(phone, who, s, list); }
+    }
+    if (btn === "an:ok" || /^(כן|אשר|מאשר|אישור|סגור|יאללה|👍|ok|אוקי)[.!]*$/i.test(t)) { if (s.mode === "addperm") { s.end = ""; } return await anApply(phone, who, s, list); }
     if (btn === "an:no" || /^(לא|ביטול|בטל)[.!]*$/.test(t)) { await anSave(phone, null); await say(phone, "⏹️ בוטל. לא שיניתי כלום במסכים."); return true; }
     if (btn === "an:edit" || /^(אפשרויות|עוד אפשרויות|לשנות)/.test(t)) { s.step = "mode"; return await anMode(phone, s, list); }
     if (btn === "an:bld" || /^(בניינים אחרים|מסכים אחרים)/.test(t)) { s.screens = []; return await anAskScreens(phone, s, list); }
@@ -4756,55 +4765,103 @@ async function annFlow(phone: string, who: Any, text: string, file: Any, btn: st
   }
   return false;
 }
-/* 3.130: ברירת מחדל — מוסיפים למודעה הקבועה (בסוף הסבב), לבניינים שנבחרו בפעם הקודמת. שאלה אחת בלבד: אישור */
+/* =====================================================================
+   3.133: "תוספות" — הודעה שמורשה מוסיף נכנסת לכל מה שמוצג במסך בתקופה שביקש:
+   למודעה הקבועה *וגם* לכל מודעה מתוזמנת שרצה / תרוץ באותה תקופה — כך היא תמיד נראית.
+   לכל תוספת מזהה ותאריך סיום (data-add="<id>"); הקרון מסיר אותה לבד כשהזמן נגמר ומודיע למורשה.
+   ===================================================================== */
+const ADD_RE = (id: string) => new RegExp(`(?:<br\\s*/?>\\s*<br\\s*/?>)?<span data-add="${id.replace(/[^\w-]/g, "")}"[^>]*>[\\s\\S]*?</span>`, "gi");
+function addTo(base: Any, aid: string, text: string, file: string) {
+  const out: Any = { ...(base ?? {}) };
+  let msg = String(base?.message ?? "");
+  if (text) msg = (strip(msg).trim() ? msg + "<br><br>" : "") + `<span data-add="${aid}">${toHtml(text)}</span>`;
+  let urls = anUrls(base?.pdf_url ?? "");
+  if (file) { if (Array.isArray(base?.pdf_list) && base.pdf_list.length) out.pdf_list = [...base.pdf_list, { url: file, sec: 20 }]; else urls = [...urls, file]; }
+  const hasFile = urls.length > 0 || (Array.isArray(out.pdf_list) && out.pdf_list.length > 0);
+  out.message = msg; out.pdf_url = urls.join(" ");
+  out.message_type = hasFile && strip(msg).trim() ? "scrollpdf" : hasFile ? "pdf" : (base?.message_type === "static" ? "static" : "scroll");
+  return out;
+}
+function delFrom(base: Any, aid: string, file: string) {
+  const out: Any = { ...(base ?? {}) };
+  out.message = String(base?.message ?? "").replace(ADD_RE(aid), "").replace(/^(\s*<br\s*\/?>)+/i, "");
+  if (file) { out.pdf_url = anUrls(base?.pdf_url ?? "").filter((u) => u !== file).join(" "); if (Array.isArray(base?.pdf_list)) out.pdf_list = base.pdf_list.filter((x: Any) => x?.url !== file); }
+  const hasFile = !!out.pdf_url || (Array.isArray(out.pdf_list) && out.pdf_list.length > 0);
+  if (base?.message_type && base.message_type !== "static") out.message_type = hasFile && strip(out.message).trim() ? "scrollpdf" : hasFile ? "pdf" : "scroll";
+  return out;
+}
+async function addonsLoad(): Promise<Any[]> { try { return JSON.parse(await cfgStr("addons", "[]")) || []; } catch { return []; } }
+/* מה רץ במסך עכשיו ועד מתי — לתצוגה ללקוח */
+function nowShowing(r: Any): string {
+  const a = anActive(r);
+  if (a.kind === "sch") return `מודעה מתוזמנת${a.item.end ? " עד " + anEndFmt(utcToIl(a.item.end).replace(" ", "T")) : ""} (${anDesc(a.item)})`;
+  if (a.kind === "perm") return `ההודעה הקבועה (${anDesc(a.item)})`;
+  return "ריק";
+}
+const UNTIL_BTNS = [{ id: "an:u:7", title: "לשבוע" }, { id: "an:u:14", title: "לשבועיים" }, { id: "an:u:30", title: "לחודש" }, { id: "an:u:0", title: "עד שאסיר" }];
+function untilFrom(v: string): string {   /* "" = עד שיסירו */
+  const n = Number(v); if (!n) return "";
+  const d = new Date(ilNow()); d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T23:59`;
+}
 async function anQuick(phone: string, s: AnnSt, list: Any[]) {
   s.mode = "addperm";
   if (!s.screens?.length) { try { const last = JSON.parse(await cfgStr("an_last_" + phone, "[]")); const ok = (last as string[]).filter((i) => list.some((x: Any) => String(x.id) === i)); if (ok.length) s.screens = ok; } catch { /* */ } }
   if (!s.screens?.length) return await anAskScreens(phone, s, list);
   return await anConfirm(phone, s, list);
 }
-/* פירוק המודעה הקבועה לחלקים (טקסטים שנוספו + קבצים) */
-function anParts(row: Any): Any[] {
-  const out: Any[] = [];
-  const blocks = String(row.message ?? "").split(/<br\s*\/?>\s*<br\s*\/?>/i).map((b) => b.trim()).filter((b) => strip(b).trim());
-  blocks.forEach((b) => { if (/data-add="1"/.test(b)) out.push({ kind: "t", v: b, label: clip(strip(b).replace(/\s+/g, " ").trim(), 60) }); });
-  anUrls(row.pdf_url).forEach((u, i) => out.push({ kind: "f", v: u, label: `קובץ/תמונה ${i + 1}` }));
-  return out;
+/* כל התוספות של המסכים (לרשימת הסרה) */
+async function anParts2(ids: string[]): Promise<Any[]> {
+  const L = (await addonsLoad()).filter((x) => ids.includes(String(x.screen)));
+  const by = new Map<string, Any>(); for (const x of L) if (!by.has(x.aid)) by.set(x.aid, x);
+  return [...by.values()];
 }
 async function anRemoveStart(phone: string, t: string, list: Any[]) {
   let ids: string[] = anPickScreens(t, list);
   if (!ids.length) { try { ids = (JSON.parse(await cfgStr("an_last_" + phone, "[]")) as string[]).filter((i) => list.some((x: Any) => String(x.id) === i)); } catch { /* */ } }
   if (!ids.length) ids = list.map((x: Any) => String(x.id));
-  const rows = await anRows(ids); if (!rows.length) return false;
-  const rm = anParts(rows[0]);   /* רק הודעות שנוספו דרך הבוט + קבצים — הטקסט הקבוע המקורי לא מוצע להסרה */
-  if (!rm.length) { await say(phone, "לא מצאתי הודעות שנוספו למודעה הקבועה. (הטקסט הקבוע עצמו משתנה דרך נתי או בממשק.)"); return true; }
+  const rm = await anParts2(ids);
+  if (!rm.length) { await say(phone, "לא מצאתי הודעות שנוספו דרך הבוט. (הודעות ישנות משנים דרך נתי או בממשק.)"); return true; }
   const q = t.replace(/^(תוריד|להוריד|תסיר|להסיר|תמחק|למחוק|תבטל|לבטל|תעיף|להעיף)\s*(את\s*)?(ה)?(הודעה|מודעה)?\s*(על|של)?\s*(ה)?/, "").trim();
-  const hit = q.length >= 3 ? rm.filter((x) => x.kind === "t" && strip(x.v).includes(q.slice(0, 10))) : [];
+  const hit = q.length >= 3 ? rm.filter((x) => String(x.label).includes(q.slice(0, 10))) : [];
   const s: AnnSt = { step: "rm", screens: ids, at: Date.now(), rm };
-  if (hit.length === 1) { await anSave(phone, s); return await anRemoveApply(phone, { name: "" }, s, hit[0]); }
   await anSave(phone, s);
-  await sendChoices(phone, `🗑️ איזו הודעה להסיר?${ids.length > 1 ? ` (מ-${ids.length} מסכים)` : ""}`, rm.slice(0, 10).map((x, i) => ({ id: "an:r:" + i, title: clip(x.label, 24) })));
+  if (hit.length === 1) return await anRemoveApply(phone, { name: "" }, s, hit[0]);
+  await sendChoices(phone, "🗑️ איזו הודעה להסיר?", rm.slice(0, 10).map((x, i) => ({ id: "an:r:" + i, title: clip(x.label, 24) })));
   return true;
 }
-async function anRemoveApply(phone: string, who: Any, s: AnnSt, it: Any) {
-  const rows = await anRows(s.screens ?? []); const res: string[] = [];
-  for (const r of rows) {
-    const nm = r.building_name || r.screen_id;
-    try {
-      let msg = String(r.message ?? ""), urls = anUrls(r.pdf_url), hit = false;
-      if (it.kind === "t") { const bl = msg.split(/<br\s*\/?>\s*<br\s*\/?>/i); const k = bl.findIndex((b) => /data-add="1"/.test(b) && strip(b).replace(/\s+/g, " ").trim() === strip(it.v).replace(/\s+/g, " ").trim()); if (k >= 0) { bl.splice(k, 1); msg = bl.join("<br><br>"); hit = true; } }
-      else if (urls.includes(it.v)) { urls = urls.filter((u) => u !== it.v); hit = true; }
-      if (!hit) { res.push(`➖ ${nm}: לא נמצאה שם`); continue; }
-      const type = urls.length && strip(msg).trim() ? "scrollpdf" : urls.length ? "pdf" : (r.message_type === "static" ? "static" : "scroll");
-      await db(`screens?screen_id=eq.${enc(r.screen_id)}`, "PATCH", { message: msg, pdf_url: urls.join(" "), message_type: type }, { Prefer: "return=minimal" });
-      res.push(`✅ ${nm}`);
-    } catch (e) { res.push(`❌ ${nm}: ${String((e as Error).message ?? e).slice(0, 80)}`); }
+async function addonRemove(aid: string, ids?: string[]) {
+  const all = await addonsLoad(); const mine = all.filter((x) => x.aid === aid && (!ids || ids.includes(String(x.screen))));
+  const done: string[] = [];
+  for (const x of mine) {
+    const r = (await anRows([String(x.screen)]))[0]; if (!r) continue;
+    const p0 = delFrom({ message: r.message, message_type: r.message_type, pdf_url: r.pdf_url }, aid, x.file ?? "");
+    const sch = (jparse(r.schedules) as Any[]).map((y) => (String(y.message ?? "").includes(`data-add="${aid}"`) || (x.file && (anUrls(y.pdf_url).includes(x.file) || (y.pdf_list ?? []).some((z: Any) => z?.url === x.file)))) ? delFrom(y, aid, x.file ?? "") : y);
+    await db(`screens?screen_id=eq.${enc(r.screen_id)}`, "PATCH", { message: p0.message, message_type: p0.message_type, pdf_url: p0.pdf_url, schedules: JSON.stringify(sch) }, { Prefer: "return=minimal" });
+    done.push(String(r.building_name || r.screen_id));
   }
+  await cfgSet("addons", JSON.stringify(all.filter((x) => !mine.includes(x))));
+  return done;
+}
+async function anRemoveApply(phone: string, who: Any, s: AnnSt, it: Any) {
+  const done = await addonRemove(it.aid, s.screens);
   await anSave(phone, null);
-  await db("nsf_audit", "POST", { source: "נתבוט", who: who.name || "מורשה", phone, target_kind: "screen", target_name: rows.map((r: Any) => r.building_name || r.screen_id).join(", ").slice(0, 120), action: "הסרת הודעה", details: clip(it.label, 200) }, { Prefer: "return=minimal" }).catch(() => {});
-  await say(phone, `🗑️ הוסרה: "${it.label}"\n${res.join("\n")}`);
-  await shotEnqueue(phone, rows.filter((_r: Any, i: number) => res[i]?.startsWith("✅")).map((r: Any) => String(r.screen_id))).catch(() => {});
+  await db("nsf_audit", "POST", { source: "נתבוט", who: who.name || ACTOR.name || "מורשה", phone, target_kind: "screen", target_name: done.join(", ").slice(0, 120), action: "הסרת הודעה", details: clip(it.label, 200) }, { Prefer: "return=minimal" }).catch(() => {});
+  await say(phone, done.length ? `🗑️ הוסרה: "${it.label}"\n✅ ${done.join(" · ")}` : "לא מצאתי את ההודעה במסכים.");
+  await shotEnqueue(phone, (s.screens ?? []).slice(0, 3)).catch(() => {});
   return true;
+}
+/* קרון: תוספות שהזמן שלהן נגמר יורדות לבד, והמורשה מקבל הודעה */
+async function runAddonExpiry() {
+  const all = await addonsLoad(); const now = Date.now();
+  const exp = all.filter((x) => x.until && new Date(ilToUtc(x.until)).getTime() < now); if (!exp.length) return;
+  const seen = new Set<string>();
+  for (const x of exp) {
+    if (seen.has(x.aid)) continue; seen.add(x.aid);
+    ACTOR = { phone: "cron", name: "סיום זמן", batch: Date.now() };
+    const done = await addonRemove(x.aid).catch(() => [] as string[]);
+    if (x.phone && done.length) await reach(x.phone, `⏰ ההודעה "${x.label}" ירדה מהמסך (הסתיים הזמן שביקשת).\nלהחזיר? כתבו אותה שוב.`, await noticeTpl(), await noticeVars(`ההודעה "${x.label}" ירדה מהמסך — הסתיים הזמן`)).catch(() => {});
+  }
 }
 async function anRows(ids: string[]) {
   if (!ids.length) return [];
@@ -4858,7 +4915,10 @@ async function anConfirm(phone: string, s: AnnSt, list: Any[]) {
   });
   const mine = [s.text ? clip(s.text, 300) : "", s.file ? "📎 עם הקובץ/התמונה" : ""].filter(Boolean).join("\n");
   if (s.mode === "addperm") {
-    await sendChoices(phone, `📝 *להוסיף למסך:*\n${mine}\n\nתוצג בסבב אחרי ההודעה הקבועה, עד שתבקשו להסיר.\n🏢 ${lines.map((l) => l.replace(/^• /, "")).join(" · ")}`, [{ id: "an:ok", title: "כן, להוסיף" }, { id: "an:bld", title: "בניינים אחרים" }, { id: "an:edit", title: "אפשרויות נוספות" }]);
+    /* מה רץ עכשיו בכל מסך — מקובץ */
+    const g = new Map<string, string[]>(); for (const r of rows) { const k = nowShowing(r); g.set(k, [...(g.get(k) ?? []), String(r.building_name || r.screen_id).replace(/^.*?(\d+)\s*$/, "$1")]); }
+    const showing = [...g.entries()].map(([k, v]) => `• ${k}${rows.length > 1 ? ` — ${v.length === rows.length ? "בכל המסכים" : "מסכים " + v.join(", ")}` : ""}`).join("\n");
+    await sendChoices(phone, `📝 *להוסיף למסך:*\n${mine}\n\n🏢 ${rows.map((r: Any) => r.building_name || r.screen_id).join(" · ")}\n📺 *מוצג עכשיו:*\n${showing}\n\nההודעה תתווסף למה שמוצג (גם למודעה המתוזמנת וגם לקבועה), כך שתיראה כל הזמן.\n⏰ *לכמה זמן?*`, [...UNTIL_BTNS, { id: "an:bld", title: "בניינים אחרים" }]);
     return true;
   }
   await sendChoices(phone, `✅ *לסיכום:*\n${mine}\n\n${lines.join("\n")}\n\nלבצע?`, [{ id: "an:ok", title: "כן, להעלות" }, { id: "an:edit", title: "לשנות" }, { id: "an:no", title: "ביטול" }]);
@@ -4866,6 +4926,7 @@ async function anConfirm(phone: string, s: AnnSt, list: Any[]) {
 }
 async function anApply(phone: string, who: Any, s: AnnSt, list: Any[]) {
   const rows = await anRows(s.screens ?? []);
+  const AID = "a" + Date.now().toString(36); const ADDS: Any[] = [];
   const nowL = utcToIl(new Date().toISOString()).replace(" ", "T");
   const res: string[] = [];
   for (const r of rows) {
@@ -4873,7 +4934,15 @@ async function anApply(phone: string, who: Any, s: AnnSt, list: Any[]) {
     try {
       let sch = jparse(r.schedules) as Any[]; const patch: Any = {}; const a = anActive(r);
       const mk = (base: Any) => ({ bid: "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), anim_pdf: "none", pdf_sec: 10, pdf_cols: 1, pdf_show_sec: 20, ...base, pdf_url_raw: base.pdf_url, start: ilToUtc(nowL), end: ilToUtc(s.end!) });
-      if (s.mode === "addperm") { const n = anMerge({ message: r.message, message_type: r.message_type, pdf_url: r.pdf_url }, s.text ?? "", s.file ?? ""); Object.assign(patch, { message: n.message, message_type: n.message_type, pdf_url: n.pdf_url }); }
+      if (s.mode === "addperm") {
+        const aid = AID; const endMs = s.end ? new Date(ilToUtc(s.end)).getTime() : Infinity;
+        const n = addTo({ message: r.message, message_type: r.message_type, pdf_url: r.pdf_url }, aid, s.text ?? "", s.file ?? "");
+        Object.assign(patch, { message: n.message, message_type: n.message_type, pdf_url: n.pdf_url });
+        /* כל מודעה מתוזמנת שרצה עכשיו או תתחיל לפני סוף התקופה */
+        sch = sch.map((y: Any) => { const st = y.start ? new Date(y.start).getTime() : 0, en = y.end ? new Date(y.end).getTime() : Infinity; return en >= Date.now() && st <= endMs ? addTo(y, aid, s.text ?? "", s.file ?? "") : y; });
+        patch.schedules = JSON.stringify(sch);
+        ADDS.push({ aid, screen: String(r.screen_id), until: s.end || "", label: clip((s.text || "קובץ/תמונה").replace(/\s+/g, " "), 40), file: s.file || "", phone, at: Date.now() });
+      }
       else if (s.mode === "perm") { const n = anNewItem(s.text ?? "", s.file ?? ""); Object.assign(patch, { message: n.message, message_type: n.message_type, pdf_url: n.pdf_url, anim_pdf: "none", msg_start: null, msg_end: null, message_expiry: null }); }
       else if (s.mode === "only") { sch.push(mk(anNewItem(s.text ?? "", s.file ?? ""))); patch.schedules = JSON.stringify(sch); }
       else if (s.mode !== "add" && a.kind === "sch") { sch = sch.map((x: Any) => x.bid && x.bid === a.item.bid || (!a.item.bid && x === a.item) ? { ...anMerge(x, s.text ?? "", s.file ?? ""), pdf_url_raw: undefined } : x); patch.schedules = JSON.stringify(sch); }
@@ -4882,9 +4951,10 @@ async function anApply(phone: string, who: Any, s: AnnSt, list: Any[]) {
       res.push(`✅ ${nm}`);
     } catch (e) { res.push(`❌ ${nm}: ${String((e as Error).message ?? e).slice(0, 80)}`); }
   }
+  if (ADDS.length) await cfgSet("addons", JSON.stringify([...(await addonsLoad()), ...ADDS]));
   await anSave(phone, null); await cfgSet("an_last_" + phone, JSON.stringify(s.screens ?? [])).catch(() => {});
   await db("nsf_audit", "POST", { source: "נתבוט", who: who.isSuper ? "נתי" : (who.name || "מורשה"), phone, target_kind: "screen", target_name: rows.map((r: Any) => r.building_name || r.screen_id).join(", ").slice(0, 120), action: "העלאת מודעה (" + (s.mode === "addperm" ? "נוספה לקבועה" : s.mode === "perm" ? "קבועה" : s.mode === "only" ? "רק החדשה" : "לזמן מוגבל") + ")", details: clip(s.text ?? "(קובץ)", 200) }, { Prefer: "return=minimal" }).catch(() => {});
-  await say(phone, `${res.join("\n")}\n\nהמסכים יתעדכנו תוך דקה. 📺`);
+  await say(phone, `${res.join("\n")}${s.mode === "addperm" ? `\n\n➕ נוספה ${s.end ? "עד " + anEndFmt(s.end) + " — ואז תרד לבד" : "עד שתבקשו להסיר"}.` : ""}`);
   await shotEnqueue(phone, rows.filter((r: Any, i: number) => res[i]?.startsWith("✅")).map((r: Any) => String(r.screen_id))).catch(() => {});
   return true;
 }
@@ -5630,6 +5700,7 @@ Deno.serve(async (req) => {
     await runMonitor().catch((e) => console.error("monitor", e));   /* 3.110 */
     await runShots().catch((e) => console.error("shots", e));   /* 3.116 */
     await runBroadcast().catch((e) => console.error("bcast", e));   /* 3.127 */
+    await runAddonExpiry().catch((e) => console.error("addons", e));   /* 3.133 */
     if (new Date().getMinutes() % 5 === 0) await runTutSeed().catch((e) => console.error("tutseed", e));
     if (new Date().getMinutes() % 20 === 0) await runTplWatch().catch((e) => console.error("tplwatch", e));
     if (ilNow().getMinutes() < 10) await balanceWatch().catch((e) => console.error("balwatch", e));
