@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.138: בלי תבנית מסמך מאושרת — קישור ישיר לקובץ בהודעה; "בדיקת תבניות" לנתי
 //   • 3.137: addonSync משותף — גם מתוזמנת שנוצרת בבוט מקבלת את התוספות הפעילות
 //   • 3.135: קבצים שהבוט מוסיף מסומנים #nsfadd (כמו בממשק); הסרה מזהה עם/בלי הסימון
 //   • 3.134: הודעה חד-פעמית לדודי ולמלכי על התוספות
@@ -245,7 +246,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.137", VER_DATE = "29.12.26";
+const VER = "3.138", VER_DATE = "30.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -1703,7 +1704,9 @@ async function notifyInner(o: Any, p: string, nm: string, text: string, file?: A
     TPL_LAST = "";
     if (await sendDocTpl(p, String(o.name ?? "").split(/\s+/)[0] || nm, String(o.text ?? ""), file.url)) { await logMsg(null, p, null, "out", TPL_LAST || String(o.text ?? "")); return `📨 ההודעה *והקובץ* נשלחו ל${nm}.`; }
   }
-  const how = await reach(p, text, await noticeTpl(), await noticeVars(String(o.text)));
+  /* 3.138: אם אין תבנית מסמך מאושרת — לפחות קישור ישיר לקובץ בתוך ההודעה, כדי שהלקוח יוכל לפתוח מיד */
+  const fl = file?.url && (o.use_file === true || /מצורף|קובץ|תמונה|pdf|מסמך|הצעה/i.test(String(o.text ?? ""))) ? String(file.url).replace(/#nsfadd$/, "") : "";
+  const how = await reach(p, text, await noticeTpl(), await noticeVars(String(o.text) + (fl ? ` · 📄 לפתיחת הקובץ: ${fl}` : "")));
   /* 3.81: שליחת הקובץ עצמו (קודם נשלח רק הטקסט "מצורף הקובץ" — בלי הקובץ) */
   const wantFile = file?.url && (o.use_file === true || /מצורף|קובץ|תמונה|pdf|מסמך/i.test(String(o.text ?? "")));
   if (how && wantFile) {
@@ -3574,6 +3577,17 @@ async function handle(m: Any, profile: string) {
     } catch (e) { await say(phone, "❌ " + String((e as Error).message ?? e)); return; }
   }
 
+  /* 3.138: "בדיקת תבניות" — סטטוס תבניות וואטסאפ (נתי) */
+  if (who.isSuper && /^בדיקת תבניות/.test((text || "").trim())) {
+    const keys = ["tpl_doc", "tpl_quote", "tpl_notice", "tpl_notice2", "tpl_call2"]; const out: string[] = [];
+    for (const k of keys) {
+      const sid = (await cfgStr(k, "")).trim(); if (!sid) { out.push(`• ${k}: — לא נוצרה${k === "tpl_doc" ? " " + (await cfgStr("tpl_doc_err", "")) : ""}`); continue; }
+      const r = await fetch(`https://content.twilio.com/v1/Content/${sid}/ApprovalRequests`, { headers: { Authorization: TW_AUTH } }).catch(() => null);
+      const j = r ? await r.json().catch(() => ({})) : {};
+      out.push(`• ${k}: ${j?.whatsapp?.status ?? "?"}${j?.whatsapp?.rejection_reason ? " — " + j.whatsapp.rejection_reason : ""}`);
+    }
+    await say(phone, "📋 תבניות וואטסאפ:\n" + out.join("\n")); return;
+  }
   /* 3.132: "תחזיר את מה שהיה" / "בטל את השינוי" — חזרה אחורה מהגיבוי */
   if (!pick && (text || m.btn) && (!m.btn || String(m.btn).startsWith("un:")) && await undoCmd(phone, who, text || "", String(m.btn ?? "")).catch((e) => { console.error("undo", e); return false; })) return;
   /* 3.116: "תראה לי את המסך" / "צילום מסך" */
@@ -3828,7 +3842,7 @@ async function sendDocTpl(to: string, name: string, text: string, fileUrl: strin
   return await sendTpl(to, sid, { "1": clip(name || "לקוח יקר", 60), "2": t, "3": path });
 }
 async function runTplWatch() {
-  if (!(await cfgStr("tpl_doc", "")).trim()) await createDocTpl().catch((e) => console.error("tpl_doc", e));
+  if (!(await cfgStr("tpl_doc", "")).trim()) await createDocTpl().catch(async (e) => { console.error("tpl_doc", e); await cfgSet("tpl_doc_err", String((e as Error).message ?? e).slice(0, 400)); });
   if (!(await cfgStr("tpl_call2", "")).trim() || (await cfgStr("tpl_call2_v", "")).trim() !== CALL_TPL_V) await createCallTpl2().catch((e) => console.error("tpl_call2", e));
   const NM: Record<string, string> = { tpl_doc: "מסמך מצורף (PDF/תמונה ללקוח שלא כתב לבוט)", tpl_call2: "הודעה למי שמתקשר (עברית + English)", tpl_call: "הודעה למי שמתקשר", tpl_quote: "הצעת מחיר מוכנה", tpl_notice: "הודעה כללית" };
   for (const k of Object.keys(NM)) {
@@ -3949,7 +3963,7 @@ async function ssWhatsapp(it: Any): Promise<string> {
     let ok = false;
     const qt = it.kind === "quote" && it.ref_id ? await tplApproved("tpl_quote") : "";
     if (qt) ok = await sendTpl(to, qt, { "1": nm || "לקוח יקר", "2": `${CRM_APP}/?sign=${it.ref_id}` });
-    if (!ok) { const nt = await noticeTpl(); if (nt) ok = await sendTpl(to, nt, await noticeVars(text)); }
+    if (!ok) { const nt = await noticeTpl(); if (nt) ok = await sendTpl(to, nt, await noticeVars(text + (fileUrl ? ` · 📄 לפתיחת הקובץ: ${fileUrl}` : ""))); }
     if (!ok) throw new Error("אין תבנית מאושרת לשליחה למי שלא כתב לבוט ב-24 השעות האחרונות");
     await logMsg(null, to, null, "out", TPL_LAST || text);
     if (fileUrl) await cfgSet("pendoc_" + to, JSON.stringify({ url: fileUrl, cap, at: Date.now() }));
@@ -5796,7 +5810,7 @@ Deno.serve(async (req) => {
         const qt = b.quote_id ? await tplApproved("tpl_quote") : "";
         if (fileUrl && (await sendDocTpl(to, nm.split(/\s+/)[0], text || cap, fileUrl))) { mode = "tpl"; await logMsg(null, to, null, "out", TPL_LAST || text || cap); }   /* 3.129 */
         else if (qt && (await sendTpl(to, qt, { "1": nm || "לקוח יקר", "2": `${CRM_APP}/?sign=${b.quote_id}` }))) mode = "tpl";
-        else { const nt = await noticeTpl(); if (nt && (await sendTpl(to, nt, await noticeVars(text || cap)))) mode = "tpl"; }
+        else { const nt = await noticeTpl(); if (nt && (await sendTpl(to, nt, await noticeVars((text || cap) + (fileUrl ? ` · 📄 לפתיחת הקובץ: ${fileUrl}` : ""))))) mode = "tpl"; }
         if (mode && !TPL_LAST.includes("מצורף מסמך")) { await logMsg(null, to, null, "out", TPL_LAST || text || cap); if (fileUrl) await cfgSet("pendoc_" + to, JSON.stringify({ url: fileUrl, cap, at: Date.now() })); }
       }
       } finally { WATCH = null; CAPD = SID_CAP ?? []; SID_CAP = null; }
