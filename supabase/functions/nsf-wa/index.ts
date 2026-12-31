@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.142: הכרזה — המתנה עד 60ש' לתשובת HA, ניקוי "של הבית" ומירכאות מהטקסט
 //   • 3.141: הכרזה קולית ברמקול הבית ("תכריז ברמקול: ...") דרך script.natisafe_voice_say, למורשי שליטה בבית, עד 255 תווים
 //   • 3.139: (בוטל — יתרה כבר קיימת מ-3.10)
 //   • 3.138: בלי תבנית מסמך מאושרת — קישור ישיר לקובץ בהודעה; "בדיקת תבניות" לנתי
@@ -248,7 +249,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.141", VER_DATE = "31.12.26";
+const VER = "3.142", VER_DATE = "31.12.26";
 const VER_NEW = [
   "📢 הכרזה ברמקול הבית: \"תכריז ברמקול: <טקסט>\" / \"תגיד ברמקול ...\" / \"הכרזה: ...\" (מי שמורשה לשליטה בבית)",
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
@@ -932,7 +933,7 @@ async function screenHaFor(who: Any) {
 }
 let HA_CACHE: { at: number; list: Any[] } = { at: 0, list: [] };
 async function haFetch(path: string, init: Any = {}) {
-  const c = new AbortController(); const t = setTimeout(() => c.abort(), 9000);
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), Number(init.timeout) || 9000);
   try { return await fetch(HA_URL + path, { ...init, signal: c.signal, headers: { Authorization: "Bearer " + HA_TOKEN, "Content-Type": "application/json", ...(init.headers ?? {}) } }); }
   finally { clearTimeout(t); }
 }
@@ -3583,12 +3584,16 @@ async function handle(m: Any, profile: string) {
   /* 3.141: הכרזה קולית ברמקול הבית (HA script.natisafe_voice_say) — רק למורשי שליטה בבית */
   { const vm = (text || "").trim().match(/^(?:תכריז|להכריז|הכרז|תגיד|תאמר)\s+ב?רמקול\s*[:,\-–]?\s*([\s\S]+)$|^הכרזה\s*[:,\-–]\s*([\s\S]+)$/);
     if (vm && who.haUser && !m.btn) {
-      const msg = String(vm[1] ?? vm[2] ?? "").trim();
+      /* 3.142: "תכריז ברמקול של הבית: ..." — בלי "של הבית" ובלי מירכאות */
+      const msg = String(vm[1] ?? vm[2] ?? "").trim().replace(/^(של\s+)?(ה)?בית\s*[:,\-–]?\s*/, "").replace(/^["'״”“]+|["'״”“]+$/g, "").trim();
       if (!msg) { await say(phone, "מה להכריז? כתוב: תכריז ברמקול: <הטקסט>"); return; }
       if (Array.from(msg).length > 255) { await say(phone, `❌ ההכרזה ארוכה מדי (${Array.from(msg).length} תווים, עד 255). קצר וכתוב שוב.`); return; }
       if (!HA_URL || !HA_TOKEN) { await say(phone, "❌ אין חיבור לבית החכם."); return; }
       try {
-        const r = await haFetch("/api/services/script/natisafe_voice_say?return_response", { method: "POST", body: JSON.stringify({ message: msg }) });
+        /* הסקריפט מחכה עד שההקראה נגמרת — זמן המתנה ארוך; אם בכל זאת לא חזרה תשובה, ההכרזה כנראה כבר יצאה */
+        let r: Response;
+        try { r = await haFetch("/api/services/script/natisafe_voice_say?return_response", { method: "POST", body: JSON.stringify({ message: msg }), timeout: 60000 }); }
+        catch (e) { if (/abort/i.test(String((e as Error).message ?? e))) { await say(phone, `📢 נשלח לרמקול: ${msg}\n(הבית לא אישר בזמן — אם לא שמעתם, נסו שוב)`); return; } throw e; }
         const j = await r.json().catch(() => ({}));
         const sr = j?.service_response ?? {};
         if (r.ok && sr.ok === true) {
