@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.139: "יתרה" — יתרת Twilio; התראה יומית כשהיתרה מתחת ל-10
 //   • 3.138: בלי תבנית מסמך מאושרת — קישור ישיר לקובץ בהודעה; "בדיקת תבניות" לנתי
 //   • 3.137: addonSync משותף — גם מתוזמנת שנוצרת בבוט מקבלת את התוספות הפעילות
 //   • 3.135: קבצים שהבוט מוסיף מסומנים #nsfadd (כמו בממשק); הסרה מזהה עם/בלי הסימון
@@ -246,7 +247,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.138", VER_DATE = "30.12.26";
+const VER = "3.139", VER_DATE = "31.12.26";
 const VER_NEW = [
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
@@ -3577,6 +3578,10 @@ async function handle(m: Any, profile: string) {
     } catch (e) { await say(phone, "❌ " + String((e as Error).message ?? e)); return; }
   }
 
+  /* 3.139: "יתרה" — יתרת Twilio (נתי) */
+  if (who.isSuper && /^(יתרה|יתרת טוויליו|כמה כסף נשאר|balance)[?!.]*$/i.test((text || "").trim())) {
+    const b = await twBalance(); await say(phone, b ? `💳 יתרה ב-Twilio: *${b.balance.toFixed(2)} ${b.currency}*${b.balance < 10 ? "\n⚠️ נמוכה — כדאי להטעין." : ""}` : "לא הצלחתי לקרוא את היתרה מ-Twilio."); return;
+  }
   /* 3.138: "בדיקת תבניות" — סטטוס תבניות וואטסאפ (נתי) */
   if (who.isSuper && /^בדיקת תבניות/.test((text || "").trim())) {
     const keys = ["tpl_doc", "tpl_quote", "tpl_notice", "tpl_notice2", "tpl_call2"]; const out: string[] = [];
@@ -3841,7 +3846,18 @@ async function sendDocTpl(to: string, name: string, text: string, fileUrl: strin
   const t = clip(String(text || "המסמך").replace(/\s*\n\s*/g, " · ").trim(), 900) || "המסמך";
   return await sendTpl(to, sid, { "1": clip(name || "לקוח יקר", 60), "2": t, "3": path });
 }
+/* 3.139: יתרת Twilio + התראה פעם ביום כשנמוכה מ-10 */
+async function twBalance(): Promise<{ balance: number; currency: string } | null> {
+  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TW_SID}/Balance.json`, { headers: { Authorization: TW_AUTH } }).catch(() => null);
+  const j = r?.ok ? await r.json().catch(() => null) : null; return j ? { balance: Number(j.balance), currency: String(j.currency ?? "USD") } : null;
+}
+async function runBalanceWatch() {
+  const day = iso(ilNow()); if ((await cfgStr("bal_chk", "")) === day) return;
+  const b = await twBalance(); if (!b) return; await cfgSet("bal_chk", day);
+  if (b.balance < 10) await send(ALERT[0] || SUPER[0], `⚠️ היתרה ב-Twilio נמוכה: ${b.balance.toFixed(2)} ${b.currency}. כשהיא נגמרת — הבוט מפסיק לשלוח הודעות. כדאי להטעין.`).catch(() => {});
+}
 async function runTplWatch() {
+  await runBalanceWatch().catch(() => {});
   if (!(await cfgStr("tpl_doc", "")).trim()) await createDocTpl().catch(async (e) => { console.error("tpl_doc", e); await cfgSet("tpl_doc_err", String((e as Error).message ?? e).slice(0, 400)); });
   if (!(await cfgStr("tpl_call2", "")).trim() || (await cfgStr("tpl_call2_v", "")).trim() !== CALL_TPL_V) await createCallTpl2().catch((e) => console.error("tpl_call2", e));
   const NM: Record<string, string> = { tpl_doc: "מסמך מצורף (PDF/תמונה ללקוח שלא כתב לבוט)", tpl_call2: "הודעה למי שמתקשר (עברית + English)", tpl_call: "הודעה למי שמתקשר", tpl_quote: "הצעת מחיר מוכנה", tpl_notice: "הודעה כללית" };
