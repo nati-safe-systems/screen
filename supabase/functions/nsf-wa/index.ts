@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.141: הכרזה קולית ברמקול הבית ("תכריז ברמקול: ...") דרך script.natisafe_voice_say, למורשי שליטה בבית, עד 255 תווים
 //   • 3.139: (בוטל — יתרה כבר קיימת מ-3.10)
 //   • 3.138: בלי תבנית מסמך מאושרת — קישור ישיר לקובץ בהודעה; "בדיקת תבניות" לנתי
 //   • 3.137: addonSync משותף — גם מתוזמנת שנוצרת בבוט מקבלת את התוספות הפעילות
@@ -247,8 +248,9 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.140", VER_DATE = "31.12.26";
+const VER = "3.141", VER_DATE = "31.12.26";
 const VER_NEW = [
+  "📢 הכרזה ברמקול הבית: \"תכריז ברמקול: <טקסט>\" / \"תגיד ברמקול ...\" / \"הכרזה: ...\" (מי שמורשה לשליטה בבית)",
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
   "🏠 Home Assistant שולח לך הודעות וואטסאפ דרך הבוט (ha-notify)",
   "⏹️ \"עצור\" / \"ביטול\" / \"שיחה חדשה\" סוגר כל תהליך פתוח; ובאמצע תהליך אפשר פשוט לבקש משהו אחר — הבוט מבין ועובר",
@@ -3578,6 +3580,27 @@ async function handle(m: Any, profile: string) {
     } catch (e) { await say(phone, "❌ " + String((e as Error).message ?? e)); return; }
   }
 
+  /* 3.141: הכרזה קולית ברמקול הבית (HA script.natisafe_voice_say) — רק למורשי שליטה בבית */
+  { const vm = (text || "").trim().match(/^(?:תכריז|להכריז|הכרז|תגיד|תאמר)\s+ב?רמקול\s*[:,\-–]?\s*([\s\S]+)$|^הכרזה\s*[:,\-–]\s*([\s\S]+)$/);
+    if (vm && who.haUser && !m.btn) {
+      const msg = String(vm[1] ?? vm[2] ?? "").trim();
+      if (!msg) { await say(phone, "מה להכריז? כתוב: תכריז ברמקול: <הטקסט>"); return; }
+      if (Array.from(msg).length > 255) { await say(phone, `❌ ההכרזה ארוכה מדי (${Array.from(msg).length} תווים, עד 255). קצר וכתוב שוב.`); return; }
+      if (!HA_URL || !HA_TOKEN) { await say(phone, "❌ אין חיבור לבית החכם."); return; }
+      try {
+        const r = await haFetch("/api/services/script/natisafe_voice_say?return_response", { method: "POST", body: JSON.stringify({ message: msg }) });
+        const j = await r.json().catch(() => ({}));
+        const sr = j?.service_response ?? {};
+        if (r.ok && sr.ok === true) {
+          await say(phone, `📢 הוכרז ברמקול: ${msg}`);
+          /* פרטיות: לא משאירים את תוכן ההכרזה ביומן השיחות */
+          const since = enc(new Date(Date.now() - 5 * 6e4).toISOString());
+          for (const b of [text.trim(), `📢 הוכרז ברמקול: ${msg}`]) await db(`wa_log?phone=eq.${enc(phone)}&created_at=gte.${since}&body=eq.${enc(b)}`, "PATCH", { body: "📢 [הכרזה ברמקול]" }, { Prefer: "return=minimal" }).catch(() => {});
+        }
+        else await say(phone, `❌ ${sr.reason || (r.ok ? "ההכרזה לא בוצעה" : "הבית לא ענה (" + r.status + ")")}`);
+      } catch (e) { await say(phone, "❌ הבית לא ענה: " + String((e as Error).message ?? e).slice(0, 80)); }
+      return;
+    } }
   /* 3.138: "בדיקת תבניות" — סטטוס תבניות וואטסאפ (נתי) */
   if (who.isSuper && /^בדיקת תבניות/.test((text || "").trim())) {
     const keys = ["tpl_doc", "tpl_quote", "tpl_notice", "tpl_notice2", "tpl_call2"]; const out: string[] = [];
