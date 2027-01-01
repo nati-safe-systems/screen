@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.143: זמני היום, הדלקת נרות והבדלה — ממנוע המסכים (zmanim.js מעודכן: NatiZmanFmt + NatiZmanim), לפי מיקום/גובה/הדלקה של כל מסך; לא מ-Hebcal
 //   • 3.142: הכרזה — המתנה עד 60ש' לתשובת HA, ניקוי "של הבית" ומירכאות מהטקסט
 //   • 3.141: הכרזה קולית ברמקול הבית ("תכריז ברמקול: ...") דרך script.natisafe_voice_say, למורשי שליטה בבית, עד 255 תווים
 //   • 3.139: (בוטל — יתרה כבר קיימת מ-3.10)
@@ -249,7 +250,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.142", VER_DATE = "31.12.26";
+const VER = "3.143", VER_DATE = "01.01.27";
 const VER_NEW = [
   "📢 הכרזה ברמקול הבית: \"תכריז ברמקול: <טקסט>\" / \"תגיד ברמקול ...\" / \"הכרזה: ...\" (מי שמורשה לשליטה בבית)",
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
@@ -727,10 +728,11 @@ async function calendar(site: Any) {
   const loc = `latitude=${lat}&longitude=${lng}&tzid=${enc(tz)}`;
   const get = async (u: string) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), 6000);
     try { const r = await fetch(u, { signal: c.signal }); return r.ok ? await r.json() : null; } finally { clearTimeout(t); } };
-  const [ev, zm] = await Promise.all([
+  const [ev] = await Promise.all([
     get(`https://www.hebcal.com/hebcal?v=1&cfg=json&lg=he&i=on&maj=on&min=on&mod=on&nx=on&mf=on&ss=on&s=on&c=on&M=on&molad=on&mvch=on&geo=pos&${loc}&b=${b}&start=${start}&end=${end}`),
-    get(`https://www.hebcal.com/zmanim?cfg=json&${loc}&start=${start}&end=${tmr}`),
   ]);
+  /* 3.143: כל הזמנים ממנוע המסכים (כמו במסך, לפי המיקום / הגובה / ההדלקה של אותו מסך) — לא מ-Hebcal */
+  const ZF = (day: string) => { try { return (globalThis as Any).NatiZmanim.getZmanimFormatted(new Date(day + "T10:00:00Z"), { lat, lng, elevation: Number(site?.elevation) || 0, candleMinutes: b, timeZone: tz }); } catch { return null; } };
   const hm = (d: string) => (d && d.includes("T") ? d.slice(11, 16) : "");
   const lines: string[] = [];
   /* 3.111: סיום הצומות הקלים (גדליה, י' בטבת, תענית אסתר, י"ז בתמוז) — כמו במסכים: הנהוג 4.61°, וי"א 6.45° (מנוע המסכים).
@@ -741,22 +743,21 @@ async function calendar(site: Any) {
   for (const it of ev?.items ?? []) {
     const d = String(it.date ?? "").slice(0, 10);
     let tm = hm(it.date);
+    if (/^Candle lighting/i.test(String(it.title))) { const z = ZF(d); if (z?.candleLighting) tm = z.candleLighting; }
+    if (/^Havdalah/i.test(String(it.title))) { const z = ZF(d); if (z?.tzeitHakochavim) tm = z.tzeitHakochavim + (z.tzeitRT ? ` (ר״ת ${z.tzeitRT})` : ""); }
     const f = fastByDay[d];
     if (/^Fast ends/i.test(String(it.title)) && f && !/Tish|Kippur/i.test(f.en)) {
       const me = minorFastEnd(d, site, lat, lng, tz); if (me) { tm = me; fastEnds.push(`${d} · ${f.he}: סיום הצום (הנהוג) ${me}`); }
     }
     lines.push(`${d} (יום ${DOW[new Date(d + "T12:00:00").getDay()]}) | ${it.hebrew || it.title}${tm ? " | " + tm : ""}${it.memo && /molad|מולד/i.test(it.title + it.hebrew) ? " | " + it.memo : ""}`);
   }
-  const Z: Record<string, string> = { alotHaShachar: "עלות השחר", misheyakir: "משיכיר", sunrise: "הנץ החמה", sofZmanShmaMGA: "סוף זמן ק״ש מג״א",
-    sofZmanShma: "סוף זמן ק״ש גר״א", sofZmanTfilla: "סוף זמן תפילה גר״א", chatzot: "חצות", minchaGedola: "מנחה גדולה", minchaKetana: "מנחה קטנה",
-    plagHaMincha: "פלג המנחה", sunset: "שקיעה", tzeit7083deg: "צאת הכוכבים", tzeit72min: "צאת הכוכבים ר״ת (72 דק׳)" };
+  const Z: Record<string, string> = { alotHashachar: "עלות השחר", misheyakir: "משיכיר", netz: "הנץ החמה", sofZmanShmaMGA: "סוף זמן ק״ש מג״א",
+    sofZmanShmaGRA: "סוף זמן ק״ש גר״א", sofZmanTfilaMGA: "סוף זמן תפילה מג״א", sofZmanTfilaGRA: "סוף זמן תפילה גר״א", chatzot: "חצות", minchaGedola: "מנחה גדולה", minchaKetana: "מנחה קטנה",
+    plagHamincha: "פלג המנחה", candleLighting: "הדלקת נרות (בערב שבת/חג)", shkia: "שקיעה", tzeitHakochavim: "צאת הכוכבים", tzeitRT: "צאת הכוכבים ר״ת", chatzotLayla: "חצות הלילה" };
+  const zt = ZF(start), zm2 = ZF(tmr);
   const zl: string[] = [];
-  for (const [k, name] of Object.entries(Z)) {
-    const v = zm?.times?.[k]; if (!v) continue;
-    if (typeof v === "string") zl.push(`${name}: ${hm(v)}`);
-    else zl.push(`${name}: ${Object.entries(v).map(([d, t]) => `${d === start ? "היום" : "מחר"} ${hm(String(t))}`).join(", ")}`);
-  }
-  return (lines.length ? "לוח עברי (תאריך | אירוע | שעה):\n" + lines.join("\n") : "") + (zl.length ? "\n\nזמני היום (היום / מחר):\n" + zl.join("\n") : "") +
+  if (zt) for (const [k, name] of Object.entries(Z)) { if (!zt[k]) continue; zl.push(`${name}: היום ${zt[k]}${zm2?.[k] ? `, מחר ${zm2[k]}` : ""}`); }
+  return (lines.length ? "לוח עברי (תאריך | אירוע | שעה):\n" + lines.join("\n") : "") + (zl.length ? "\n\nזמני היום (היום / מחר) — מחושבים בדיוק כמו במסך, ענה רק לפיהם:\n" + zl.join("\n") : "") +
     (fastEnds.length ? "\n\n⚠️ סיום צום קל (כמו במסכים ובלוח בית שמש) — כשנשאלים מתי נגמר הצום, ענה רק לפי זה (הנהוג, ואם רלוונטי גם וי\"א), ולא לפי צאת הכוכבים:\n" + fastEnds.join("\n") : "");
 }
 
@@ -1268,7 +1269,7 @@ async function agent(text: string, who: Any, file: { url: string; kind: string }
     if (cur?.kind === "site") { C = await context(cur.id); data = siteData(C, who, cur); }
     else if (cur?.kind === "screen") { S = await screenContext(cur.id); data = screenData(S, cur); }
     // לוח עברי כללי — תמיד זמין, גם בלי יעד (ברירת מחדל: בית שמש)
-    const gcal = (C?.cal || S?.cal) ? "" : await calendar({ lat: 31.75, lng: 34.975, elevation: 214, candle_offset: 30 }).catch(() => "");
+    const gcal = (C?.cal || S?.cal) ? "" : await calendar({ lat: 31.75, lng: 34.975, elevation: 214, candle_offset: 40 }).catch(() => "");
     const scopes = ["all", who.isSuper ? "super" : "", cur ? cur.key : "", cur?.kind === "site" ? "synagogues" : cur?.kind === "screen" ? "buildings" : ""].filter(Boolean);
     const know = await brain(scopes);
     const aud = cur ? (await audioScreens(cur)).map((x: Any) => { const d = dcParse(x.display_config); return `${x.building_name || x.screen_id}${x.purpose ? " (" + x.purpose + ")" : ""}: מוזיקה ${d.audio_enabled ? "פועלת" : "כבויה"} · עוצמה ${d.audio_volume ?? 40}%`; }).join("\n") : "";

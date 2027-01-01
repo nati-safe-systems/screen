@@ -1,4 +1,75 @@
-/* מנוע הזמנים של המסכים (מועתק מ-main.html) — כדי שהבוט יענה בדיוק כמו המסך */
+/* מנוע הזמנים של המסכים — מועתק מ-main.html (NatiZmanFmt + NatiZmanim). לא לערוך כאן: להעתיק מחדש מ-main.html */
+(function (root) {
+  'use strict';
+
+  /* trunc = מקצץ · round = מעגל */
+  var DIR = {
+    /* מקצצים — זמן שמותר עד אליו */
+    szM:'trunc', szG:'trunc', szMGA:'trunc',
+    sofZmanShma:'trunc', sofZmanShmaGRA:'trunc', sofZmanShmaMGA:'trunc',
+    tfM:'trunc', tfG:'trunc',
+    sofZmanTfila:'trunc', sofZmanTfilaGRA:'trunc', sofZmanTfilaMGA:'trunc',
+    candle:'trunc', candleLighting:'trunc',
+    sunset:'trunc', shkia:'trunc', shkiaMishor:'trunc',
+
+    /* מעגלים — זמן שאסור לפניו */
+    alot:'round', alotHaShachar:'round', alotHashachar:'round',
+    sunrise:'round', netz:'round', netzMishor:'round',
+    mincha:'round', minchaGedola:'round', minchaKetana:'round',
+    plag:'round', plagHamincha:'round',
+    tz:'round', tzeit:'round', tzeitHakochavim:'round',
+    fastEnd:'round', fastEndYA:'round',   /* 4.76: עיגול לדקה הקרובה — הכי קרוב ללוח עתים לבינה (4 מתוך 5 בדיקות), ובסטייה — מאוחר יותר (לחומרה) */
+    rt:'round', tzeitRT:'round',
+
+    /* אסטרונומי */
+    noon:'round', chatzot:'round'
+  };
+
+  function dirOf(key) {
+    if (!key) return 'round';
+    if (DIR[key]) return DIR[key];
+    /* שם שאינו ברשימה — נגזר לפי התחלית, כדי ששדה חדש לא יישבר */
+    var k = String(key).toLowerCase();
+    if (k.indexOf('sofzman') === 0 || k.indexOf('candle') > -1 ||
+        k.indexOf('shkia') > -1 || k.indexOf('sunset') > -1) return 'trunc';
+    return 'round';
+  }
+
+  /* הלב: שעה ודקות נגזרות תמיד מאותו מספר דקות.
+     חישוב נפרד של השעה ושל הדקות הוא מקור הבאג המקורי. */
+  function fromTotalMinutes(total, dir) {
+    if (total === null || total === undefined || isNaN(total)) return '--:--';
+    var t = (dir === 'trunc') ? Math.floor(total) : Math.round(total);
+    var h = Math.floor(t / 60) % 24; if (h < 0) h += 24;
+    var m = ((t % 60) + 60) % 60;
+    return (h < 10 ? '0' + h : h) + ':' + (m < 10 ? '0' + m : m);
+  }
+
+  /* מקבל שעות עשרוניות */
+  function show(key, hours) {
+    if (hours === null || hours === undefined || isNaN(hours)) return '--:--';
+    return fromTotalMinutes(hours * 60, dirOf(key));
+  }
+
+  /* מקבל דקות מחצות הלילה */
+  function fromMinutes(key, mins) {
+    if (mins === null || mins === undefined || isNaN(mins)) return '--:--';
+    return fromTotalMinutes(mins, dirOf(key));
+  }
+
+  /* בלי כיוון הלכתי — לשעון, לספירה לאחור וכדומה */
+  function plain(hours) {
+    return fromTotalMinutes(hours * 60, 'round');
+  }
+
+  root.NatiZmanFmt = {
+    show: show,
+    fromMinutes: fromMinutes,
+    plain: plain,
+    dirOf: dirOf,
+    VERSION: '1.0'
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
 (function (root) {
   'use strict';
 
