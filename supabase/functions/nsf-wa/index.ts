@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.144: GET ?zmanim=1&city=&days= — זמני היום ב-JSON מ-zmanim.js ל-Home Assistant (כולל ערב שבת/חג)
 //   • 3.143: זמני היום, הדלקת נרות והבדלה — ממנוע המסכים (zmanim.js מעודכן: NatiZmanFmt + NatiZmanim), לפי מיקום/גובה/הדלקה של כל מסך; לא מ-Hebcal
 //   • 3.142: הכרזה — המתנה עד 60ש' לתשובת HA, ניקוי "של הבית" ומירכאות מהטקסט
 //   • 3.141: הכרזה קולית ברמקול הבית ("תכריז ברמקול: ...") דרך script.natisafe_voice_say, למורשי שליטה בבית, עד 255 תווים
@@ -250,7 +251,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.143", VER_DATE = "01.01.27";
+const VER = "3.144", VER_DATE = "01.01.27";
 const VER_NEW = [
   "📢 הכרזה ברמקול הבית: \"תכריז ברמקול: <טקסט>\" / \"תגיד ברמקול ...\" / \"הכרזה: ...\" (מי שמורשה לשליטה בבית)",
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
@@ -5665,6 +5666,34 @@ Deno.serve(async (req) => {
   }
   /* 3.79: שליחה מה-CRM דרך הבוט (058) — הצעות מחיר, אישורי אזעקה, מסמכים. הרשאה: משתמש מחובר ל-CRM (JWT נבדק מול ה-CRM) */
   /* 3.103: Home Assistant → וואטסאפ לנתי. POST ?ha=1 (או /functions/v1/ha-notify) · כותרת x-ha-key · {"to","text"} · רק למספרי מנהל-על */
+  /* 3.144: זמני היום לקריאה בלבד (ל-Home Assistant) — GET ?zmanim=1&city=betshemesh&days=2  [או lat/lng/elevation/candle, או screen_id]
+     מחושב ב-zmanim.js — בדיוק כמו המסכים. בלי מידע רגיש, לכן בלי טוקן. */
+  if (new URL(req.url).searchParams.get("zmanim") === "1") {
+    const U = new URL(req.url).searchParams; const H = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=600" };
+    try {
+      const NZ = (globalThis as Any).NatiZmanim; const P = NZ.PLACES ?? {};
+      let cfg: Any = { ...(P[U.get("city") || "betshemesh"] ?? P.betshemesh ?? { lat: 31.75, lng: 34.975, elevation: 214 }) };
+      const sid = U.get("screen_id"); if (sid) { const r = (await db(`screens?screen_id=eq.${enc(sid)}&select=*`).catch(() => []))?.[0]; if (r?.lat || r?.latitude) cfg = { lat: r.lat ?? r.latitude, lng: r.lng ?? r.lon ?? r.longitude, elevation: r.elevation ?? 0, candle: r.candle_offset }; }
+      if (U.get("lat") && U.get("lng")) cfg = { lat: +U.get("lat")!, lng: +U.get("lng")!, elevation: +(U.get("elevation") || 0) };
+      const candle = Number(U.get("candle") || cfg.candle) || 40, tz = U.get("tz") || "Asia/Jerusalem";
+      const days = Math.max(1, Math.min(14, Number(U.get("days") || 2)));
+      const now = ilNow(); const list: string[] = []; for (let i = 0; i < days; i++) list.push(iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)));
+      /* ערב שבת/חג לפי Hebcal (רק תאריכים — הזמנים עצמם מהמנוע) */
+      const hc = await fetch(`https://www.hebcal.com/hebcal?v=1&cfg=json&maj=on&min=off&mod=off&nx=off&ss=off&s=off&c=on&geo=pos&latitude=${cfg.lat}&longitude=${cfg.lng}&tzid=${enc(tz)}&b=${candle}&start=${list[0]}&end=${iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days + 1))}`).then((r) => r.json()).catch(() => null);
+      const candleDays = new Set<string>(), havDays = new Set<string>(), chagDays = new Set<string>();
+      for (const it of hc?.items ?? []) { const d = String(it.date ?? "").slice(0, 10); if (it.category === "candles") candleDays.add(d); if (it.category === "havdalah") havDays.add(d); if (it.category === "holiday" && it.yomtov) chagDays.add(d); }
+      const out = list.map((d) => {
+        const dt = new Date(d + "T10:00:00Z"); const c = { lat: +cfg.lat, lng: +cfg.lng, elevation: +cfg.elevation || 0, candleMinutes: candle, timeZone: tz };
+        const f = NZ.getZmanimFormatted(dt, c); const off = Number(f?._meta?.tzOffsetMinutes ?? 120);
+        const sign = off >= 0 ? "+" : "-", oh = String(Math.floor(Math.abs(off) / 60)).padStart(2, "0"), om = String(Math.abs(off) % 60).padStart(2, "0");
+        const isoT: Record<string, string> = {}; for (const [k, v] of Object.entries(f)) if (k !== "_meta" && /^\d\d:\d\d$/.test(String(v))) isoT[k] = `${d}T${v}:00${sign}${oh}:${om}`;
+        const dow = new Date(d + "T12:00:00").getDay();
+        return { date: d, dow, erev_shabbat: dow === 5, shabbat: dow === 6, erev_chag: candleDays.has(d) && dow !== 5, chag: chagDays.has(d), candles_tonight: candleDays.has(d) || dow === 5, havdalah_tonight: havDays.has(d) || dow === 6,
+          zmanim: Object.fromEntries(Object.entries(f).filter(([k]) => k !== "_meta")), iso: isoT };
+      });
+      return new Response(JSON.stringify({ ok: true, source: "nati-safe zmanim.js (same as screens)", location: { lat: +cfg.lat, lng: +cfg.lng, elevation: +cfg.elevation || 0, candle_minutes: candle, tz }, generated: new Date().toISOString(), days: out }), { headers: H });
+    } catch (e) { return new Response(JSON.stringify({ ok: false, err: String((e as Error).message ?? e) }), { status: 500, headers: H }); }
+  }
   /* 3.116: צילום מסך לממשק הלקוח — POST ?shot=1 {token, screen_id} (token = NSF_TOKEN של tenant_panel; נבדק מול nsf_me) */
   if (new URL(req.url).searchParams.get("shot") === "1") {
     const H = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Content-Type": "application/json" };
