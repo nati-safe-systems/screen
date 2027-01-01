@@ -140,6 +140,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 //   • 3.90: isQuoteIntent — סינון כוונה לפני מסלול הצעת המחיר (חוקים + Haiku)
 //   • 3.89: תמלול — שרשרת מודלים (stt_model בהגדרות → 3.8-flash → 3-flash → 2.5-flash), חשיבה נמוכה, הקשר שיחה, timeout; בלי proof לסוכן הפנימי
 //   • 3.88: clientLookup/clientCard — חיפוש לקוח (שם/איש קשר/טלפון) וכרטיס לקוח מה-CRM
+//   • 3.145: GET ?ha_zmanim=1 + x-ha-key — today + תקופות שבת/חג ל-60 יום (הדלקה, שקיעת ערב, צאת, ר"ת) ל-Home Assistant
 //   • 3.144: GET ?zmanim=1&city=&days= — זמני היום ב-JSON מ-zmanim.js ל-Home Assistant (כולל ערב שבת/חג)
 //   • 3.143: זמני היום, הדלקת נרות והבדלה — ממנוע המסכים (zmanim.js מעודכן: NatiZmanFmt + NatiZmanim), לפי מיקום/גובה/הדלקה של כל מסך; לא מ-Hebcal
 //   • 3.142: הכרזה — המתנה עד 60ש' לתשובת HA, ניקוי "של הבית" ומירכאות מהטקסט
@@ -251,7 +252,7 @@ import "./zmanim.js";   /* 3.108: מנוע הזמנים של המסכים */
 
 const MODEL = "claude-sonnet-5-5";
 /* 3.13: גרסה — מתעדכן בכל עדכון */
-const VER = "3.144", VER_DATE = "01.01.27";
+const VER = "3.145", VER_DATE = "01.01.27";
 const VER_NEW = [
   "📢 הכרזה ברמקול הבית: \"תכריז ברמקול: <טקסט>\" / \"תגיד ברמקול ...\" / \"הכרזה: ...\" (מי שמורשה לשליטה בבית)",
   "🧠 הנתב מבין המשך שיחה (\"לא הבנת\", \"בהמשך ל...\") ולא קופץ ל-CRM בלי סיבה",
@@ -719,6 +720,30 @@ function minorFastEnd(day: string, site: Any, lat: number, lng: number, tz: stri
     const f = (x: number) => { const m = Math.floor(x); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
     return f(Z.fastEnd) + (Z.fastEndYA != null ? ` (וי"א ${f(Z.fastEndYA)})` : "");
   } catch { return ""; }
+}
+/* 3.145: זמנים ל-Home Assistant — today + תקופות שבת/חג ל-60 יום, ממנוע המסכים (אופק בית שמש) */
+function hazIso(d: string, hm: string, off: number) { const s = off >= 0 ? "+" : "-"; return `${d}T${hm}:00${s}${String(Math.floor(Math.abs(off) / 60)).padStart(2, "0")}:${String(Math.abs(off) % 60).padStart(2, "0")}`; }
+function hazBuild(items: Any[], startIso: string, nDays: number, cfg: Any) {
+  const NZ = (globalThis as Any).NatiZmanim;
+  const Z = (d: string) => { const f = NZ.getZmanimFormatted(new Date(d + "T10:00:00Z"), cfg); return { f, off: Number(f?._meta?.tzOffsetMinutes ?? 120) }; };
+  const T = (d: string, k: string) => { const { f, off } = Z(d); return f?.[k] && /^\d\d:\d\d$/.test(f[k]) ? hazIso(d, f[k], off) : null; };
+  const addD = (d: string, n: number) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const yt = new Map<string, string>(); const par = new Map<string, string>();
+  for (const it of items ?? []) { const d = String(it.date ?? "").slice(0, 10); if (it.category === "holiday" && it.yomtov) yt.set(d, String(it.hebrew || it.title)); if (it.category === "parashat") par.set(d, String(it.hebrew || it.title)); }
+  const periods: Any[] = []; let cur: Any = null;
+  for (let i = 0; i <= nDays; i++) {
+    const d = addD(startIso, i); const sat = new Date(d + "T12:00:00Z").getUTCDay() === 6; const y = yt.get(d);
+    if (sat || y) {
+      if (!cur) cur = { days: [] as string[], names: [] as string[], sat: false, yt: false };
+      cur.days.push(d); if (sat) { cur.sat = true; cur.names.push(par.get(d) || "שבת"); } if (y) { cur.yt = true; cur.names.push(y); }
+    } else if (cur) { periods.push(cur); cur = null; }
+  }
+  if (cur) periods.push(cur);
+  return periods.map((p: Any) => {
+    const erev = addD(p.days[0], -1), last = p.days[p.days.length - 1];
+    return { type: p.sat && p.yt ? "shabbat+yom_tov" : p.yt ? "yom_tov" : "shabbat", name_he: [...new Set(p.names)].join(" · "),
+      sunset_erev: T(erev, "shkia"), candles: T(erev, "candleLighting"), ends: T(last, "tzeitHakochavim"), ends_rabbeinu_tam: T(last, "tzeitRT"), days: p.days };
+  });
 }
 async function calendar(site: Any) {
   const lat = Number(site?.lat), lng = Number(site?.lng);
@@ -5666,6 +5691,26 @@ Deno.serve(async (req) => {
   }
   /* 3.79: שליחה מה-CRM דרך הבוט (058) — הצעות מחיר, אישורי אזעקה, מסמכים. הרשאה: משתמש מחובר ל-CRM (JWT נבדק מול ה-CRM) */
   /* 3.103: Home Assistant → וואטסאפ לנתי. POST ?ha=1 (או /functions/v1/ha-notify) · כותרת x-ha-key · {"to","text"} · רק למספרי מנהל-על */
+  /* 3.145: נקודת זמנים ל-Home Assistant — GET ?ha_zmanim=1, כותרת x-ha-key (אותו מפתח של ha-notify) */
+  if (new URL(req.url).searchParams.get("ha_zmanim") === "1") {
+    const H = { "Content-Type": "application/json; charset=utf-8" };
+    const key = req.headers.get("x-ha-key") || ""; const want = ENV("HA_NOTIFY_KEY") || (await cfgStr("ha_notify_key", ""));
+    if (!want || key !== want) return new Response(JSON.stringify({ ok: false, err: "unauthorized" }), { status: 401, headers: H });
+    try {
+      const U = new URL(req.url).searchParams; const NZ = (globalThis as Any).NatiZmanim; const P = NZ.PLACES ?? {};
+      const pl = P[U.get("city") || "betshemesh"] ?? P.betshemesh; const tz = "Asia/Jerusalem";
+      const cfg = { lat: pl.lat, lng: pl.lng, elevation: pl.elevation, candleMinutes: Number(U.get("candle") || 40), timeZone: tz };
+      const nDays = Math.max(14, Math.min(90, Number(U.get("days") || 60)));
+      const today = iso(ilNow()); const endD = new Date(ilNow()); endD.setDate(endD.getDate() + nDays + 2);
+      const hc = await fetch(`https://www.hebcal.com/hebcal?v=1&cfg=json&lg=he&i=on&maj=on&min=off&mod=off&nx=off&ss=off&mf=off&c=off&s=on&start=${today}&end=${iso(endD)}`).then((r) => r.json()).catch(() => null);
+      const f = NZ.getZmanimFormatted(new Date(today + "T10:00:00Z"), cfg); const off = Number(f?._meta?.tzOffsetMinutes ?? 120);
+      const t = (k: string) => (f?.[k] && /^\d\d:\d\d$/.test(f[k]) ? hazIso(today, f[k], off) : null);
+      const body = { ok: true, source: "nati-safe zmanim.js — same as screens & bot", location: { name: pl.name, lat: pl.lat, lng: pl.lng, elevation: pl.elevation, candle_minutes: cfg.candleMinutes, tz },
+        today: { date: today, sunrise: t("netz"), sunset: t("shkia"), sof_zman_shma_mga: t("sofZmanShmaMGA"), sof_zman_shma_gra: t("sofZmanShmaGRA"), chatzot: t("chatzot"), candles_if_erev: t("candleLighting"), tzeit: t("tzeitHakochavim"), rabbeinu_tam: t("tzeitRT") },
+        periods: hazBuild(hc?.items ?? [], today, nDays, cfg), holidays_source_ok: !!hc, generated_at: new Date().toISOString() };
+      return new Response(JSON.stringify(body), { headers: H });
+    } catch (e) { return new Response(JSON.stringify({ ok: false, err: String((e as Error).message ?? e) }), { status: 500, headers: H }); }
+  }
   /* 3.144: זמני היום לקריאה בלבד (ל-Home Assistant) — GET ?zmanim=1&city=betshemesh&days=2  [או lat/lng/elevation/candle, או screen_id]
      מחושב ב-zmanim.js — בדיוק כמו המסכים. בלי מידע רגיש, לכן בלי טוקן. */
   if (new URL(req.url).searchParams.get("zmanim") === "1") {
